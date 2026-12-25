@@ -83,6 +83,8 @@ export const input = {
     return { steer: Math.max(-1, Math.min(1, x)), throttle: Math.max(-1, Math.min(1, y)) }
   },
 
+  // The earlier lift prototype is unmounted; it does not claim any current game keys.
+  liftFloor: (): -1 | 0 | 1 => 0,
   sprint: () => enabled && (held.has('sprint') || touch.sprint || pad.sprint),
   crouch: () => enabled && (held.has('crouch') || touch.crouch || pad.crouch),
   jumpHeld: () => enabled && (held.has('jump') || touch.jump || pad.jump),

@@ -79,6 +79,20 @@ export const runtime = {
   /** F was pressed: get into the nearest vehicle, or out of this one. Consumed by the fleet. */
   enterExit: false,
 
+  /** Reserved for the unmounted lift prototype; current controls do not write these fields. */
+  liftButton: false,
+  lift: null as null | { id: number; wants: number | null },
+  liftNear: null as null | {
+    id: number
+    x: number
+    z: number
+    y: number
+    distance: number
+    floor: number
+    floors: number
+    phase: string
+  },
+
   /** Elapsed simulation seconds for traffic signal cycles; pauses with the game. */
   trafficTime: 0,
 
