@@ -45,12 +45,13 @@
       figure img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
       figcaption { padding: 9px 14px 13px; color: var(--muted); font-size: 13px; }
       figcaption b { color: var(--ink); display: block; font-size: 14px; }
+      .review { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; background: var(--line); }
       footer { margin: 22px 0; color: var(--muted); }
       @media (max-width: 860px) {
         main { padding: 15px; }
         .hero { padding: 23px; }
         .hero h1 { font-size: 27px; }
-        .shots { grid-template-columns: 1fr; }
+        .shots, .review { grid-template-columns: 1fr; }
       }
     </style>
   </head>
@@ -60,7 +61,8 @@
         <h1>Nairobi environment — before and after</h1>
         <p>
           The same four camera angles, captured before and after the landmark modelling pass
-          described in <a href="../MODELLING.md">MODELLING.md</a>.
+          described in <a href="../MODELLING.md">MODELLING.md</a> — plus eight design-review
+          frames of the rebuilt landmarks from the elevation each reference sheet documents.
         </p>
         <p>
           960 × 540 · 12:00 · high quality · clear haze · weather off · muted · HUD hidden ·
@@ -94,27 +96,27 @@
         <tbody>
           <tr>
             <td>01 · KICC / Harambee Avenue</td>
-            <td>0.1 %</td>
-            <td>0.04</td>
-            <td>Already baked from OSM: shaft, saucer, rim and podium. Only the rain fix shows here.</td>
+            <td>0.2 %</td>
+            <td>0.05</td>
+            <td>Control angle: already baked from OSM (shaft, saucer, rim, podium). Only the rain fix shows here.</td>
           </tr>
           <tr>
             <td>02 · Kencom Stage</td>
-            <td>40.0 %</td>
-            <td>21.22</td>
-            <td>New <code>kencom</code> slab and the new <code>hilton</code> drum, both on this street.</td>
+            <td>45.4 %</td>
+            <td>24.91</td>
+            <td>Kencom is now a piered, banded slab on a shopfront plinth with end pavilions, and the Hilton beside it a banded drum on a porte-cochère.</td>
           </tr>
           <tr>
             <td>03 · Uhuru Park skyline</td>
-            <td>2.7 %</td>
-            <td>1.22</td>
-            <td>None of the new models is in view; the rain fix and sky only. Trees are still faceted.</td>
+            <td>1.7 %</td>
+            <td>1.01</td>
+            <td>Control angle: none of the six rebuilt models is in this frame. What does move is traffic, which is not frozen between captures.</td>
           </tr>
           <tr>
             <td>04 · Moi Avenue / Archives</td>
-            <td>44.1 %</td>
-            <td>22.46</td>
-            <td>The rewritten <code>archives</code>: arcade, portico, steps, string course, quoins, parapet.</td>
+            <td>50.6 %</td>
+            <td>27.47</td>
+            <td>The blank wall the baseline recorded is now the six-column portico, and it faces the pavement the player is dropped on.</td>
           </tr>
         </tbody>
       </table>
@@ -122,8 +124,10 @@
       <section class="pair" aria-label="Kencom Stage before and after">
         <h2>02 · Kencom Stage</h2>
         <p>
-          A plain cream box with a painted shop band becomes a banded slab on a wide podium with
-          shouldered end towers, and the Hilton next door becomes the round drum it actually is.
+          A plain cream box with a painted shop band becomes the building the sheet shows: eleven
+          piers a storey, paired lights under rounded heads, a shopfront plinth under a projecting
+          canopy band, end pavilions that rise past the parapet, and a roof of aerials and plant.
+          The Hilton beside it becomes a banded drum on columns rather than a second KICC.
         </p>
         <div class="shots">
           <figure>
@@ -136,7 +140,7 @@
             <a href="after/02-kencom-stage.png"
               ><img src="after/02-kencom-stage.png" alt="Kencom Stage after: banded slab, end towers and a round Hilton drum"
             /></a>
-            <figcaption><b>After</b> Horizontal banding, dark strip windows, parapet plant, circular Hilton tower.</figcaption>
+            <figcaption><b>After</b> Piers, recesses and heads that catch the light; shopfronts at street height; parapet plant and masts.</figcaption>
           </figure>
         </div>
       </section>
@@ -144,9 +148,11 @@
       <section class="pair" aria-label="Moi Avenue and the Archives before and after">
         <h2>04 · Moi Avenue / Kenya National Archives</h2>
         <p>
-          The blank wall the baseline documented is now the building the reference sheet describes:
-          a nine-bay ground arcade, a columned portico with steps, a string course between two
-          storeys, quoined corners and a parapet roof with plant and a flagpole.
+          The blank wall the baseline documented is now the building the verified front view
+          shows: a six-column red-brown portico on a plinth with steps up from the pavement, a
+          plain entablature, a twelve-bay band of windows with cream surrounds above a deep
+          cornice with its ochre line, pilastered end bays with iron balconies, and a plain attic
+          with a mast. Two storeys, and the colonnade turned to the frontage this angle stands on.
         </p>
         <div class="shots">
           <figure>
@@ -159,7 +165,7 @@
             <a href="after/04-moi-avenue-archives.png"
               ><img src="after/04-moi-avenue-archives.png" alt="The Archives footprint after: arcade, portico and parapet"
             /></a>
-            <figcaption><b>After</b> Two storeys of arcade bays and cornices, turned to its own 62° plot bearing.</figcaption>
+            <figcaption><b>After</b> Portico, cornice band, window rhythm and quoins, on its own 62° plot bearing.</figcaption>
           </figure>
         </div>
       </section>
@@ -203,7 +209,51 @@
             <a href="after/03-uhuru-park-skyline.png"
               ><img src="after/03-uhuru-park-skyline.png" alt="Uhuru Park skyline after"
             /></a>
-            <figcaption><b>After</b> 2.7 % of pixels differ. Same trees, same ground, dry sky.</figcaption>
+            <figcaption><b>After</b> 1.7 % of pixels differ: same trees, same ground, dry sky, different cars.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+
+      <section class="pair" aria-label="Design review frames of the rebuilt landmarks">
+        <h2>Design review — each landmark, from its documented elevation</h2>
+        <p>
+          Captured with <code>scripts/review-landmarks.mjs</code>: a free camera on the standing
+          game build, one browser per frame. These are the frames the defects below were found
+          in — a unit test that passes on a model nobody has looked at is a test of arithmetic.
+        </p>
+        <div class="review">
+          <figure>
+            <a href="review/kencom-corner.png"><img src="review/kencom-corner.png" alt="Kencom from the corner: piered grid, shopfront plinth, end pavilions" /></a>
+            <figcaption><b>Kencom, corner</b> Piers, spandrel bands, rounded heads; shopfronts under the canopy band.</figcaption>
+          </figure>
+          <figure>
+            <a href="review/kencom-front.png"><img src="review/kencom-front.png" alt="Kencom from the street" /></a>
+            <figcaption><b>Kencom, street</b> The elevation the matatu stage faces. Signage is deliberately not modelled.</figcaption>
+          </figure>
+          <figure>
+            <a href="review/archives-front.png"><img src="review/archives-front.png" alt="The Archives portico from Moi Avenue" /></a>
+            <figcaption><b>Archives, portico</b> Six red-brown columns, entablature, steps, twelve-bay band. Pass three turned this onto the frontage the player is dropped on.</figcaption>
+          </figure>
+          <figure>
+            <a href="review/archives-rear.png"><img src="review/archives-rear.png" alt="The Archives from the other street" /></a>
+            <figcaption><b>Archives, other elevation</b> The same window rhythm, and a service bay in the middle — this was a blank cream wall before review.</figcaption>
+          </figure>
+          <figure>
+            <a href="review/hilton-front.png"><img src="review/hilton-front.png" alt="The Hilton drum and porte-cochere" /></a>
+            <figcaption><b>Hilton</b> Turning floor plates, overhanging fins, glazed lower block, canopy on columns. KICC behind it, for the comparison the palette fix came from.</figcaption>
+          </figure>
+          <figure>
+            <a href="review/teleposta-front.png"><img src="review/teleposta-front.png" alt="Teleposta Towers" /></a>
+            <figcaption><b>Teleposta</b> Twin pale slabs, strip windows, set-back crown, lattice mast.</figcaption>
+          </figure>
+          <figure>
+            <a href="review/icea-front.png"><img src="review/icea-front.png" alt="ICEA Building" /></a>
+            <figcaption><b>ICEA</b> Grid frame with a recessed top storey and a lighter crown.</figcaption>
+          </figure>
+          <figure>
+            <a href="review/anniversary-front.png"><img src="review/anniversary-front.png" alt="Anniversary Towers" /></a>
+            <figcaption><b>Anniversary Towers</b> Two slabs, a link, vertical piers over tinted glass.</figcaption>
           </figure>
         </div>
       </section>

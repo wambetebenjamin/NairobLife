@@ -546,123 +546,449 @@ export function jamiaMosque(plot: Plot): LandmarkMesh {
 }
 
 /**
- * The Kenya National Archives: a low colonial block on the wedge between Moi Avenue and
- * Tom Mboya Street, and the city's best-known meeting point.
+ * The toolkit every hand-built CBD model below uses.
  *
- * The generic extrusion gave the capture angle a blank wall, because OSM records only the
- * outline and a 7.6 m height. The verified front reference (Jorge Láscar, CC BY 2.0) shows
- * the actual character: a symmetrical two-storey facade, a deep columned portico with an
- * entablature across the middle bays, a row of upper windows above the cornice, quoined
- * corners, and a flat parapet roof with a flagpole. Those features are modelled; the sign
- * lettering is not, so no real text or logo is reproduced.
+ * A landmark is recognised by its *relief*: the shadow line under a cornice, a column
+ * standing proud of the wall, a window set back into its reveal. `buildBuildingMesh` gets
+ * away with painting windows onto a flat extrusion because that is what a thousand ordinary
+ * blocks look like from a moving car. These are the buildings people navigate by, so their
+ * facades are geometry. Reading the reference photographs as depth rather than as colour is
+ * the whole reason these functions exist: an elevation of a model that is flat from four
+ * metres away has not been modelled, only coloured.
+ */
+
+/** Which elevation of a model is being worked on, in the model's own axes. */
+type Elevation = 'front' | 'back' | 'left' | 'right'
+
+/** An elevation: the plane its wall face sits on, and which way it looks. */
+interface Face {
+  elevation: Elevation
+  /** The half-extent of the mass on this axis, in metres. */
+  at: number
+}
+
+/** Where a point on an elevation lands in model space: `along` runs with the wall, `out` stands off it. */
+function onFace(face: Face, along: number, y: number, out: number): P {
+  switch (face.elevation) {
+    case 'front':
+      return [along, y, face.at + out]
+    case 'back':
+      return [along, y, -face.at - out]
+    case 'left':
+      return [-face.at - out, y, along]
+    case 'right':
+      return [face.at + out, y, along]
+  }
+}
+
+/** A box's size, measured along the wall and out of it. */
+function across(face: Face, along: number, y: number, out: number): readonly [number, number, number] {
+  return face.elevation === 'left' || face.elevation === 'right' ? [out, y, along] : [along, y, out]
+}
+
+interface FacadeSpec {
+  /** Span covered along the wall. */
+  from: number
+  to: number
+  base: number
+  top: number
+  bays: number
+  storeys: number
+  /** How far the concrete grid stands out from the wall behind it, in metres. */
+  depth: number
+  /** Pier width as a fraction of a bay. */
+  pier?: number
+  /** Spandrel band thickness as a fraction of a storey. */
+  band?: number
+  /**
+   * `strip` runs one continuous sheet of glazing up each bay, which is how a tower with
+   * vertical fins reads. Otherwise each cell gets its own pane, which is how a building with
+   * punched windows reads, and is what the Archives and Kencom references show.
+   */
+  strip?: boolean
+  /** Fill the top corners of every cell: the rounded head of a recess, in two boxes. */
+  head?: boolean
+  /**
+   * Panes per bay. Kencom's recesses are paired — two narrow lights under one rounded head —
+   * and a single wide pane per bay reads as a different building. The bars between are frame
+   * colour, so they cost one box each.
+   */
+  mullion?: number
+  frame: RGB
+  glass: RGB
+  /** A third colour for the sill line under each pane, where the reference has one. */
+  sill?: RGB
+  seed?: number
+}
+
+/**
+ * An elevation built as a projecting concrete grid in front of a recessed wall.
  *
- * The portico faces the long street elevation, and the arcade faces the pavement the game
- * teleports the player onto (Moi Avenue/Tom Mboya side). Both stay inside the mapped
- * footprint: nothing here moves the building or changes its outline.
+ * The wall behind is the mass itself, so nothing here has to be subtracted: piers and
+ * spandrel bands are laid over it at `out = 0..depth`, and each pane of glass sits just proud
+ * of the wall, well inside the grid. Seen from the street the openings are holes with a dark
+ * pane at the back of them, which is what a facade actually looks like.
+ */
+function facadeGrid(b: Lathe, face: Face, spec: FacadeSpec): void {
+  const seed = spec.seed ?? 0
+  const span = spec.to - spec.from
+  const bayW = span / spec.bays
+  const storeyH = (spec.top - spec.base) / spec.storeys
+  const pierW = Math.max(0.35, bayW * (spec.pier ?? 0.3))
+  let bandH = Math.max(0.3, storeyH * (spec.band ?? 0.3))
+  const { frame, glass } = spec
+  const mid = (spec.from + spec.to) / 2
+  const height = spec.top - spec.base
+
+  // Piers, standing proud of the wall along the whole height of the elevation.
+  for (let i = 0; i <= spec.bays; i++) {
+    const along = spec.from + bayW * i
+    b.box(onFace(face, along, spec.base + height / 2, spec.depth / 2), across(face, pierW, height, spec.depth), frame, 0, seed)
+  }
+  // Spandrel bands at every floor line, tying the piers together. A band is centred on the
+  // floor line, so the lowest one is lifted clear of the pavement: on a plot whose mapped
+  // height is a placeholder, an unclamped band half as tall as a storey would sink below
+  // ground and the model would float once the collision mesh is built.
+  bandH = Math.min(bandH, storeyH * 0.45)
+  for (let j = 0; j <= spec.storeys; j++) {
+    const y = Math.max(bandH / 2, spec.base + storeyH * j)
+    b.box(onFace(face, mid, y, spec.depth / 2), across(face, span, bandH, spec.depth), frame, 0, seed)
+  }
+
+  const paneW = bayW - pierW
+  const paneH = storeyH - bandH
+  const lights = Math.max(1, Math.round(spec.mullion ?? 1))
+  const barW = Math.min(0.34, paneW * 0.12)
+  const lightW = (paneW - barW * (lights - 1)) / lights
+  for (let i = 0; i < spec.bays; i++) {
+    const along = spec.from + bayW * (i + 0.5)
+    if (spec.strip) {
+      b.box(onFace(face, along, spec.base + height / 2, 0.09), across(face, paneW, height - bandH, 0.16), glass, 2, seed)
+      for (let k = 1; k < lights; k++) {
+        const offset = -paneW / 2 + (paneW * k) / lights
+        b.box(onFace(face, along + offset, spec.base + height / 2, spec.depth * 0.62), across(face, barW, height - bandH, spec.depth * 0.8), frame, 0, seed)
+      }
+      continue
+    }
+    for (let j = 0; j < spec.storeys; j++) {
+      const y = spec.base + storeyH * (j + 0.5)
+      for (let k = 0; k < lights; k++) {
+        const offset = -paneW / 2 + lightW / 2 + (lightW + barW) * k
+        b.box(onFace(face, along + offset, y, 0.1), across(face, lightW, paneH, 0.18), glass, 0, seed)
+      }
+      for (let k = 1; k < lights; k++) {
+        const offset = -paneW / 2 + (paneW * k) / lights
+        b.box(onFace(face, offset + along, y, spec.depth * 0.55), across(face, barW, paneH, spec.depth * 0.7), frame, 0, seed)
+      }
+      if (spec.sill) {
+        b.box(onFace(face, along, y - paneH / 2 - 0.06, spec.depth * 0.72), across(face, paneW * 1.16, 0.2, spec.depth * 0.5), spec.sill, 0, seed)
+      }
+      // The rounded head fills the top corners of the whole bay, not of each light.
+      if (spec.head) {
+        // A rounded head, drawn by filling the two top corners of the opening with the frame
+        // colour rather than by sweeping a vault: two small boxes turn a square hole into a
+        // U-headed one, which is the shape Kencom's recesses actually are, and it costs
+        // twenty-four triangles instead of a swept vault's forty. They sit in front of the pane,
+        // inside the cell — a corner fill that crosses the band above reads as a tab sticking
+        // out of the wall, which is exactly what the first version of this did.
+        const r = Math.min(paneW * 0.45, paneH * 0.3)
+        for (const side of [-1, 1]) {
+          b.box(
+            onFace(face, along + side * (paneW / 2 - r / 2), y + paneH / 2 - r / 2, 0.12),
+            across(face, r, r, 0.24),
+            frame,
+            0,
+            seed,
+            side * 0.785,
+          )
+        }
+      }
+    }
+  }
+}
+
+/**
+ * A column that is round, tapered, and has a base and a capital — the three things that make
+ * a column read as a column from across a road. Reused for porticoes and colonnades.
+ */
+function column(b: Lathe, x: number, z: number, base: number, top: number, radius: number, colour: RGB, seed = 0): void {
+  b.lathe(
+    x,
+    z,
+    [
+      [radius * 1.42, base],
+      [radius * 1.42, base + 0.42],
+      [radius * 1.16, base + 0.78],
+      [radius, base + 1.05],
+      [radius * 0.93, top - 0.85],
+      [radius * 1.16, top - 0.42],
+      [radius * 1.42, top - 0.1],
+      [radius * 1.42, top],
+    ],
+    colour,
+    { segments: 12, facade: 0, seed },
+  )
+}
+
+/** A run of railing: two rails and a post every metre or so. Balconies and boundary walls. */
+function railing(b: Lathe, face: Face, from: number, to: number, y: number, rise: number, out: number, colour: RGB, seed = 0): void {
+  const span = to - from
+  const mid = (from + to) / 2
+  b.box(onFace(face, mid, y + rise, out), across(face, span, 0.14, 0.14), colour, 0, seed)
+  b.box(onFace(face, mid, y + rise * 0.5, out), across(face, span, 0.09, 0.09), colour, 0, seed)
+  const posts = Math.max(2, Math.round(span / 1.5))
+  for (let i = 0; i <= posts; i++) {
+    const along = from + (span * i) / posts
+    b.box(onFace(face, along, y + rise / 2, out), across(face, 0.1, rise, 0.1), colour, 0, seed)
+  }
+}
+
+/** Corner quoins: alternating blocks, the oldest way there is of saying "this end is solid". */
+function quoins(b: Lathe, x: number, z: number, from: number, to: number, out: number, colour: RGB, seed = 0): void {
+  const rows = Math.max(3, Math.round((to - from) / 1.5))
+  for (let i = 0; i < rows; i++) {
+    const y = from + ((to - from) * (i + 0.5)) / rows
+    const w = i % 2 ? out * 0.68 : out
+    b.box([x, y, z], [w, (to - from) / rows - 0.08, out], colour, 0, seed)
+  }
+}
+
+/** A roof clutter line: tanks, plant and aerials, from the reference rooftop views. */
+function rooftopPlant(
+  b: Lathe,
+  y: number,
+  spots: readonly (readonly [number, number, number, number, number])[],
+  colour: RGB,
+  seed = 0,
+): void {
+  for (const [x, z, w, d, h] of spots) {
+    b.box([x, y + h / 2, z], [w, h, d], colour, 0, seed)
+  }
+}
+
+/**
+ * The Kenya National Archives, from the verified front photograph.
+ *
+ * The building is a symmetrical two-storey cream block with a portico of six tall
+ * **red-brown** columns across the middle bays, a row of closely spaced rectangular windows
+ * along the whole upper floor, a heavy cornice with an ochre dentil band under it, and a
+ * plain attic wall rising above the roofline with a mast at the centre. End bays are
+ * pilastered and carry tall narrow windows, three of them with small iron balconies.
+ *
+ * None of that is a box, and none of it was in the extrusion: no arcade, no maroon columns,
+ * no attic, no cornice band. The lettering on the entablature and the national emblem behind
+ * the columns are deliberately absent — no real text, no state badge, no logos.
+ *
+ * The footprint, its position and its bearing come from the map and are untouched. The portico
+ * faces the long elevation, which is the face a player walking up from Moi Avenue sees.
  */
 export function archives(plot: Plot): LandmarkMesh {
   const b = new Lathe()
   const f = frameOf(plot)
-  // The long elevation runs along the plot's local x. Leave a metre of shoulder so the
-  // quoins, portico and steps cannot push the model through a neighbouring footprint.
-  const U = f.halfU * 0.9
-  const V = f.halfV * 0.8
-  const wall = hex('#d8cfba')
-  const stone = hex('#eee5d1')
-  const shade = hex('#b3a88f')
-  const dark = hex('#3f3a30')
-  const roof = hex('#8a836f')
+  // Shoulders: the portico, steps and quoins all stand off the mass, so the mass itself is
+  // built narrower than the plot. Nothing here may reach past the mapped outline.
+  const U = f.halfU * 0.86
+  const V = f.halfV * 0.72
+  const wall = hex('#e0d2ac')
+  const stone = hex('#f0e5c8')
+  const shade = hex('#b9a97f')
+  const ochre = hex('#c8963c')
+  const maroon = hex('#8a4c43')
+  const dark = hex('#3a352c')
+  const iron = hex('#2f3234')
   const seed = 0.5
-  // OSM's 7.6 m is a plausible ground-floor height, but the building clearly reads as two
-  // storeys in the reference. Keep the mapped height as a floor, not a limit.
-  const ground = Math.max(4.2, plot.height * 0.56)
-  const upper = ground + Math.max(3.2, plot.height * 0.42)
-  const cornice = upper + 0.75
 
-  // Main block, plinth, and a deep parapet roof.
-  b.box([0, (cornice + 0.2) / 2, 0], [U * 2, cornice - 0.2, V * 2], wall, 1, seed)
-  b.box([0, 0.25, 0], [U * 2.08, 0.5, V * 2.08], stone, 0, seed)
-  b.box([0, cornice, 0], [U * 2.1, 0.7, V * 2.1], stone, 0, seed)
-  b.box([0, cornice + 0.45, 0], [U * 1.88, 0.9, V * 1.88], roof, 0, seed)
-  // A string course between the two storeys — the horizontal line the photographs show.
-  b.box([0, ground, 0], [U * 2.04, 0.45, V * 2.04], shade, 0, seed)
+  // Storey heights read off the photograph: a tall ground floor, a shorter upper floor, a
+  // deep cornice, then the attic wall. OSM's 7.6 m is the ground floor alone.
+  const ground = Math.max(5.0, plot.height * 0.66)
+  const spring = ground + Math.max(3.6, plot.height * 0.47)
+  const cornice = spring + 0.95
+  const attic = cornice + Math.max(1.7, plot.height * 0.2)
 
-  // Quoin strips at the corners, then the arcade that gives this building its face.
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      b.box([sx * U, (cornice + 0.4) / 2, sz * V], [1.05, cornice - 0.4, 1.05], stone, 0, seed)
+  // The block, its plinth, and the cornice that caps it.
+  b.box([0, attic / 2, 0], [U * 2, attic, V * 2], wall, 0, seed)
+  b.box([0, 0.22, 0], [U * 2.1, 0.45, V * 2.1], stone, 0, seed)
+  // Attic: a plain panel wall, slightly inset, exactly as the photograph shows it.
+  b.box([0, attic + 0.12, 0], [U * 1.86, 0.5, V * 1.86], stone, 0, seed)
+  b.box([0, cornice + 0.18, 0], [U * 2.14, 0.55, V * 2.14], stone, 0, seed)
+  // The ochre dentil band the front view reads as a warm line under the cornice.
+  b.box([0, cornice - 0.42, V + 0.1], [U * 2.02, 0.34, 0.5], ochre, 0, seed)
+
+  const front: Face = { elevation: 'front', at: V }
+  const left: Face = { elevation: 'left', at: U }
+  const right: Face = { elevation: 'right', at: U }
+
+  // Both long elevations are articulated. The rear of this block faces the other street and
+  // the player walks past it too, and a blank cream wall on one side is the exact mistake the
+  // baseline screenshots recorded.
+  const back: Face = { elevation: 'back', at: V }
+  for (const face of [front, back]) {
+    // Upper floor across the whole width: the row of closely spaced windows with cream
+    // surrounds. Twelve bays is what the front photograph counts.
+    facadeGrid(b, face, {
+      from: -U * 0.92,
+      to: U * 0.92,
+      base: ground + 0.5,
+      top: cornice - 0.75,
+      bays: 12,
+      storeys: 1,
+      depth: 0.34,
+      pier: 0.3,
+      band: 0.16,
+      frame: stone,
+      glass: dark,
+      sill: shade,
+      seed,
+    })
+    // Ground floor, left and right of the portico: tall windows, one per bay.
+    for (const side of [-1, 1]) {
+      facadeGrid(b, face, {
+        from: side > 0 ? U * 0.34 : -U * 0.94,
+        to: side > 0 ? U * 0.94 : -U * 0.34,
+        base: 0.9,
+        top: ground - 0.35,
+        bays: 4,
+        storeys: 1,
+        depth: 0.3,
+        pier: 0.34,
+        band: 0.14,
+        frame: stone,
+        glass: dark,
+        sill: shade,
+        seed,
+      })
+    }
+    // The centre of the elevation the portico does *not* stand on is the one patch of wall a
+    // player walks past from the car park, and in the first pass it was bare. The rear wing of
+    // a colonial block is not blank: it carries a service bay, a hooded door and the same
+    // window rhythm, so it is drawn here as the plain back of the building — narrower bays,
+    // no columns, no colour.
+    if (face.elevation === 'front') {
+      facadeGrid(b, face, {
+        from: -U * 0.3,
+        to: U * 0.3,
+        base: 0.9,
+        top: ground - 0.35,
+        bays: 3,
+        storeys: 1,
+        depth: 0.26,
+        pier: 0.34,
+        band: 0.14,
+        frame: stone,
+        glass: dark,
+        sill: shade,
+        seed,
+      })
+      b.box([0, (ground + spring) / 2 - 0.3, V + 0.25], [U * 0.66, spring - ground - 0.2, 0.5], wall, 0, seed)
+      b.box([0, ground - 0.9, V + 0.4], [2.4, 1.8, 0.4], dark, 0, seed)
+      b.box([0, ground + 0.15, V + 0.42], [U * 0.74, 0.4, 0.85], stone, 0, seed)
+      b.box([0, 0.3, V + 0.35], [U * 0.8, 0.6, 0.7], stone, 0, seed)
+      facadeGrid(b, face, {
+        from: -U * 0.26,
+        to: U * 0.26,
+        base: ground + 0.6,
+        top: spring - 0.2,
+        bays: 3,
+        storeys: 1,
+        depth: 0.22,
+        pier: 0.3,
+        band: 0.12,
+        frame: stone,
+        glass: dark,
+        seed,
+      })
+    }
+    // The iron balconies the photograph's end bays carry: a slab, a rail, and the shadow line
+    // they throw across the wall behind them.
+    const rail: Face = { elevation: face.elevation, at: V + 0.62 }
+    for (const x of [-U * 0.86, U * 0.86]) {
+      const proud = face.elevation === 'front' ? 0.42 : -0.42
+      b.box([x, ground - 0.25, face.at + proud], [2.1, 0.2, 0.85], stone, 0, seed)
+      railing(b, rail, x - 0.95, x + 0.95, ground - 0.15, 0.85, 0, iron, seed)
     }
   }
-  const bays = 9
-  const bay = (U * 2) / bays
-  const front = V + 0.2
-  for (let i = 0; i < bays; i++) {
-    const x = -U + bay * (i + 0.5)
-    // A deep reveal behind each opening makes the arcade read as arches from the street.
-    b.box([x, ground * 0.48, front - 0.62], [bay * 0.66, ground * 0.74, 0.24], dark, 0, seed)
-    if (i < bays - 1) {
-      b.box([x + bay / 2, (ground + 0.6) / 2, front], [bay * 0.28, ground + 0.6, 0.62], stone, 0, seed)
-    }
-    // Upper windows, one per bay, set just proud of the wall so they cast a shadow line.
-    b.box([x, (ground + upper) / 2 + 0.25, front - 0.14], [bay * 0.44, (upper - ground) * 0.46, 0.3], dark, 0, seed)
-  }
-  b.box([0, ground + 0.35, front], [U * 2, 0.62, 0.82], stone, 0, seed)
-  b.box([0, upper + 0.22, front], [U * 2.06, 0.72, 1.02], stone, 0, seed)
 
-  // Portico across the middle five bays: six columns, an entablature, and a shallow pediment.
-  const portico = bay * 5
-  const porticoFront = front + 1.55
-  b.box([0, cornice + 1.25, porticoFront - 0.35], [portico * 0.98, 1.15, 2.3], stone, 0, seed)
-  b.box([0, cornice + 2.3, porticoFront - 0.35], [portico * 0.86, 0.8, 1.7], shade, 0, seed)
-  b.box([0, cornice + 3.05, porticoFront - 0.35], [portico * 0.7, 0.75, 1.1], stone, 0, seed)
+  // End bays: pilasters and quoins, so the gables are not blank either.
+  for (const side of [-1, 1]) {
+    const x = side * U
+    quoins(b, x, V * 0.985, 0.5, cornice - 0.3, 0.9, stone, seed)
+    quoins(b, x, -V * 0.985, 0.5, cornice - 0.3, 0.9, stone, seed)
+    for (const sz of [-0.55, 0.55]) {
+      b.box([x + side * 0.16, (ground + spring) / 2, sz * V], [0.3, spring - ground - 1.2, 0.9], dark, 0, seed)
+      b.box([x + side * 0.22, ground - 0.15, sz * V], [0.6, 0.22, 1.6], stone, 0, seed)
+    }
+    facadeGrid(b, side > 0 ? right : left, {
+      from: -V * 0.72,
+      to: V * 0.72,
+      base: 0.9,
+      top: cornice - 0.75,
+      bays: 3,
+      storeys: 2,
+      depth: 0.28,
+      pier: 0.3,
+      band: 0.22,
+      frame: stone,
+      glass: dark,
+      seed,
+    })
+  }
+
+  // The portico, on the elevation the game teleports the player onto: the Moi Avenue side,
+  // which is the face the standing capture angle looks at. A shallow projecting bay, six
+  // red-brown columns on a plinth course, an entablature, and a wall of tall glass behind.
+  const portico = U * 0.62
+  const side = -1 // local -z: the east-facing frontage
+  const porch = side * (V + 1.7)
+  const mid = (V + porch) / 2
+  b.box([0, (cornice + 0.5) / 2, mid - side * 0.2], [portico * 1.06, cornice + 0.5, porch - V], wall, 0, seed)
   for (let i = 0; i < 6; i++) {
     const x = -portico / 2 + (portico * (i + 0.5)) / 6
-    b.lathe(
-      x,
-      porticoFront,
-      [
-        [0.72, ground - 0.15],
-        [0.56, ground],
-        [0.48, cornice - 0.05],
-        [0.6, cornice - 0.05],
-        [0.6, cornice + 0.45],
-      ],
-      stone,
-      { segments: 12, facade: 0, seed },
-    )
+    column(b, x, porch, 0.55, cornice - 0.6, Math.max(0.42, portico * 0.03), maroon, seed)
   }
-  // Entrance steps down to the pavement, with a dark doorway under the centre bays.
-  b.box([0, ground * 0.36, porticoFront + 0.05], [bay * 1.7, ground * 0.72, 0.55], dark, 0, seed)
+  b.box([0, 0.42, mid], [portico * 1.14, 0.85, porch - V + 0.5], stone, 0, seed)
+  b.box([0, cornice - 0.2, mid], [portico * 1.16, 0.8, porch - V + 0.7], stone, 0, seed)
+  b.box([0, cornice + 0.42, mid], [portico * 1.08, 0.5, porch - V + 0.35], shade, 0, seed)
+  b.box([0, cornice + 0.82, mid], [portico * 1.14, 0.4, porch - V + 0.55], stone, 0, seed)
+  // Behind the columns the entrance hall reads almost entirely as glass, with a doorway in the
+  // middle and a blank panel over it — no emblem, no lettering.
+  for (let i = 0; i < 5; i++) {
+    const x = -portico / 2 + (portico * (i + 0.5)) / 5
+    if (i === 2) continue
+    b.box([x, (1.1 + cornice - 1.15) / 2, porch + side * -0.5], [portico * 0.15, cornice - 2.25, 0.34], dark, 0, seed)
+  }
+  b.box([0, ground * 0.44, porch - side * 0.52], [portico * 0.16, ground * 0.88, 0.3], iron, 0, seed)
+  b.box([0, ground + 1.1, porch - side * 0.52], [portico * 0.17, spring - ground - 2.6, 0.3], dark, 0, seed)
+  b.box([0, cornice - 2.0, porch - side * 0.56], [portico * 0.34, 1.3, 0.26], shade, 0, seed)
+
+  // Steps from the pavement up to the portico, three deep.
   for (let i = 0; i < 3; i++) {
-    b.box(
-      [0, 0.17 + i * 0.16, porticoFront + 0.72 - i * 0.34],
-      [bay * 2.15 - i * 0.5, 0.34, 0.34],
-      stone,
-      0,
-      seed,
-    )
+    b.box([0, 0.16 + i * 0.15, porch + side * (1.05 - i * 0.42)], [portico * 0.92 - i * 0.9, 0.32, 0.44], stone, 0, seed)
+  }
+  for (const x of [-portico * 0.42, portico * 0.42]) {
+    b.box([x, 0.9, porch + side * 0.9], [1.1, 1.8, 1.1], stone, 0, seed)
   }
 
-  // The side elevation is the shorter one; give it plain bays so the block reads as a
-  // building from Tom Mboya Street too, not a long blank wall.
-  const sideBays = 5
-  for (let i = 0; i < sideBays; i++) {
-    const z = -V + (V * 2 * (i + 0.5)) / sideBays
-    b.box([-U - 0.16, (ground + upper) / 2 + 0.1, z], [0.3, (upper - ground) * 0.52, bay * 0.36], dark, 0, seed)
-    b.box([U + 0.16, (ground + upper) / 2 + 0.1, z], [0.3, (upper - ground) * 0.52, bay * 0.36], dark, 0, seed)
-  }
-  for (let i = 0; i < sideBays; i++) {
-    const z = -V + (V * 2 * (i + 0.5)) / sideBays
-    b.box([-U - 0.18, ground * 0.45, z], [0.36, ground * 0.66, bay * 0.55], dark, 0, seed)
-  }
-
-  // Flagpole and rooftop plant from the verified front view.
-  b.box([0, cornice + 2.7, -V * 0.15], [0.18, 4.4, 0.18], shade, 0, seed)
-  b.box([U * 0.55, cornice + 0.85, -V * 0.25], [2.4, 1.0, 1.8], shade, 0, seed)
-  b.box([-U * 0.58, cornice + 0.75, V * 0.15], [1.7, 0.8, 1.5], shade, 0, seed)
+  // The mast and a little roof plant, from the verified front view. No flag, no insignia.
+  b.box([0, attic + 2.1, 0], [0.2, 4.2, 0.2], stone, 0, seed)
+  b.box([0, attic + 4.0, 0], [0.9, 0.12, 0.12], shade, 0, seed)
+  rooftopPlant(
+    b,
+    attic,
+    [
+      [U * 0.6, -V * 0.3, 2.6, 1.8, 1.0],
+      [-U * 0.62, V * 0.2, 2.0, 1.5, 0.8],
+      [U * 0.15, -V * 0.55, 1.6, 1.2, 1.4],
+    ],
+    shade,
+    seed,
+  )
 
   return orient(b.finish(), f)
 }
+
+// The CBD landmarks below are read from the reference pack, and every one of
+// them is built with relief: a facade grid in front of the wall, columns that stand
+// proud of it, cornices that cast a line. See MODELLING.md in docs/environment.
 
 /**
  * Nairobi's central railway station: a long, low building with a big arched trainshed and a
@@ -800,9 +1126,20 @@ export function frameOf(plot: Plot): Frame {
     }
   }
   if (!best) return squareFrame(plot)
-  const cx = best.cu * best.ux + best.cv * -best.uz
-  const cz = best.cu * best.uz + best.cv * best.ux
-  return { yaw: best.yaw, halfU: best.halfU, halfV: best.halfV, ox: cx - plot.x, oz: cz - plot.z }
+  // Local x is always the long axis. A model is drawn with its main elevation facing +z and
+  // its detail running along x, so a plot that came out of the ring search the other way
+  // round would give a 100 m-long Kencom 48 m of facade and 100 m of blank wall.
+  const long = Math.max(best.halfU, best.halfV)
+  const short = Math.min(best.halfU, best.halfV)
+  const swapped = best.halfV > best.halfU
+  // Rotating the u axis by a quarter turn: u' = v = (-uz, ux), and v' = -u.
+  const ax = swapped ? -best.uz : best.ux
+  const az = swapped ? best.ux : best.uz
+  const cu = swapped ? best.cv : best.cu
+  const cv = swapped ? -best.cu : best.cv
+  const cx = cu * ax + cv * -az
+  const cz = cu * az + cv * ax
+  return { yaw: Math.atan2(-az, ax), halfU: long, halfV: short, ox: cx - plot.x, oz: cz - plot.z }
 }
 
 /** Turn a model drawn along its own axes back into world space. */
@@ -828,304 +1165,486 @@ function orient(mesh: LandmarkMesh, frame: Frame): LandmarkMesh {
 }
 
 /**
- * Kencom House: the long cream slab where Kenyatta Avenue, Moi Avenue and Moktar Dendy
- * meet, and the busiest bus stage in town.
+ * Kencom House: the butter-cream slab where Kenyatta Avenue, Moi Avenue and Moktar Dendy
+ * meet, with the busiest matatu stage in town underneath it.
  *
- * Its shape is nothing like the extruded box the generic rules give it. Read from the
- * front reference (DesiBoy101, CC BY 4.0, docs/environment/reference/sheets/kencom-house):
- * a low podium, a slab of horizontal banding, and two taller end towers with rounded
- * shoulders, small square windows and a thicket of rooftop aerials. The palette is the
- * sheet's own (#C8B78D walls, #A08A62 shadow, #383D3A openings).
+ * The photograph is not a box. Two tall end blocks with chamfered parapets rise above a long
+ * slab whose whole face is a grid of deep, **round-headed** recesses — thirteen columns of
+ * them, in cream frames, holding dark green-grey glass. Between the end blocks the slab steps
+ * down; the ends carry vertical stacks of small square windows and a thicket of aerials.
+ *
+ * So the massing is built as: a wide two-storey base, a long slab with a round-headed grid
+ * facade on the street elevation, two taller end towers with cut corners, and a recessed link
+ * between. Signage is not reproduced — the sheet asks for invented signs only.
  */
 export function kencom(plot: Plot): LandmarkMesh {
   const b = new Lathe()
   const f = frameOf(plot)
-  const U = f.halfU * 0.86
-  const V = f.halfV * 0.8
-  const H = Math.max(28, plot.height)
-  const wall = hex('#cbb98f')
-  const shade = hex('#a08a62')
-  const trim = hex('#ded0ae')
-  const dark = hex('#383d3a')
+  // The long axis of the plot is local x, so the detailed elevations face +z and -z.
+  const U = f.halfU * 0.82
+  const V = f.halfV * 0.76
+  const wall = hex('#e2cd94')
+  const frame = hex('#f1e4bc')
+  const shade = hex('#a68d5b')
+  const dark = hex('#2f3a38')
+  const base = hex('#7d7157')
   const seed = 0.22
+  const H = Math.max(30, plot.height)
 
-  // The podium: a wide, low base with the stage and shops under it.
-  b.box([0, 2.4, 0], [U * 2, 4.8, V * 2], trim, 1, seed)
-  for (const side of [1, -1]) {
-    b.box([0, 1.9, side * (V + 0.15)], [U * 1.86, 2.6, 0.4], dark, 0, seed)
-  }
-  b.box([0, 4.9, 0], [U * 2.04, 0.5, V * 2.04], shade, 0, seed)
+  // Only the two long elevations are named here. The ends are not at U: the end pavilions
+  // stand past the slab, so each one gets its own face at the plane of its own tower.
+  const front: Face = { elevation: 'front', at: V }
+  const back: Face = { elevation: 'back', at: V }
 
-  // The slab: nine floors of ribbon glazing between concrete bands.
-  const slabBase = 5.1
-  const slabTop = H - 4.2
-  b.box([0, (slabBase + slabTop) / 2, 0], [U * 1.7, slabTop - slabBase, V * 1.5], wall, 2, seed)
-  const floors = Math.max(4, Math.round((slabTop - slabBase) / 3.4))
-  for (let i = 0; i <= floors; i++) {
-    const y = slabBase + ((slabTop - slabBase) * i) / floors
-    for (const side of [1, -1]) {
-      b.box([0, y, side * V * 0.78], [U * 1.74, 0.55, 0.5], trim, 0, seed)
+  // The base: a wider, darker plinth the slab stands on, with the shop line set into it.
+  b.box([0, 2.7, 0], [U * 2.06, 5.4, V * 2.12], base, 0, seed)
+  b.box([0, 5.55, 0], [U * 2.1, 0.5, V * 2.16], shade, 0, seed)
+  // Ground-floor shopfronts: a run of dark glass between short piers, the height of a shop
+  // rather than of the whole podium, so the base reads as a plinth with doors in it. Note the
+  // plane: the plinth is wider than the slab above it, and a facade drawn on the *slab's*
+  // face ends up inside the plinth box — which is why the first version showed a blank olive
+  // wall at street level from the Kencom stage.
+  const plinth: Face = { elevation: 'front', at: V * 1.06 }
+  const plinthBack: Face = { elevation: 'back', at: V * 1.06 }
+  for (const face of [plinth, plinthBack]) {
+    for (let i = 0; i < 9; i++) {
+      const along = -U * 0.86 + (U * 1.72 * i) / 8
+      b.box(onFace(face, along, 2.05, 0.26), across(face, U * 0.15, 2.5, 0.55), dark, 0, seed)
+      b.box(onFace(face, along, 3.55, 0.14), across(face, U * 0.19, 0.35, 0.3), frame, 0, seed)
     }
-  }
-  // Vertical piers break the banding, which is what the sculpted frame reads as.
-  const piers = Math.max(4, Math.round((U * 1.7) / 6))
-  for (let i = 0; i <= piers; i++) {
-    const x = -U * 0.85 + (U * 1.7 * i) / piers
-    for (const side of [1, -1]) {
-      b.box([x, (slabBase + slabTop) / 2, side * V * 0.8], [0.9, slabTop - slabBase, 0.7], trim, 0, seed)
-    }
+    b.box(onFace(face, 0, 5.35, 0.1), across(face, U * 2.08, 0.45, 0.4), frame, 0, seed)
   }
 
-  // The two end towers, taller than the slab, with shouldered tops.
-  for (const side of [1, -1]) {
-    const x = side * (U * 0.84)
-    const top = H + 2.6
-    b.box([x, top / 2, 0], [U * 0.3, top, V * 1.12], wall, 1, seed)
-    b.box([x, top + 0.7, 0], [U * 0.34, 1.4, V * 1.2], trim, 0, seed)
-    // A stack of small windows on the outward face, not a curtain of glass.
-    for (let i = 0; i < 8; i++) {
-      const y = 6 + i * 3.6
-      if (y > top - 3) break
-      b.box([x + side * U * 0.16, y, 0], [0.35, 1.6, V * 0.5], dark, 0, seed)
+  // The slab.
+  b.box([0, (5.6 + H) / 2, 0], [U * 1.94, H - 5.6, V * 1.9], wall, 0, seed)
+
+  // The street elevation: twelve bays of round-headed recesses over six visible storeys.
+  facadeGrid(b, front, {
+    from: -U * 0.88,
+    to: U * 0.88,
+    base: 7.4,
+    top: H - 1.2,
+    bays: 12,
+    storeys: 6,
+    depth: 0.62,
+    pier: 0.3,
+    band: 0.3,
+    head: true,
+    mullion: 2,
+    frame,
+    glass: dark,
+    seed,
+  })
+  // The back is a service elevation: fins and continuous strip glazing, which is cheaper and
+  // is what the rear of this building actually looks like.
+  facadeGrid(b, back, {
+    from: -U * 0.88,
+    to: U * 0.88,
+    base: 7.4,
+    top: H - 1.4,
+    bays: 10,
+    storeys: 6,
+    depth: 0.42,
+    pier: 0.26,
+    band: 0.24,
+    strip: true,
+    frame,
+    glass: dark,
+    seed,
+  })
+
+  // The two end towers, taller than the slab, with cut corners and vertical stacks of small
+  // windows. Their parapets step: high at the outer corner, low at the inner.
+  for (const side of [-1, 1]) {
+    const x = side * U * 0.9
+    const top = H + 4.4
+    b.box([x, (5.6 + top) / 2, 0], [U * 0.19, top - 5.6, V * 1.78], wall, 0, seed)
+    // A chamfered corner: a slab turned 45 degrees at the outward end, which is how the
+    // photograph's angled shoulder reads. Sized by its diagonal, because a rotated box
+    // reaches further than its own width — the outline test will not let it overshoot.
+    b.box(
+      [x + side * U * 0.02, (5.6 + top) / 2, -V * 0.52],
+      [U * 0.14, top - 5.6, V * 0.5],
+      wall,
+      0,
+      seed,
+      side * 0.785,
+    )
+    // Stepped parapet: an outer wall, a lower inner wall, and a cap band.
+    b.box([x + side * U * 0.02, top + 0.45, 0], [U * 0.22, 0.9, V * 1.7], frame, 0, seed)
+    b.box([x - side * U * 0.08, top - 0.4, 0], [U * 0.14, 0.8, V * 1.5], frame, 0, seed)
+    // Two narrow stacks of punched windows on the outward-facing cheek, drawn on the tower's
+    // own plane. The tower stands past the end of the slab, so a facade built at the plot's
+    // half-width ends up buried inside the mass — which is how this elevation came to be a
+    // blank cream wall in the Kencom stage view.
+    const cheek: Face = { elevation: side > 0 ? 'right' : 'left', at: U * 1.05 }
+    facadeGrid(b, cheek, {
+      from: -V * 0.66,
+      to: V * 0.66,
+      base: 8,
+      top: top - 1.4,
+      bays: 3,
+      storeys: 8,
+      depth: 0.4,
+      pier: 0.3,
+      band: 0.26,
+      frame,
+      glass: dark,
+      seed,
+    })
+    // Aerials and a mast: the thing that puts Kencom on the skyline.
+    for (let i = 0; i < 4; i++) {
+      const z = -V * 0.5 + (V * i) / 3
+      b.box([x, top + 3.1, z], [0.16, 5.4, 0.16], dark, 0, seed)
     }
-    // Rooftop aerials: the thing that makes Kencom recognisable against the sky.
-    for (let i = 0; i < 3; i++) {
-      const z = (i - 1) * V * 0.35
-      b.box([x, top + 4.4, z], [0.16, 6, 0.16], dark, 0, seed)
-    }
+    b.box([x, top + 6.2, -V * 0.5], [0.2, 2.4, 0.2], shade, 0, seed)
+    b.box([x, top + 1.5, V * 0.4], [U * 0.1, 1.4, V * 0.3], shade, 0, seed)
   }
 
-  // Plant on the slab roof, and a deep eave.
-  b.box([0, slabTop + 0.9, -V * 0.2], [U * 1.1, 1.8, V * 0.5], shade, 0, seed)
-  b.box([-U * 0.3, slabTop + 1.4, V * 0.25], [U * 0.3, 2.8, V * 0.35], trim, 0, seed)
+  // The recessed link between the slab and the towers, and plant on the roof.
+  b.box([0, H + 1.1, 0], [U * 1.1, 2.2, V * 1.1], frame, 0, seed)
+  rooftopPlant(
+    b,
+    H,
+    [
+      [-U * 0.35, -V * 0.3, 4.5, 3, 1.6],
+      [U * 0.4, V * 0.25, 3.4, 2.4, 1.2],
+      [0, -V * 0.55, 6, 2.2, 1.0],
+    ],
+    shade,
+    seed,
+  )
+  // The plinth's end faces: pilasters and a doorway, so the end of the block a player walks
+  // up to is not a blank wall.
+  for (const side of [-1, 1]) {
+    const end: Face = { elevation: side > 0 ? 'right' : 'left', at: U * 1.03 }
+    for (let i = 0; i < 4; i++) {
+      const along = -V * 0.75 + (V * 1.5 * (i + 0.5)) / 4
+      b.box(onFace(end, along, 2.2, 0.26), across(end, V * 0.16, 2.6, 0.5), dark, 0, seed)
+      b.box(onFace(end, along, 4.3, 0.16), across(end, V * 0.22, 0.4, 0.32), frame, 0, seed)
+    }
+    b.box(onFace(end, 0, 2.9, 0.1), across(end, V * 1.7, 5.2, 0.2), base, 0, seed)
+  }
+  // A parapet band tying the slab roof line together, inside the outline.
+  b.box([0, H + 0.3, 0], [U * 1.86, 0.6, V * 1.72], frame, 0, seed)
 
   return orient(b.finish(), f)
 }
 
 /**
- * The Hilton: a round tower on a low podium, next to the Kencom stage.
+ * The Hilton: a round tower of continuous balcony bands standing on a low slab base.
  *
- * OSM has this outline at 14.4 m, which is the height of the old wing rather than of the
- * tower; the hotel's own material and every street view describe a 17-storey drum, so the
- * model is built at ~62 m from the tower reference and the mapped outline is left alone.
- * What the sheet asks for and the extrusion never delivers: a circular plan, continuous
- * horizontal bands, a flat crowned roof with plant on it.
+ * OSM puts this outline at 14.4 m, which is the old wing rather than the tower. The
+ * reference describes a 17-floor drum, so the drum is built at ~62 m and the mapped outline
+ * is left where the map put it. What the reference actually asks for is the *profile*: the
+ * balconies project, so the silhouette is a stack of shallow steps, not a straight cylinder,
+ * and the podium is wider than the tower it carries.
  */
 export function hilton(plot: Plot): LandmarkMesh {
   const b = new Lathe()
   const f = frameOf(plot)
-  const U = f.halfU * 0.82
-  const V = f.halfV * 0.82
-  // 17 floors of ~3.4 m over a 10 m podium, from the reference sheet's own estimate.
-  const H = Math.max(52, Math.min(66, plot.height > 30 ? plot.height : 62))
-  const wall = hex('#d3c6a8')
-  const shade = hex('#9a8c72')
-  const dark = hex('#34434a')
-  const trim = hex('#c2bca8')
-  const seed = 0.44
-  const drum = Math.min(U, V) * 0.72
+  // The reference drum is pale concrete with near-white balcony slabs. Left as a warm tan it
+  // read as a second KICC tower from across the street, which is the one thing this building
+  // must not do.
+  const wall = hex('#e9e0c8')
+  const band = hex('#f7f1de')
+  const dark = hex('#2f4148')
+  const podium = hex('#d8cfb6')
+  const roof = hex('#a89e86')
+  const seed = 0.34
+  const floors = 17
+  const floorH = 3.4
+  const drum = Math.min(f.halfU, f.halfV) * 0.62
+  const base = 13.5
+  const top = base + floors * floorH
 
-  // The podium and the old low wing along one side.
-  b.box([0, 5, 0], [U * 2, 10, V * 2], wall, 1, seed)
-  b.box([0, 10.3, 0], [U * 2.06, 0.6, V * 2.06], trim, 0, seed)
-  for (const side of [1, -1]) {
-    b.box([0, 3.6, side * (V + 0.2)], [U * 1.7, 3.4, 0.5], dark, 0, seed)
+  // The podium: a low slab across the outline, with a colonnade along the street.
+  b.box([0, base / 2, -f.halfV * 0.18], [f.halfU * 1.7, base, f.halfV * 1.5], podium, 0, seed)
+  b.box([0, base + 0.35, -f.halfV * 0.18], [f.halfU * 1.76, 0.7, f.halfV * 1.56], band, 0, seed)
+  const face: Face = { elevation: 'front', at: f.halfV * 0.57 }
+  facadeGrid(b, face, {
+    from: -f.halfU * 0.78,
+    to: f.halfU * 0.78,
+    base: 1.1,
+    top: base - 0.4,
+    bays: 8,
+    storeys: 3,
+    depth: 0.4,
+    pier: 0.26,
+    band: 0.24,
+    strip: true,
+    frame: band,
+    glass: dark,
+    seed,
+  })
+  // Entrance canopy: a shallow disc on two columns at the foot of the tower. Bounded by the
+  // outline, because the drum already fills most of it and a portico that crosses the mapped
+  // edge would stand in the road.
+  const canopyR = Math.min(7.5, (f.halfV - drum) * 0.55)
+  const canopyZ = drum + canopyR * 0.55
+  b.disc(0, 4.6, canopyZ, canopyR, band, 16)
+  for (const x of [-drum * 0.5, drum * 0.5]) {
+    b.box([x, 2.3, canopyZ], [0.5, 4.6, 0.5], podium, 0, seed)
   }
 
-  // The tower: one continuous drum, banded.
+  // The drum. The profile zigzags at every floor line, which is what a stack of projecting
+  // balcony slabs does to a silhouette: bands of concrete at the floor, glazing set back in
+  // between. One lathe, no separate window geometry.
+  // A zero-radius ring in the middle of a profile is a cone tip, and every band reaching it
+  // collapses to nothing: the lathe only closes a shape when the *last* point is on the axis.
+  // So the drum starts at the ground with a real radius and closes at the roof with a cap.
+  const rings: [number, number][] = [[drum * 1.05, base - 6], [drum * 1.09, base]]
+  for (let i = 0; i < floors; i++) {
+    const y = base + i * floorH
+    const setBack = i >= floors - 2 ? 0.86 : 1
+    rings.push(
+      [drum * 1.1 * setBack, y + 0.3],
+      [drum * 1.1 * setBack, y + 0.75],
+      [drum * 0.92 * setBack, y + 0.95],
+      [drum * 0.92 * setBack, y + floorH - 0.35],
+    )
+  }
+  rings.push([drum * 0.8, top - 0.2], [drum * 0.8, top])
+  b.lathe(0, 0, rings, wall, { segments: 20, facade: 2, seed, cap: true })
+  // The crown: a parapet ring, a plant room and a mast.
   b.lathe(
     0,
     0,
     [
-      [drum, 10],
-      [drum * 1.01, H * 0.6],
-      [drum, H],
+      [drum * 0.86, top],
+      [drum * 0.86, top + 1.6],
+      [drum * 0.78, top + 1.7],
+      [drum * 0.78, top + 0.6],
     ],
-    shade,
-    { segments: 30, facade: 2, seed },
+    band,
+    { segments: 20, facade: 0, seed },
   )
-  // Balcony bands: a shallow ring every second floor, which is the tower's real rhythm.
-  const rings = Math.max(6, Math.round((H - 12) / 6.8))
-  for (let i = 1; i <= rings; i++) {
-    const y = 12 + ((H - 14) * i) / rings
-    b.lathe(0, 0, [[drum * 1.05, y], [drum * 1.05, y + 0.45]], trim, { segments: 28, facade: 0, seed })
-  }
-
-  // The crown: a parapet ring, roof slab, plant and a flagpole.
-  b.disc(0, H, 0, drum * 1.02, trim, 30)
-  b.lathe(
-    0,
-    0,
+  b.box([0, top + 2.6, 0], [drum * 0.5, 2.2, drum * 0.5], roof, 0, seed)
+  b.box([0, top + 6, 0], [0.3, 5, 0.3], roof, 0, seed)
+  rooftopPlant(
+    b,
+    top,
     [
-      [drum * 1.04, H],
-      [drum * 1.04, H + 1.5],
-      [drum * 0.98, H + 1.5],
+      [drum * 0.35, drum * 0.2, 2.2, 2.2, 1.4],
+      [-drum * 0.3, -drum * 0.35, 2.6, 1.8, 1.1],
     ],
-    wall,
-    { segments: 30, facade: 0, seed },
+    roof,
+    seed,
   )
-  b.box([drum * 0.3, H + 2.6, -drum * 0.2], [4, 2.2, 3], shade, 0, seed)
-  b.box([-drum * 0.35, H + 2.2, drum * 0.3], [3, 1.4, 2.4], shade, 0, seed)
-  b.box([0, H + 5.5, 0], [0.24, 8, 0.24], dark, 0, seed)
 
   return orient(b.finish(), f)
 }
 
 /**
- * Teleposta Towers: the yellow-framed tower on Kenyatta Avenue by the GPO.
- *
- * From the front reference (Rotsee2, CC BY-SA 3.0): pale concrete piers the full height of
- * the tower with dark blue glass between them, a crown that steps in twice, and a lattice
- * telecommunications mast above it — the mast is the part the skyline is missing.
+ * Teleposta Towers, on Kenyatta Avenue: twin pale-concrete slabs with a notch between them,
+ * vertical fins of dark strip glazing, and a lattice communications mast standing in the
+ * notch — which is the part of the skyline the photograph is really about.
  */
 export function teleposta(plot: Plot): LandmarkMesh {
   const b = new Lathe()
   const f = frameOf(plot)
-  const U = f.halfU * 0.94
-  const V = f.halfV * 0.94
-  const H = Math.max(60, plot.height)
-  const wall = hex('#cdc6ae')
-  const trim = hex('#e7c26c')
-  const glass = hex('#5f7780')
-  const dark = hex('#344a53')
-  const seed = 0.66
+  const wall = hex('#ded3b6')
+  const fin = hex('#efe6cd')
+  const dark = hex('#2b3437')
+  const base = hex('#9d9786')
+  const steel = hex('#6b6f70')
+  const seed = 0.61
+  const H = Math.max(70, plot.height)
+  const U = f.halfU * 0.9
+  const V = f.halfV * 0.86
 
-  // Street block, then the tower above it.
-  b.box([0, 6, 0], [U * 2, 12, V * 2], wall, 1, seed)
-  b.box([0, 12.4, 0], [U * 2.08, 0.8, V * 2.08], trim, 0, seed)
-  b.box([0, 13 + (H - 13) / 2, 0], [U * 1.7, H - 13, V * 1.5], glass, 4, seed)
-
-  // Piers up the long faces, in the tower's own yellow frame.
-  const rows = Math.max(3, Math.round((U * 1.7) / 5))
-  for (let i = 0; i <= rows; i++) {
-    const x = -U * 0.85 + (U * 1.7 * i) / rows
-    for (const side of [1, -1]) {
-      b.box([x, 13 + (H - 13) / 2, side * V * 0.78], [0.85, H - 13, 0.7], trim, 0, seed)
+  // Podium across the whole outline, then two slabs standing in it with a gap.
+  b.box([0, 7.5, 0], [U * 2, 15, V * 2], base, 0, seed)
+  const slabW = U * 0.82
+  const slabD = V * 0.9
+  for (const side of [-1, 1]) {
+    const x = side * U * 0.52
+    b.box([x, (15 + H) / 2, 0], [slabW, H - 15, slabD], wall, 0, seed)
+    // Fins and strip glazing on both long faces of each slab.
+    for (const e of ['front', 'back'] as const) {
+      const face: Face = { elevation: e, at: slabD / 2 }
+      facadeGrid(b, face, {
+        from: x - slabW / 2,
+        to: x + slabW / 2,
+        base: 16.5,
+        top: H - 2.4,
+        bays: 5,
+        storeys: 12,
+        depth: 0.55,
+        pier: 0.34,
+        band: 0.1,
+        strip: true,
+        frame: fin,
+        glass: dark,
+        seed,
+      })
     }
-  }
-  for (const side of [1, -1]) {
-    b.box([side * U * 0.88, 13 + (H - 13) / 2, 0], [0.7, H - 13, V * 1.5], trim, 0, seed)
+    // A set-back crown on each slab.
+    b.box([x, H + 1.1, 0], [slabW * 0.86, 2.2, slabD * 0.86], fin, 0, seed)
+    b.box([x, H + 2.9, 0], [slabW * 0.6, 1.6, slabD * 0.6], wall, 0, seed)
   }
 
-  // A crown that steps in twice, then the mast.
-  b.box([0, H + 1.4, 0], [U * 1.78, 2.8, V * 1.58], wall, 0, seed)
-  b.box([0, H + 4.2, 0], [U * 1.1, 2.8, V * 1.0], wall, 0, seed)
-  b.box([0, H + 6.4, 0], [U * 0.7, 1.6, V * 0.6], trim, 0, seed)
-  const mast = H + 26
-  for (const [ax, az] of [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ]) {
-    b.box([ax * 1.1, H + 7.2 + (mast - H - 7.2) / 2, az * 1.1], [0.28, mast - H - 7.2, 0.28], dark, 0, seed)
+  // The mast in the notch: four legs, braced bays, dish platforms and an aerial.
+  const mastBase = 15
+  const mastTop = H + 16
+  const legs = [
+    [-1.6, -1.6],
+    [1.6, -1.6],
+    [1.6, 1.6],
+    [-1.6, 1.6],
+  ]
+  for (const [lx, lz] of legs) {
+    b.box([lx * 0.75, (mastBase + mastTop) / 2, lz * 0.75], [0.34, mastTop - mastBase, 0.34], steel, 0, seed)
   }
-  for (let i = 0; i < 6; i++) {
-    const y = H + 8 + i * 2.9
-    b.box([0, y, 0], [2.4, 0.22, 2.4], dark, 0, seed)
-    b.box([0, y, 0], [1.6, 0.22, 1.6], dark, 0, seed)
+  const bays = 9
+  for (let i = 0; i <= bays; i++) {
+    const y = mastBase + ((mastTop - mastBase) * i) / bays
+    const s = 1.6 * (1 - (i / bays) * 0.45)
+    b.box([0, y, -s], [s * 2, 0.22, 0.22], steel, 0, seed)
+    b.box([0, y, s], [s * 2, 0.22, 0.22], steel, 0, seed)
+    b.box([-s, y, 0], [0.22, 0.22, s * 2], steel, 0, seed)
+    b.box([s, y, 0], [0.22, 0.22, s * 2], steel, 0, seed)
   }
-  b.box([0, mast + 1.6, 0], [0.2, 3.2, 0.2], dark, 0, seed)
+  b.disc(0, H + 4, 0, 2.6, steel, 12)
+  b.box([0, mastTop + 4, 0], [0.24, 8, 0.24], steel, 0, seed)
+  rooftopPlant(b, H + 2, [[U * 0.52, -V * 0.5, 3, 2.4, 1.4], [-U * 0.52, V * 0.5, 2.6, 2, 1.2]], base, seed)
 
   return orient(b.finish(), f)
 }
 
 /**
- * The ICEA Building: a grey concrete grid on Kenyatta Avenue, capped where the mast of
- * Times Tower rises behind it.
- *
- * The sheet's own summary is "concrete frame, blue-grey glazing, rectangular grid" — which
- * is a punched facade on a pale frame, not the curtain wall the generic rule picks for a
- * 59 m tower. It is modelled as a tower on a wider base, with a service storey on top.
+ * The ICEA Building: a concrete frame of square cells over blue-grey glass, with the top
+ * storeys set back inside the frame. The reference asks for a grid, not scattered windows —
+ * so the grid is geometry, and it runs the full height of the elevation.
  */
 export function icea(plot: Plot): LandmarkMesh {
   const b = new Lathe()
   const f = frameOf(plot)
-  const U = f.halfU * 0.92
-  const V = f.halfV * 0.92
+  const wall = hex('#c9c6ba')
+  const frame = hex('#e2dfd1')
+  const dark = hex('#3f5666')
+  const deep = hex('#2e3d47')
+  const crown = hex('#b0ada0')
+  const seed = 0.47
   const H = Math.max(40, plot.height)
-  const frame = hex('#a7aaa3')
-  const glass = hex('#627f8b')
-  const dark = hex('#343f43')
-  const trim = hex('#c8bfa8')
-  const seed = 0.77
+  const U = f.halfU * 0.88
+  const V = f.halfV * 0.86
 
-  b.box([0, 5.5, 0], [U * 2, 11, V * 2], frame, 1, seed)
-  for (const side of [1, -1]) {
-    b.box([0, 3.2, side * (V + 0.15)], [U * 1.7, 3.2, 0.4], dark, 0, seed)
+  b.box([0, H / 2, 0], [U * 2, H, V * 2], wall, 0, seed)
+  for (const e of ['front', 'back'] as const) {
+    const face: Face = { elevation: e, at: V }
+    facadeGrid(b, face, {
+      from: -U * 0.9,
+      to: U * 0.9,
+      base: 4.5,
+      top: H - 3,
+      bays: 9,
+      storeys: 13,
+      depth: 0.5,
+      pier: 0.24,
+      band: 0.16,
+      strip: true,
+      frame,
+      glass: dark,
+      seed,
+    })
   }
-  b.box([0, 11.4, 0], [U * 2.06, 0.8, V * 2.06], trim, 0, seed)
-
-  // The tower: a grid of punched windows, with the frame left bare at the corners.
-  b.box([0, 12 + (H - 12) / 2, 0], [U * 1.6, H - 12, V * 1.6], glass, 1, seed)
-  for (const sx of [1, -1]) {
-    for (const sz of [1, -1]) {
-      b.box([sx * U * 0.8, 12 + (H - 12) / 2, sz * V * 0.8], [1.3, H - 12, 1.3], frame, 0, seed)
-    }
+  for (const e of ['left', 'right'] as const) {
+    const face: Face = { elevation: e, at: U }
+    facadeGrid(b, face, {
+      from: -V * 0.85,
+      to: V * 0.85,
+      base: 4.5,
+      top: H - 3,
+      bays: 5,
+      storeys: 13,
+      depth: 0.42,
+      pier: 0.26,
+      band: 0.16,
+      strip: true,
+      frame,
+      glass: dark,
+      seed,
+    })
   }
-  // A horizontal band every four floors, so the grid reads as concrete and glass.
-  const bands = Math.max(3, Math.round((H - 12) / 14))
-  for (let i = 1; i <= bands; i++) {
-    const y = 12 + ((H - 12) * i) / (bands + 1)
-    b.box([0, y, 0], [U * 1.66, 0.55, V * 1.66], frame, 0, seed)
-  }
-  b.box([0, H + 0.9, 0], [U * 1.68, 1.8, V * 1.68], frame, 0, seed)
-  b.box([U * 0.2, H + 3.4, -V * 0.1], [U * 0.5, 3.2, V * 0.45], trim, 0, seed)
+  // Podium, set-back crown and a mast, all from the sheet.
+  b.box([0, 2.1, 0], [U * 2.1, 4.2, V * 2.1], crown, 0, seed)
+  b.box([0, H - 0.6, 0], [U * 1.5, 2.4, V * 1.5], frame, 0, seed)
+  b.box([0, H + 1.4, 0], [U * 0.8, 1.8, V * 0.8], wall, 0, seed)
+  b.box([0, H + 5, 0], [0.3, 5.6, 0.3], deep, 0, seed)
+  rooftopPlant(b, H - 1, [[U * 0.5, V * 0.4, 3.4, 2.6, 1.3], [-U * 0.55, -V * 0.4, 2.8, 2.2, 1.1]], crown, seed)
 
   return orient(b.finish(), f)
 }
 
 /**
- * Anniversary Towers: three glass slabs of different heights on one podium, corner of
- * Kenyatta Avenue and Haile Selassie.
- *
- * From the reference (Rotsee2, CC BY-SA 3.0): blue-green grid glazing, pale concrete piers
- * running the full height with shouldered caps, and an arched link at street level between
- * the slabs. Three slabs rather than one box is what makes it read as this building.
+ * Anniversary Towers: two tall slabs of tinted glass behind white vertical piers, joined by a
+ * lower link, with a third block clad in brown mosaic fins. It is the trio of silhouettes —
+ * tall, lower, tall — that makes this building readable from the park, so the three elements
+ * are separate masses rather than one box with a line down it.
  */
 export function anniversaryTowers(plot: Plot): LandmarkMesh {
   const b = new Lathe()
   const f = frameOf(plot)
-  const U = f.halfU * 0.94
-  const V = f.halfV * 0.94
+  const pier = hex('#e7e3d3')
+  const wall = hex('#cfc9b6')
+  const glass = hex('#4f7488')
+  const deep = hex('#3a5566')
+  const mosaic = hex('#9b8a68')
+  const seed = 0.73
   const H = Math.max(50, plot.height)
-  const glass = hex('#7f9ea8')
-  const frame = hex('#c6c1b2')
-  const dark = hex('#2f3d44')
-  const trim = hex('#ded9c9')
-  const seed = 0.88
+  const U = f.halfU * 0.9
+  const V = f.halfV * 0.86
 
-  // Podium, with the arched link between the towers left as a recess.
-  b.box([0, 4.5, 0], [U * 2, 9, V * 2], frame, 1, seed)
-  b.box([0, 2.4, V * 0.6], [U * 0.5, 4.8, V * 0.9], dark, 0, seed)
-  b.box([0, 9.4, 0], [U * 2.06, 0.8, V * 2.06], trim, 0, seed)
-
-  // Three slabs, tallest in the middle, each with its own pier rhythm.
-  const slabs: [number, number, number, number][] = [
-    [-U * 0.62, H, U * 0.62, V * 1.3],
-    [U * 0.06, H * 0.78, U * 0.44, V * 1.4],
-    [U * 0.68, H * 0.92, U * 0.5, V * 1.2],
+  // The three masses: full height, lower link, nearly full height.
+  const slabs = [
+    { x: -U * 0.62, top: H, w: U * 0.62, deep: V * 1.8, finish: pier, pane: glass },
+    { x: 0, top: H * 0.72, w: U * 0.5, deep: V * 1.5, finish: wall, pane: deep },
+    { x: U * 0.66, top: H * 0.92, w: U * 0.58, deep: V * 1.7, finish: mosaic, pane: glass },
   ]
-  for (const [cx, top, halfWidth, halfDepth] of slabs) {
-    b.box([cx, 9.8 + (top - 9.8) / 2, 0], [halfWidth * 2, top - 9.8, halfDepth], glass, 1, seed)
-    const piers = Math.max(2, Math.round((halfWidth * 2) / 4.4))
-    for (let i = 0; i <= piers; i++) {
-      const x = cx - halfWidth + (halfWidth * 2 * i) / piers
-      for (const side of [1, -1]) {
-        b.box([x, 9.8 + (top - 9.8) / 2, side * halfDepth * 0.52], [0.7, top - 9.8, 0.5], frame, 0, seed)
-      }
+  for (const slab of slabs) {
+    b.box([slab.x, slab.top / 2, 0], [slab.w, slab.top, slab.deep], slab.finish, 0, seed)
+    for (const e of ['front', 'back'] as const) {
+      const face: Face = { elevation: e, at: slab.deep / 2 }
+      facadeGrid(b, face, {
+        from: slab.x - slab.w / 2,
+        to: slab.x + slab.w / 2,
+        base: 5.5,
+        top: slab.top - 2.6,
+        bays: 4,
+        storeys: Math.max(8, Math.round((slab.top - 8) / 3.2)),
+        depth: 0.5,
+        pier: 0.3,
+        band: 0.12,
+        strip: true,
+        frame: slab.finish,
+        glass: slab.pane,
+        seed,
+      })
     }
-    // Shouldered caps: each pier finishes with a short solid block above the glazing.
-    for (let i = 0; i <= piers; i++) {
-      const x = cx - halfWidth + (halfWidth * 2 * i) / piers
-      b.box([x, top + 0.9, 0], [1.2, 1.8, halfDepth * 1.08], frame, 0, seed)
+    // Shouldered caps: each slab finishes with a parapet and two solid pier heads.
+    b.box([slab.x, slab.top + 0.6, 0], [slab.w * 1.04, 1.2, slab.deep * 1.04], pier, 0, seed)
+    for (const s of [-1, 1]) {
+      b.box([slab.x + (s * slab.w) / 2, slab.top + 1.8, 0], [1.2, 1.6, slab.deep * 0.9], slab.finish, 0, seed)
     }
-    b.box([cx, top + 2.1, 0], [halfWidth * 2.1, 0.6, halfDepth * 1.1], trim, 0, seed)
   }
+  // Podium and canopy across the front of the link.
+  b.box([0, 2.6, 0], [U * 2, 5.2, V * 1.9], wall, 0, seed)
+  b.box([0, 5.4, V * 0.95], [U * 1.2, 0.5, V * 0.4], pier, 0, seed)
+  rooftopPlant(
+    b,
+    H,
+    [
+      [-U * 0.62, 0, 3.6, 2.8, 1.5],
+      [U * 0.66, -V * 0.4, 2.8, 2.2, 1.2],
+    ],
+    wall,
+    seed,
+  )
+  b.box([-U * 0.62, H + 5.5, 0], [0.3, 6.4, 0.3], deep, 0, seed)
 
   return orient(b.finish(), f)
 }
-
 /**
  * Scale a mesh about its own centre so nothing reaches past `limit`. A landmark is a
  * composition of boxes and lathes, and each one adds a little overhang; rather than chase

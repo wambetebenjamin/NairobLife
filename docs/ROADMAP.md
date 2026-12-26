@@ -152,12 +152,16 @@ numbers from this repository.
       `docs/environment/reference/` holds 61 cited reference sheets (192 exact view targets,
       39 embedded licensed thumbnails, the rest labelled as linked sources or search targets);
       Kencom House, the Hilton, Teleposta Towers, the ICEA Building and Anniversary Towers are
-      now built as code geometry from those sheets, and the National Archives was rewritten
-      from its front view — arcade, portico, steps, string course, quoins, parapet. Models sit
-      on the shortest axes of their own mapped outline, so a long building on a wedge block
-      stops poking through its neighbours. Stages, signage, props and trees are not modelled,
-      and Lonrho House was skipped: its OSM way is a two-metre sliver. See
-      `docs/environment/MODELLING.md`, with before/after captures in
+      now built as code geometry from those sheets, and the National Archives was rebuilt twice
+      from its front view — a six-column portico on a plinth with steps, an entablature, a
+      twelve-bay band of windows over a deep ochre line, pilastered end bays with iron balconies.
+      Each model is drawn as relief rather than paint: piers, recesses, spandrels, hoods, columns
+      and roof plant, so the facade catches light. Models sit on the shortest axes of their own
+      mapped outline, so a long building on a wedge block stops poking through its neighbours, and
+      every one of them was rendered and inspected afterwards — which is how four defects that
+      passed their unit tests were found and fixed. Stages, signage, props and trees are not
+      modelled, and Lonrho House was skipped: its OSM way is a two-metre sliver. See
+      `docs/environment/MODELLING.md`, with before/after captures and the design-review frames in
       `docs/environment/screenshots/`.
 - [ ] Water that looks like water; the Nairobi River
 - [x] Rain: the long rains and the short rains, on the real calendar, with overcast
