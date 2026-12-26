@@ -12,6 +12,7 @@ Current pack: 61 sheets, 192 exact view targets, and 39 embedded photo slots. Th
 - [Baseline screenshots and problems](../screenshots/before/index.html) ([capture notes](../screenshots/before/README.md)).
 - [Before and after the modelling pass](../screenshots/index.html) ([after notes](../screenshots/after/README.md)).
 - [Modelling notes](../MODELLING.md) — which sheet produced which model, and what was deliberately not modelled.
+- [Photo metrics](../PHOTO_METRICS.md) — the facade rhythms measured back out of these images, and the buildings that cannot be measured because no licensed photograph was obtained.
 
 ## Rules
 

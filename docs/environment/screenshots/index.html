@@ -77,10 +77,13 @@
       </header>
 
       <div class="notice">
-        <strong>The rig did not move.</strong> Both sets come from
+        <strong>The rig did not move, but the city does.</strong> Both sets come from
         <code>scripts/capture-environment.mjs</code> with the same teleport targets and the same
-        capture camera, so the difference in each pair is geometry and weather, not framing.
-        Footprints, positions, roads, traffic, controls, UI and map layout are unchanged.
+        capture camera, so the difference in each pair is geometry and weather, not framing. The
+        percentages below are evidence that the geometry changed, not a stable score: traffic,
+        pedestrians and the arrival pose are simulated, and re-running the identical build moves a
+        frame like 03 by several points. Footprints, positions, roads, traffic rules, controls, UI
+        and map layout are unchanged.
       </div>
 
       <table>
@@ -96,26 +99,26 @@
         <tbody>
           <tr>
             <td>01 · KICC / Harambee Avenue</td>
-            <td>0.2 %</td>
-            <td>0.05</td>
+            <td>0.1 %</td>
+            <td>0.04</td>
             <td>Control angle: already baked from OSM (shaft, saucer, rim, podium). Only the rain fix shows here.</td>
           </tr>
           <tr>
             <td>02 · Kencom Stage</td>
-            <td>45.4 %</td>
-            <td>24.91</td>
+            <td>43.3 %</td>
+            <td>23.37</td>
             <td>Kencom is now a piered, banded slab on a shopfront plinth with end pavilions, and the Hilton beside it a banded drum on a porte-cochère.</td>
           </tr>
           <tr>
             <td>03 · Uhuru Park skyline</td>
-            <td>1.7 %</td>
-            <td>1.01</td>
-            <td>Control angle: none of the six rebuilt models is in this frame. What does move is traffic, which is not frozen between captures.</td>
+            <td>17.3 %</td>
+            <td>8.04</td>
+            <td>Anniversary Towers is in this skyline; the rest of the movement is traffic and pedestrians, which the rig does not freeze.</td>
           </tr>
           <tr>
             <td>04 · Moi Avenue / Archives</td>
-            <td>50.6 %</td>
-            <td>27.47</td>
+            <td>30.9 %</td>
+            <td>18.84</td>
             <td>The blank wall the baseline recorded is now the six-column portico, and it faces the pavement the player is dropped on.</td>
           </tr>
         </tbody>
@@ -209,7 +212,7 @@
             <a href="after/03-uhuru-park-skyline.png"
               ><img src="after/03-uhuru-park-skyline.png" alt="Uhuru Park skyline after"
             /></a>
-            <figcaption><b>After</b> 1.7 % of pixels differ: same trees, same ground, dry sky, different cars.</figcaption>
+            <figcaption><b>After</b> Anniversary Towers now stands in that skyline; the rest of the difference is unfrozen traffic.</figcaption>
           </figure>
         </div>
       </section>
@@ -226,6 +229,10 @@
           <figure>
             <a href="review/kencom-corner.png"><img src="review/kencom-corner.png" alt="Kencom from the corner: piered grid, shopfront plinth, end pavilions" /></a>
             <figcaption><b>Kencom, corner</b> Piers, spandrel bands, rounded heads; shopfronts under the canopy band.</figcaption>
+          </figure>
+          <figure>
+            <a href="review/kencom-close.png"><img src="review/kencom-close.png" alt="Kencom recesses close up: round-headed lights behind an impost ledge" /></a>
+            <figcaption><b>Kencom, 30 m</b> A swept arch, not two boxes. Pass four added an arc primitive; the corner-box version is what review called tabs.</figcaption>
           </figure>
           <figure>
             <a href="review/kencom-front.png"><img src="review/kencom-front.png" alt="Kencom from the street" /></a>

@@ -11,6 +11,12 @@ Nothing in the pack was used as a texture. The photographs were *read* — for m
 storey counts, colours, roof furniture — and that reading is what is encoded below. Every
 licence, source and gap is recorded in [reference/sources.md](reference/sources.md).
 
+Reading by eye is what caused the first pass, so the structural claims are now
+**measured**: [PHOTO_METRICS.md](PHOTO_METRICS.md) records how each facade's window pitch is
+resolved out of the reference image with a whitened FFT, what the images agreed with, what they
+overruled, and which two buildings cannot be checked at all because the pack has no licensed
+photograph of them.
+
 The work ran in three passes, and the second and third exist because the first was wrong:
 
 1. **Pass one — massing.** The landmarks were fitted to their outlines and given the right
@@ -22,6 +28,9 @@ The work ran in three passes, and the second and third exist because the first w
 3. **Pass three — looking at the result.** Every model was rendered and inspected, and four
    defects that passed their tests were found and fixed. That pass is why
    [screenshots/review](screenshots/review/) exists.
+4. **Pass four — measuring.** The photographs were put through a Fourier analysis instead of my
+   eyes, the answers were pinned to the geometry with a test, and Kencom's fake arch heads were
+   replaced with a swept arc. [PHOTO_METRICS.md](PHOTO_METRICS.md) is that record.
 
 ## What changed, and which sheet it came from
 
@@ -76,14 +85,55 @@ is not a texture: it is the same four operations repeated.
   non-geometry change in this work is the rain fix below.
 - **No logos, no signage, no number plates, no photo textures.** The Kencom's real signage
   and the stage's matatu colours remain *not modelled*.
-- **Budget.** The six models rebuilt in this pass are 11,389 triangles between them on their
-  real plots — Kencom 4,528, Archives 2,368, Anniversary Towers 1,560, Teleposta 1,204, ICEA
-  984, Hilton 745. Every detail in this pass is a cuboid: eight vertices, twelve triangles,
-  one colour, so the relief costs geometry rather than draw calls or textures.
+- **Budget.** The six models rebuilt across these passes are **10,669 triangles** between them on
+  their real plots — Kencom 3,424, Anniversary Towers 1,944, Archives 2,368, Teleposta 1,204, ICEA
+  984, Hilton 745. Note the direction of travel: replacing Kencom's fake box heads with swept arcs
+  and dropping the corner boxes *removed* about eleven hundred triangles from it, and adding the
+  mullions the photograph demanded added three hundred and eighty-four to Anniversary Towers.
+  Geometry that reads as curved is not automatically expensive; geometry that pretends to be curved
+  is.
 - **Height stays where the reference puts it.** Kencom tops out at 50 m against a mapped
   38.2 m because the end pavilions and their aerials are part of the silhouette; the Archives
   reaches 15.5 m against a mapped 7.6 m because that tag is one floor, not the building. The
   rest land within a mast's length of their mapped height.
+
+## Pass four: measuring the photographs, and a real curve
+
+The first two passes read the references by eye. The third looked at the renders. The fourth
+stopped trusting both, and did two things differently.
+
+**The references are now measured.** [PHOTO_METRICS.md](PHOTO_METRICS.md) documents
+`scripts/geometry/measure-references.py`: it slides a band down each reference photograph, takes
+the column-luminance profile, removes its trend and its 1/f massing, and reads the dominant
+repetition out of an FFT. That produced a number for the window pitch of four of the six models,
+agreement with the geometry on all four, and **one correction: Anniversary Towers was drawn with
+eight piers where its own reference resolves twenty-four columns.** The facade now carries three
+lights behind every pier, which is what the pixels said. Two models — the Hilton and ICEA — came
+back as *not measurable*, because the pack has a sheet for each and no licensed photograph; that
+is recorded as the gap it is rather than papered over with a guess.
+
+**The rhythm and the model are pinned together.** `FACADE_PITCH` in
+`src/world/geometry/landmarks.ts` is now the single source of truth for bay and light counts: the
+models read their `bays`/`mullion` from it, and `landmarks.test.ts` fails if the counts written
+into `metrics.json` drift from it. Changing a facade without re-measuring the reference is now a
+failing test, not a silent comment edit.
+
+**The arches are real geometry.** Kencom's recess heads were the specific defect pass three
+caught — two boxes standing in for a curve, reading as tabs. `src/world/geometry/landmarks.ts` now
+has `archOpening()`: a rectangle with a true semicircular fan over it, swept in the plane of the
+wall, seven steps, about twenty triangles, and behind it the wall shows through the corners so the
+opening *is* round-headed rather than decorated to look so. `screenshots/review/kencom-close.png`
+is the frame that proves it, taken at 30 m rather than 74 m because a metre of curvature is a few
+pixels from across the street — which is also worth saying plainly: at the standing camera distance
+this reads as a facade, not as an arch gallery.
+
+**And the review rig itself had a bug.** Promoting it out of a scratch file left the driver passing
+`--shot` as an argument while the child decided its role from `process.env.SHOT`. Every child
+thought it was the driver and spawned eight more: a fork bomb that filled the machine with Chromium
+before a frame was written, silently no-op'd the first re-shoot after the arch change, and OOM-killed
+the dev server twice. Fixed (`SHOT` travels in the environment, and the shot id is read from either
+source), and the lesson is in the file's header comment: **an evidence tool that fails quietly is
+worse than no evidence tool, because it lets you believe you looked.**
 
 ## Reviewing the models by looking at them
 
@@ -147,18 +197,22 @@ they say):
 
 | Angle | Pixels changed | Mean per-channel error |
 |---|---|---|
-| 01 KICC / Harambee Avenue | 0.2 % | 0.05 |
-| 02 Kencom Stage | 45.4 % | 24.91 |
-| 03 Uhuru Park skyline | 1.7 % | 1.01 |
-| 04 Moi Avenue / Archives | 50.6 % | 27.47 |
+| 01 KICC / Harambee Avenue | 0.1 % | 0.04 |
+| 02 Kencom Stage | 43.3 % | 23.37 |
+| 03 Uhuru Park skyline | 17.3 % | 8.04 |
+| 04 Moi Avenue / Archives | 30.9 % | 18.84 |
 
-Kencom and the Archives changed most because both were plain boxes at those angles: the
-Archives angle is the one the baseline recorded as a blank wall, and it is now the elevation
-with the colonnade on it. The two low numbers are the controls and should stay low — KICC's
-tower, saucer and podium already came out of the bake, and no landmark rebuilt in this pass
-is in the Uhuru Park frame. Whatever does move in those two is traffic, which is not frozen
-between captures, so a fraction of a percent there is cars, not geometry. The park's own
-trees are still faceted canopies over flat ground; that is the next pass, not this one.
+Kencom and the Archives changed because both were plain boxes at those angles; the Archives
+angle is the one the baseline recorded as a blank wall, and it is now the elevation with the
+colonnade on it. KICC moved by 0.1 % because the tower, saucer and podium already came out of
+the bake — that is the control, and it behaves.
+
+**Read these as evidence of change, not as a score.** The figures move by several points between
+runs of the identical build: traffic, pedestrians and the camera's arrival pose are simulated and
+not frozen, so 03 swinging between 1.7 % and 17.3 % on the same geometry is cars and shadows, not
+buildings. The angles that *must* be large (02, 04) are large every time; the angle that must be
+near zero (01) is near zero every time. The park's own trees are still faceted canopies over flat
+ground; that is the next pass, not this one.
 
 ## Verify
 

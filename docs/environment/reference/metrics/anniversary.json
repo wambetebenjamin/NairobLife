@@ -1,0 +1,41 @@
+{
+  "image": "anniversary.jpg",
+  "frame": [
+    640,
+    719
+  ],
+  "gradable": true,
+  "measured_bays": 24,
+  "band": [
+    0.446,
+    0.531
+  ],
+  "peak_power": 4.09,
+  "candidates": [
+    [
+      24,
+      4.09
+    ],
+    [
+      14,
+      2.89
+    ],
+    [
+      25,
+      2.47
+    ]
+  ],
+  "confidence": 4.09,
+  "palette": [
+    "#b4dafa",
+    "#95c1ed",
+    "#718e99",
+    "#536e7f",
+    "#39403d"
+  ],
+  "model": "anniversary",
+  "kind": "Anniversary Towers",
+  "modelled_lights": 24,
+  "verdict": "matches",
+  "note": "Three lights behind every one of the four piers a tower, so twelve a tower and twenty-four across the pair, which is the pitch the photograph resolves."
+}

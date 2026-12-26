@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-26T06:34:23.189Z",
+  "capturedAt": "2026-12-26T08:18:20.598Z",
   "base": "http://127.0.0.1:5173",
   "width": 960,
   "height": 540,
@@ -18,7 +18,7 @@
       "title": "KICC / Harambee Avenue",
       "player": {
         "x": -120.1948471069336,
-        "y": 0.020099988359957934,
+        "y": 0.020099997490644457,
         "z": -109.46908569335938,
         "yaw": -2.3128693935383513,
         "speed": 0,
@@ -26,7 +26,7 @@
         "grounded": true,
         "crouching": false,
         "sprinting": false,
-        "landedAgo": 14.25159999999963,
+        "landedAgo": 15.636999999999999,
         "landingImpact": 0
       },
       "runtimeCamera": {
@@ -37,7 +37,7 @@
       "camera": {
         "position": [
           -124.31257655551771,
-          1.0509662217964517,
+          1.0509662309271381,
           -112.63409822424717
         ],
         "quaternion": [

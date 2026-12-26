@@ -1,0 +1,188 @@
+[
+  {
+    "image": "archives-front.jpg",
+    "frame": [
+      1200,
+      797
+    ],
+    "gradable": true,
+    "measured_bays": 13,
+    "band": [
+      0.233,
+      0.318
+    ],
+    "peak_power": 4.2,
+    "candidates": [
+      [
+        13,
+        4.2
+      ],
+      [
+        12,
+        3.81
+      ],
+      [
+        8,
+        1.91
+      ]
+    ],
+    "confidence": 4.2,
+    "palette": [
+      "#d1dde1",
+      "#8a8277",
+      "#645d59",
+      "#454646",
+      "#2f2f30"
+    ],
+    "model": "archives",
+    "kind": "Kenya National Archives",
+    "modelled_lights": 12,
+    "verdict": "matches",
+    "note": "Upper band, full width: one light per bay, twelve of them."
+  },
+  {
+    "image": "kencom-house.jpg",
+    "frame": [
+      1200,
+      900
+    ],
+    "gradable": true,
+    "measured_bays": 23,
+    "band": [
+      0.709,
+      0.794
+    ],
+    "peak_power": 2.48,
+    "candidates": [
+      [
+        23,
+        2.48
+      ],
+      [
+        15,
+        1.81
+      ],
+      [
+        24,
+        1.71
+      ]
+    ],
+    "confidence": 2.48,
+    "palette": [
+      "#b2b9c0",
+      "#a5acb4",
+      "#979da5",
+      "#83807a",
+      "#28271f"
+    ],
+    "model": "kencom",
+    "kind": "KenCom Building",
+    "modelled_lights": 24,
+    "verdict": "matches",
+    "note": "Twelve bays of paired lights on the long elevation."
+  },
+  {
+    "model": "hilton",
+    "kind": "Hilton Hotel",
+    "gradable": false,
+    "image": null,
+    "measured_bays": null,
+    "modelled_lights": null,
+    "peak_power": null,
+    "verdict": "no photograph in the pack to measure",
+    "note": "The pack has no downloaded photograph of the Hilton, only a linked source."
+  },
+  {
+    "image": "teleposta.jpg",
+    "frame": [
+      640,
+      487
+    ],
+    "gradable": true,
+    "measured_bays": 5,
+    "band": [
+      0.584,
+      0.669
+    ],
+    "peak_power": 2.15,
+    "candidates": [
+      [
+        5,
+        2.15
+      ],
+      [
+        28,
+        1.66
+      ],
+      [
+        27,
+        1.44
+      ]
+    ],
+    "confidence": 2.15,
+    "palette": [
+      "#ffffff",
+      "#faffff",
+      "#ccd3d8",
+      "#40444b",
+      "#262728"
+    ],
+    "model": "teleposta",
+    "kind": "Teleposta Towers",
+    "modelled_lights": 5,
+    "verdict": "matches",
+    "note": "Five strip bays per slab; the best-measuring band covers one slab."
+  },
+  {
+    "model": "icea",
+    "kind": "ICEA Building",
+    "gradable": false,
+    "image": null,
+    "measured_bays": null,
+    "modelled_lights": 9,
+    "peak_power": null,
+    "verdict": "no photograph in the pack to measure",
+    "note": "The pack has no downloaded photograph of ICEA, only a linked source."
+  },
+  {
+    "image": "anniversary.jpg",
+    "frame": [
+      640,
+      719
+    ],
+    "gradable": true,
+    "measured_bays": 24,
+    "band": [
+      0.446,
+      0.531
+    ],
+    "peak_power": 4.09,
+    "candidates": [
+      [
+        24,
+        4.09
+      ],
+      [
+        14,
+        2.89
+      ],
+      [
+        25,
+        2.47
+      ]
+    ],
+    "confidence": 4.09,
+    "palette": [
+      "#b4dafa",
+      "#95c1ed",
+      "#718e99",
+      "#536e7f",
+      "#39403d"
+    ],
+    "model": "anniversary",
+    "kind": "Anniversary Towers",
+    "modelled_lights": 24,
+    "verdict": "matches",
+    "note": "Three lights behind every one of the four piers a tower, so twelve a tower and twenty-four across the pair, which is the pitch the photograph resolves."
+  }
+]

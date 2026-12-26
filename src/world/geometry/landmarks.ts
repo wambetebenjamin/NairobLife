@@ -207,6 +207,62 @@ class Lathe {
     for (let s = 0; s < segments; s++) this.triangle(centre, ring[(s + 1) % segments], ring[s])
   }
 
+  /**
+   * An arched opening: a rectangle with a true semicircular head, swept as a fan in the plane
+   * of the wall. This is the shape a recess in Kencom or the Archives actually is, and no
+   * arrangement of cuboids gives it — the first version faked it with two corner boxes and read
+   * as a pair of tabs, which is exactly what the design review caught.
+   *
+   * `half` is the radius of the head, `bottom` to `spring` the rectangular part, and the arc
+   * carries on to spring + half. `dir` is the way the opening faces (front elevations +1).
+   */
+  archOpening(
+    cx: number,
+    cz: number,
+    half: number,
+    bottom: number,
+    spring: number,
+    colour: RGB,
+    dir: number,
+    facade = 0,
+    seed = 0,
+    steps = 7,
+  ): void {
+    // vertex() takes UVs in its last two slots, not a normal: the mesh's normals are recomputed
+    // from the winding when the building mesh is assembled, so the fan above has to be wound the
+    // right way round for the elevation it faces.
+    const footL = this.vertex([cx - half, bottom, cz], colour, facade, seed, -1, 0)
+    const footR = this.vertex([cx + half, bottom, cz], colour, facade, seed, 1, 0)
+    const springL = this.vertex([cx - half, spring, cz], colour, facade, seed, -1, 1)
+    const springR = this.vertex([cx + half, spring, cz], colour, facade, seed, 1, 1)
+    if (dir > 0) {
+      this.triangle(footL, footR, springR)
+      this.triangle(footL, springR, springL)
+    } else {
+      this.triangle(footR, footL, springL)
+      this.triangle(footR, springL, springR)
+    }
+    const hub = this.vertex([cx, spring, cz], colour, facade, seed, 0, 1)
+    const arc: number[] = []
+    for (let i = 0; i <= steps; i++) {
+      const angle = (i / steps) * Math.PI
+      arc.push(
+        this.vertex(
+          [cx + Math.cos(angle) * half, spring + Math.sin(angle) * half, cz],
+          colour,
+          facade,
+          seed,
+          Math.cos(angle),
+          1 + Math.sin(angle),
+        ),
+      )
+    }
+    for (let i = 0; i < steps; i++) {
+      if (dir > 0) this.triangle(hub, arc[i], arc[i + 1])
+      else this.triangle(hub, arc[i + 1], arc[i])
+    }
+  }
+
   /** A box, for the parts of a landmark that are square. */
   box(
     centre: P,
@@ -629,6 +685,39 @@ interface FacadeSpec {
  * of the wall, well inside the grid. Seen from the street the openings are holes with a dark
  * pane at the back of them, which is what a facade actually looks like.
  */
+/**
+ * The facade rhythm each landmark is drawn to, and the number a reference photograph is
+ * measured against in `scripts/geometry/measure-references.py`. `bays` is the count of window
+ * columns on the elevation the reference looks at; `lights` is how many panes sit inside each
+ * bay. `pitch = bays × lights` is what a photograph actually resolves, which is why Kencom's
+ * pitch is 24 and not 12.
+ *
+ * This table is the single source of truth: the models read their bay counts from it, and
+ * `docs/environment/reference/metrics/metrics.json` records what the images say. The test in
+ * `landmarks.test.ts` fails if the two drift apart, so changing a facade means re-measuring
+ * the reference rather than editing a comment.
+ */
+export const FACADE_PITCH: Record<string, { bays: number; lights: number; across: number }> = {
+  // The Archives band runs the full width, one light per bay.
+  archives: { bays: 12, lights: 1, across: 1 },
+  // Kencom's recesses are paired.
+  kencom: { bays: 12, lights: 2, across: 1 },
+  // Teleposta: five strip bays on each of two slabs; the measurement covers one slab.
+  teleposta: { bays: 5, lights: 1, across: 1 },
+  // Anniversary Towers: four piers a tower, three lights behind each, two towers.
+  anniversaryTowers: { bays: 4, lights: 3, across: 2 },
+  // ICEA and the Hilton are not measurable: the pack holds sheets for them but no licensed
+  // photograph. Their counts stay as designed, and metrics.json says so.
+  icea: { bays: 9, lights: 1, across: 1 },
+  hilton: { bays: 0, lights: 0, across: 0 },
+}
+
+/** What the measured pitch of a facade should come to, in panes across the photographed width. */
+export function modelledPitch(kind: keyof typeof FACADE_PITCH | string): number {
+  const spec = FACADE_PITCH[kind]
+  return spec ? spec.bays * spec.lights * spec.across : 0
+}
+
 function facadeGrid(b: Lathe, face: Face, spec: FacadeSpec): void {
   const seed = spec.seed ?? 0
   const span = spec.to - spec.from
@@ -672,25 +761,46 @@ function facadeGrid(b: Lathe, face: Face, spec: FacadeSpec): void {
     }
     for (let j = 0; j < spec.storeys; j++) {
       const y = spec.base + storeyH * (j + 0.5)
+      const arched = spec.head && (face.elevation === 'front' || face.elevation === 'back')
+      // Half the light's width is a true semicircular head; capped so a squat storey cannot
+      // swallow the whole opening.
+      const radius = Math.min(lightW / 2, paneH * 0.45)
       for (let k = 0; k < lights; k++) {
         const offset = -paneW / 2 + lightW / 2 + (lightW + barW) * k
-        b.box(onFace(face, along + offset, y, 0.1), across(face, lightW, paneH, 0.18), glass, 0, seed)
+        if (arched) {
+          // A round-headed light: the rectangle stops where the arc springs, and the fan closes
+          // the top. Behind it is wall, so the opening silhouette reads as an arch — which is the
+          // one thing the cuboid version could not do and the reason this pass exists.
+          const cz = face.elevation === 'front' ? face.at + 0.12 : -(face.at + 0.12)
+          b.archOpening(along + offset, cz, radius, y - paneH / 2, y + paneH / 2 - radius, glass, 1, 0, seed)
+        } else {
+          b.box(onFace(face, along + offset, y, 0.1), across(face, lightW, paneH, 0.18), glass, 0, seed)
+        }
       }
       for (let k = 1; k < lights; k++) {
         const offset = -paneW / 2 + (paneW * k) / lights
-        b.box(onFace(face, offset + along, y, spec.depth * 0.55), across(face, barW, paneH, spec.depth * 0.7), frame, 0, seed)
+        const barH = arched ? paneH - radius : paneH
+        const barY = arched ? y - radius / 2 : y
+        b.box(onFace(face, offset + along, barY, spec.depth * 0.55), across(face, barW, barH, spec.depth * 0.7), frame, 0, seed)
       }
       if (spec.sill) {
         b.box(onFace(face, along, y - paneH / 2 - 0.06, spec.depth * 0.72), across(face, paneW * 1.16, 0.2, spec.depth * 0.5), spec.sill, 0, seed)
       }
-      // The rounded head fills the top corners of the whole bay, not of each light.
-      if (spec.head) {
-        // A rounded head, drawn by filling the two top corners of the opening with the frame
-        // colour rather than by sweeping a vault: two small boxes turn a square hole into a
-        // U-headed one, which is the shape Kencom's recesses actually are, and it costs
-        // twenty-four triangles instead of a swept vault's forty. They sit in front of the pane,
-        // inside the cell — a corner fill that crosses the band above reads as a tab sticking
-        // out of the wall, which is exactly what the first version of this did.
+      // The head detail, on the elevation the arc primitive can be swept across.
+      if (spec.head && (face.elevation === 'front' || face.elevation === 'back')) {
+        // The impost: the ledge the arch springs from, carried across the bay. It has to sit on
+        // the springing line, not on the top of the opening — a band drawn at the crown caps the
+        // arc in wall colour and the head reads flat, which is what the first version of this did.
+        b.box(
+          onFace(face, along, y + paneH / 2 - radius + 0.08, spec.depth * 0.36),
+          across(face, paneW * 1.08, 0.18, spec.depth * 0.72),
+          frame,
+          0,
+          seed,
+        )
+      } else if (spec.head) {
+        // An end elevation: the arc primitive spans local x, so a head here would be turned the
+        // wrong way round. Square-headed bays are what the building shows on its returns anyway.
         const r = Math.min(paneW * 0.45, paneH * 0.3)
         for (const side of [-1, 1]) {
           b.box(
@@ -824,13 +934,14 @@ export function archives(plot: Plot): LandmarkMesh {
   const back: Face = { elevation: 'back', at: V }
   for (const face of [front, back]) {
     // Upper floor across the whole width: the row of closely spaced windows with cream
-    // surrounds. Twelve bays is what the front photograph counts.
+    // surrounds. The count comes from FACADE_PITCH, which the reference photograph is measured
+    // against — the first pass guessed nine and the photo says twelve or thirteen.
     facadeGrid(b, face, {
       from: -U * 0.92,
       to: U * 0.92,
       base: ground + 0.5,
       top: cornice - 0.75,
-      bays: 12,
+      bays: FACADE_PITCH.archives.bays,
       storeys: 1,
       depth: 0.34,
       pier: 0.3,
@@ -1224,13 +1335,13 @@ export function kencom(plot: Plot): LandmarkMesh {
     to: U * 0.88,
     base: 7.4,
     top: H - 1.2,
-    bays: 12,
+    bays: FACADE_PITCH.kencom.bays,
     storeys: 6,
     depth: 0.62,
     pier: 0.3,
     band: 0.3,
     head: true,
-    mullion: 2,
+    mullion: FACADE_PITCH.kencom.lights,
     frame,
     glass: dark,
     seed,
@@ -1468,7 +1579,7 @@ export function teleposta(plot: Plot): LandmarkMesh {
         to: x + slabW / 2,
         base: 16.5,
         top: H - 2.4,
-        bays: 5,
+        bays: FACADE_PITCH.teleposta.bays,
         storeys: 12,
         depth: 0.55,
         pier: 0.34,
@@ -1611,7 +1722,12 @@ export function anniversaryTowers(plot: Plot): LandmarkMesh {
         to: slab.x + slab.w / 2,
         base: 5.5,
         top: slab.top - 2.6,
-        bays: 4,
+        bays: FACADE_PITCH.anniversaryTowers.bays,
+        // The reference photograph resolves about twenty-four vertical lines across the two
+        // towers, not the eight piers the first version drew: Anniversary Towers is a curtain
+        // wall with a mullion behind every pier. Three lights a bay is what the measurement
+        // supports, and a mullion bar costs twelve triangles.
+        mullion: FACADE_PITCH.anniversaryTowers.lights,
         storeys: Math.max(8, Math.round((slab.top - 8) / 3.2)),
         depth: 0.5,
         pier: 0.3,

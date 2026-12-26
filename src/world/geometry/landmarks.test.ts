@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildBuildingMesh } from './buildings'
+import metricsRows from '../../../docs/environment/reference/metrics/metrics.json'
 import {
+  FACADE_PITCH,
   LANDMARKS,
   anniversaryTowers,
   archives,
@@ -480,4 +482,84 @@ describe('vertices the renderer never draws', () => {
       }
     })
   }
+})
+
+  it('arches the Kencom recesses instead of squaring them off', () => {
+    // The reference shows round-headed recesses; the first attempt faked them with two boxes and
+    // the design review caught them reading as tabs. This asserts the curve is structurally there.
+    //
+    // Take one storey band of the front elevation, bin its dark glass vertices by x, and record
+    // the highest glass vertex in each bin. Over a rectangle every bin inside an opening returns
+    // the same ceiling, so almost no bin sits below the global top. Over an arc the glass rises
+    // from the springing at each side of the light to its crown in the middle, so a third or more
+    // of the bins sit measurably lower than the crown. Setting `head: false` on Kencom fails here.
+    const ring = [-50.2, -24.1, 50.2, -24.1, 50.2, 24.1, -50.2, 24.1]
+    const mesh = kencom({ x: 0, z: 0, radius: 56, height: 38.2, ring })
+    const glass = hex('#2f3a38')
+    const tops = new Map<number, number>()
+    for (let i = 0; i < mesh.positions.length; i += 3) {
+      if (Math.hypot(mesh.colors[i] - glass[0], mesh.colors[i + 1] - glass[1], mesh.colors[i + 2] - glass[2]) > 0.02) continue
+      const x = mesh.positions[i]
+      const y = mesh.positions[i + 1]
+      const z = mesh.positions[i + 2]
+      // The front elevation only, inside one storey band so the profile is not flattened by the
+      // storeys above and below.
+      if (z < 15 || Math.abs(x) > 44 || y < 30 || y > 37.6) continue
+      tops.set(Math.round(x * 5), Math.max(tops.get(Math.round(x * 5)) ?? -Infinity, y))
+    }
+    const values = [...tops.values()]
+    expect(values.length).toBeGreaterThan(60)
+    const crown = Math.max(...values)
+    const lower = values.filter((y) => crown - y > 0.12).length
+    expect(lower / values.length).toBeGreaterThan(0.28)
+  })
+
+describe('reference metrics', () => {
+  // The photographs in docs/environment/reference/images are measured by
+  // scripts/geometry/measure-references.py, which resolves the window pitch of each facade with a
+  // whitened FFT. That measurement is the acceptance target for a facade, so the numbers the model
+  // draws and the numbers the image shows are pinned to each other here: widen a bay count without
+  // re-measuring the reference and this test fails.
+  const rows = metricsRows as Array<{
+    model: string
+    kind: string
+    gradable: boolean
+    image: string | null
+    measured_bays: number | null
+    modelled_lights: number | null
+    verdict: string
+  }>
+
+  it('covers every landmark the register can build', () => {
+    const measured = rows.map((r) => r.model).sort()
+    expect(measured).toEqual(['anniversary', 'archives', 'hilton', 'icea', 'kencom', 'teleposta'])
+  })
+
+  it('agrees with the geometry on the rhythm it declares', () => {
+    for (const row of rows) {
+      const kind = row.model === 'anniversary' ? 'anniversaryTowers' : row.model
+      const spec = FACADE_PITCH[kind]
+      if (spec.bays === 0) {
+        // Declared unmodellable-to-measurable: the drum is a lathe of floor bands, not a grid of
+        // columns, so metrics.json must record that there is no count to grade.
+        expect(row.modelled_lights, `${row.model}: declared unmeasurable, so metrics must say null`).toBeNull()
+        continue
+      }
+      const pitch = spec.bays * spec.lights * spec.across
+      expect(row.modelled_lights, `${row.model}: metrics.json vs FACADE_PITCH`).toBe(pitch)
+    }
+  })
+
+  it('leaves no measured facade disagreeing with its model', () => {
+    for (const row of rows) {
+      if (!row.image) {
+        // A sheet with no licensed photograph cannot be measured, and says so instead of
+        // pretending. Those models carry no claim of photographic verification.
+        expect(row.verdict).toBe('no photograph in the pack to measure')
+        continue
+      }
+      if (!row.gradable) continue
+      expect(row.verdict, `${row.model}: measured ${row.measured_bays}, modelled ${row.modelled_lights}`).toBe('matches')
+    }
+  })
 })

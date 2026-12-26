@@ -1,0 +1,41 @@
+{
+  "image": "teleposta.jpg",
+  "frame": [
+    640,
+    487
+  ],
+  "gradable": true,
+  "measured_bays": 5,
+  "band": [
+    0.584,
+    0.669
+  ],
+  "peak_power": 2.15,
+  "candidates": [
+    [
+      5,
+      2.15
+    ],
+    [
+      28,
+      1.66
+    ],
+    [
+      27,
+      1.44
+    ]
+  ],
+  "confidence": 2.15,
+  "palette": [
+    "#ffffff",
+    "#faffff",
+    "#ccd3d8",
+    "#40444b",
+    "#262728"
+  ],
+  "model": "teleposta",
+  "kind": "Teleposta Towers",
+  "modelled_lights": 5,
+  "verdict": "matches",
+  "note": "Five strip bays per slab; the best-measuring band covers one slab."
+}
