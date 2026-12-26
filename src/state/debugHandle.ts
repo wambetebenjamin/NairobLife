@@ -10,7 +10,7 @@ export const debugHandle: Record<string, unknown> = {}
  * Add something to the handle once it exists: the three.js state as `kanairo.three`, the
  * fleet as `kanairo.fleet`. Pass undefined to take it away again.
  */
-export function expose(name: 'three' | 'fleet', value: unknown): void {
+export function expose(name: 'three' | 'fleet' | 'frame' | 'postfx', value: unknown): void {
   if (value === undefined) delete debugHandle[name]
   else debugHandle[name] = value
 }

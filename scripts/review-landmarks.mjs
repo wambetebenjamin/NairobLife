@@ -20,12 +20,27 @@ const shots = [
   // that shows whether an arch reads as an arch.
   { id: 'kencom-close', at: [218.2, -286.7], dir: [-0.445, -0.896], stand: 30, eye: 13, aim: 26 },
   { id: 'hilton-front', at: [136.0, -353.3], dir: [0.431, 0.902], stand: 86, eye: 10, aim: 34 },
-  { id: 'teleposta-front', at: [-424.5, -269.9], dir: [0.999, 0.042], stand: 110, eye: 16, aim: 62 },
+  {
+    id: 'teleposta-front',
+    at: [-424.5, -269.9],
+    dir: [0.999, 0.042],
+    stand: 110,
+    eye: 16,
+    aim: 62,
+  },
   { id: 'icea-front', at: [-225.7, -496.0], dir: [-0.432, -0.902], stand: 96, eye: 12, aim: 30 },
-  { id: 'anniversary-front', at: [-742.5, -757.7], dir: [0.428, 0.904], stand: 104, eye: 12, aim: 42 },
+  {
+    id: 'anniversary-front',
+    at: [-742.5, -757.7],
+    dir: [0.428, 0.904],
+    stand: 104,
+    eye: 12,
+    aim: 42,
+  },
 ]
 
-const arg = (name, fallback) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback)
+const arg = (name, fallback) =>
+  process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback
 const out = arg('--output', 'docs/environment/screenshots/review')
 
 // SwiftShader keeps a huge frame queue after a few renders in one page, exactly like the
@@ -40,24 +55,32 @@ if (!shotId) {
     // it is the driver or the shooter by reading process.env.SHOT. Passing only the flag made
     // every child think it was the driver again, and the recursion filled the machine with
     // Chromium before a single frame was written.
-    const r = spawnSync(
-      process.execPath,
-      [process.argv[1], '--shot', shot.id, '--output', out],
-      { stdio: 'inherit', env: { ...process.env, SHOT: shot.id }, timeout: 300000 },
-    )
+    const r = spawnSync(process.execPath, [process.argv[1], '--shot', shot.id, '--output', out], {
+      stdio: 'inherit',
+      env: { ...process.env, SHOT: shot.id },
+      timeout: 300000,
+    })
     if (r.status !== 0) process.exit(r.status ?? 1)
   }
   process.exit(0)
 }
 const wanted = shots.filter((entry) => entry.id === shotId)
 await fs.mkdir(out, { recursive: true })
-const browser = await chromium.launch({ executablePath: await bundled.executablePath(), args: bundled.args, headless: true })
+const browser = await chromium.launch({
+  executablePath: await bundled.executablePath(),
+  args: bundled.args,
+  headless: true,
+})
 const page = await browser.newPage({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 1 })
 page.on('pageerror', (e) => console.log('pageerror', String(e)))
 await page.goto('http://127.0.0.1:5173/', { waitUntil: 'domcontentloaded', timeout: 240000 })
-await page.waitForFunction(() => window.kanairo?.game?.getState().sceneReady, null, { timeout: 300000 })
+await page.waitForFunction(() => window.kanairo?.game?.getState().sceneReady, null, {
+  timeout: 300000,
+})
 await page.evaluate(() => {
-  window.kanairo.game.getState().updateSettings({ quality: 'high', haze: 'clear', weather: 'off', muted: true, showHud: false })
+  window.kanairo.game
+    .getState()
+    .updateSettings({ quality: 'high', haze: 'clear', weather: 'off', muted: true, showHud: false })
   window.kanairo.runtime.time = 12
   window.kanairo.actions.startGame()
 })
@@ -73,7 +96,10 @@ for (const shot of wanted) {
     camera.fov = 50
     camera.updateProjectionMatrix()
     camera.lookAt(x, s.aim, z)
-    gl.render(scene, camera)
+    // Through kanairo.frame(), so the post chain is part of the photograph: a review render that
+    // called gl.render() directly would grade nothing and then conclude that grading does nothing.
+    const frame = window.kanairo.frame ?? (() => gl.render(scene, camera))
+    frame()
     return gl.domElement.toDataURL('image/png').split(',')[1]
   }, shot)
   await fs.writeFile(`${out}/${shot.id}.png`, Buffer.from(data, 'base64'))

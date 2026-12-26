@@ -1,0 +1,53 @@
+{
+  "capturedAt": "2026-12-26T10:46:27.360Z",
+  "base": "http://127.0.0.1:5173",
+  "width": 960,
+  "height": 540,
+  "time": 12,
+  "settings": {
+    "quality": "high",
+    "haze": "clear",
+    "weather": "off",
+    "muted": true,
+    "showHud": false
+  },
+  "angles": [
+    {
+      "id": "kicc",
+      "file": "01-kicc-harambee",
+      "title": "KICC / Harambee Avenue",
+      "player": {
+        "x": -120.1948471069336,
+        "y": 0.020099960416555405,
+        "z": -109.46908569335938,
+        "yaw": -2.3128693935383513,
+        "speed": 0,
+        "verticalSpeed": 0,
+        "grounded": true,
+        "crouching": false,
+        "sprinting": false,
+        "landedAgo": 16.73710000000149,
+        "landingImpact": 0
+      },
+      "runtimeCamera": {
+        "yaw": -2.3128693935383513,
+        "pitch": -0.1,
+        "distance": 5.2
+      },
+      "camera": {
+        "position": [
+          -124.31257655551771,
+          1.050966193853049,
+          -112.63409822424717
+        ],
+        "quaternion": [
+          -0.020121896704864365,
+          0.9142295398209788,
+          -0.04574960802002445,
+          -0.40210251324473734
+        ],
+        "fov": 58
+      }
+    }
+  ]
+}
