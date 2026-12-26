@@ -148,6 +148,17 @@ numbers from this repository.
       trainshed and platform canopy. Each replaces its mapped footprint, so it stands where
       the map says, and each is fitted inside that footprint so it cannot grow through its
       neighbours. The remaining mapped landmarks keep their map shapes.
+- [x] The CBD landmarks modelled from photographs rather than from memory.
+      `docs/environment/reference/` holds 61 cited reference sheets (192 exact view targets,
+      39 embedded licensed thumbnails, the rest labelled as linked sources or search targets);
+      Kencom House, the Hilton, Teleposta Towers, the ICEA Building and Anniversary Towers are
+      now built as code geometry from those sheets, and the National Archives was rewritten
+      from its front view — arcade, portico, steps, string course, quoins, parapet. Models sit
+      on the shortest axes of their own mapped outline, so a long building on a wedge block
+      stops poking through its neighbours. Stages, signage, props and trees are not modelled,
+      and Lonrho House was skipped: its OSM way is a two-metre sliver. See
+      `docs/environment/MODELLING.md`, with before/after captures in
+      `docs/environment/screenshots/`.
 - [ ] Water that looks like water; the Nairobi River
 - [x] Rain: the long rains and the short rains, on the real calendar, with overcast
       skies, wet dark tarmac and a rain field that follows the camera. Settings can force

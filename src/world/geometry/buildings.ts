@@ -469,7 +469,12 @@ export function buildBuildingMesh(buildings: readonly ZoneBuilding[], q: number)
       for (let i = 0; i < outer.length; i += 2) {
         radius = Math.max(radius, Math.hypot(outer[i] - cx, outer[i + 1] - cz))
       }
-      appendMesh(w, landmark.build({ x: cx, z: cz, radius, height: b.h }), cx, cz)
+      appendMesh(
+        w,
+        landmark.build({ x: cx, z: cz, radius, height: b.h, ring: outer }),
+        cx,
+        cz,
+      )
       continue
     }
     const style = styleFor(b)

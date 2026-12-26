@@ -7,7 +7,7 @@
  * nearby without rendering the whole city into the shadow map.
  */
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Color, FogExp2, Vector3, type DirectionalLight, type HemisphereLight } from 'three'
 import { TIME } from '../../config/game'
 import { useGame, useQuality } from '../../state/gameStore'
@@ -57,6 +57,17 @@ export function Environment() {
   const sky = useMemo(() => createSkyState(), [])
   const weather = useMemo(() => createWeatherState(), [])
   const weatherSetting = useGame((state) => state.settings.weather)
+  /**
+   * The rain the field should draw, as React state.
+   *
+   * `weather` is one mutable object the frame loop writes into, so reading it during a
+   * render hands over whatever the last frame happened to compute. That is how a session
+   * with the weather forced off kept the downpour it had computed a moment before: the
+   * value never reached the field again. Mirroring it here, in steps small enough not to
+   * blur a fade, makes the rain follow the setting.
+   */
+  const [rain, setRain] = useState(0)
+  const reportedRain = useRef(0)
   const fog = useMemo(() => new FogExp2(0xffffff, 0.0003), [])
   const background = useMemo(() => new Color(), [])
 
@@ -98,6 +109,13 @@ export function Environment() {
     sky.fogDensity /= Math.max(0.35, weather.visibility)
     runtime.rain = weather.intensity
     runtime.wetness = weather.wetness
+    // Step the reported rain so a fade costs a handful of renders, not one per frame.
+    // Rounding up matters: a drizzle must not be stepped away into a dry day.
+    const stepped = Math.ceil(weather.intensity * 50) / 50
+    if (Math.abs(stepped - reportedRain.current) > 1e-6) {
+      reportedRain.current = stepped
+      setRain(stepped)
+    }
     // The road mirrors the sky, so it reflects whatever the horizon is doing right now.
     wetUniforms.uWetness.value = weather.wetness
     wetUniforms.uSky.value.setRGB(sky.horizon[0], sky.horizon[1], sky.horizon[2])
@@ -152,7 +170,7 @@ export function Environment() {
   return (
     <>
       <Sky sky={sky} clouds={quality !== 'low'} />
-      <Rain intensity={weather.intensity} />
+      <Rain intensity={rain} />
       <hemisphereLight ref={hemisphere} />
       {/* Remounted when quality changes so the shadow map is rebuilt at the new size. */}
       <directionalLight

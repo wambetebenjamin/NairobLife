@@ -2,12 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { buildBuildingMesh } from './buildings'
 import {
   LANDMARKS,
+  anniversaryTowers,
   archives,
   clockTower,
+  frameOf,
+  hilton,
+  icea,
   jamiaMosque,
+  kencom,
   kicc,
   landmarkFor,
   railwayStation,
+  teleposta,
   type LandmarkMesh,
 } from './landmarks'
 
@@ -64,6 +70,16 @@ function nameFor(kind: string): string {
       return 'Jamia Mosque'
     case 'archives':
       return 'Kenya National Archives'
+    case 'kencom':
+      return 'KenCom Building'
+    case 'hilton':
+      return 'Hilton Hotel'
+    case 'teleposta':
+      return 'Teleposta Towers'
+    case 'icea':
+      return 'ICEA Building'
+    case 'anniversaryTowers':
+      return 'Anniversary Towers'
     default:
       return 'Nairobi Central Railway Station'
   }
@@ -160,9 +176,113 @@ describe('landmark models', () => {
     const { maxY } = inspect(mesh)
     // Still a low building: the Archives is two storeys with a deep eave.
     expect(maxY).toBeGreaterThan(7)
-    expect(maxY).toBeLessThan(14)
-    // And enough triangles for nine bays of piers and openings.
-    expect(mesh.indices.length / 3).toBeGreaterThan(100)
+    expect(maxY).toBeLessThan(16)
+    // And enough triangles for nine bays of piers, columns and openings.
+    expect(mesh.indices.length / 3).toBeGreaterThan(300)
+  })
+
+  it('turns the Archives colonnade to the long street elevation', () => {
+    // The mapped outline is a wedge between two streets, so the model has to be drawn along
+    // it rather than squared to the north. The portico is the deep end of the model.
+    const ring = [
+      -26.5, -17.9, 5.2, -17.9, 26.5, 8.1, 18.4, 17.9, -8.9, 17.9, -26.5, -2.3,
+    ]
+    const mesh = archives({ x: 0, z: 0, radius: 32, height: 7.6, ring })
+    let long = 0
+    let deep = 0
+    for (let i = 0; i < mesh.positions.length; i += 3) {
+      const x = mesh.positions[i]
+      const z = mesh.positions[i + 2]
+      long = Math.max(long, Math.abs(x))
+      deep = Math.max(deep, Math.abs(z))
+    }
+    // Model axes come from the outline, so the footprint runs along x and not z.
+    expect(long).toBeGreaterThan(deep)
+    // The portico and its steps stand out from one long side only.
+    let front = 0
+    let back = 0
+    for (let i = 0; i < mesh.positions.length; i += 3) {
+      const y = mesh.positions[i + 1]
+      if (y > 6.5) continue
+      front = Math.max(front, mesh.positions[i + 2])
+      back = Math.max(back, -mesh.positions[i + 2])
+    }
+    expect(front).toBeGreaterThan(back * 1.05)
+  })
+
+  it('keeps a model upright when its plot stands on a bearing', () => {
+    // Turning the model to its mapped outline rotates x and z only. One version of this
+    // forgot to copy y across, and every landmark on a wedge came out flat on the
+    // pavement; the height of the turned model has to match the unturned one.
+    const ring = [
+      -26.5, -17.9, 5.2, -17.9, 26.5, 8.1, 18.4, 17.9, -8.9, 17.9, -26.5, -2.3,
+    ]
+    const flat = inspect(archives({ x: 0, z: 0, radius: 33, height: 7.6 }))
+    const turned = inspect(archives({ x: 0, z: 0, radius: 33, height: 7.6, ring }))
+    expect(turned.maxY).toBeGreaterThan(1)
+    expect(turned.minY).toBeGreaterThanOrEqual(-0.01)
+    expect(turned.maxY).toBeCloseTo(flat.maxY, 1)
+  })
+
+  it('builds Kencom as a banded slab with towers at both ends', () => {
+    const mesh = kencom({ x: 0, z: 0, radius: 55, height: 38.2 })
+    const { maxY } = inspect(mesh)
+    expect(maxY).toBeGreaterThan(40) // the end towers, plus their aerials
+    // The slab glazing, piers, podium and rooftop plant are more than a box.
+    expect(mesh.indices.length / 3).toBeGreaterThan(500)
+  })
+
+  it('builds the Hilton as a round tower on a podium', () => {
+    const mesh = hilton({ x: 0, z: 0, radius: 50, height: 14.4 })
+    const { maxY } = inspect(mesh)
+    // OSM's 14.4 m is the old wing; the model is the 17-storey drum from the reference.
+    expect(maxY).toBeGreaterThan(50)
+    expect(maxY).toBeLessThan(80)
+    // A drum on a wider base, and the drum keeps the same radius all the way up.
+    const widthAt = (from: number, to: number) => {
+      let far = 0
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        const y = mesh.positions[i + 1]
+        if (y < from || y > to) continue
+        far = Math.max(far, Math.hypot(mesh.positions[i], mesh.positions[i + 2]))
+      }
+      return far
+    }
+    expect(widthAt(0, 9)).toBeGreaterThan(widthAt(30, 55) * 1.4)
+    expect(widthAt(25, 45)).toBeCloseTo(widthAt(45, 60), 0)
+  })
+
+  it('builds Teleposta with a mast, ICEA as a framed grid and Anniversary as three slabs', () => {
+    const telepostaMesh = teleposta({ x: 0, z: 0, radius: 40, height: 120 })
+    expect(inspect(telepostaMesh).maxY).toBeGreaterThan(130) // the lattice mast above the crown
+
+    const iceaMesh = icea({ x: 0, z: 0, radius: 35, height: 58.6 })
+    expect(inspect(iceaMesh).maxY).toBeGreaterThan(58)
+
+    const anniversaryMesh = anniversaryTowers({ x: 0, z: 0, radius: 35, height: 80 })
+    expect(inspect(anniversaryMesh).maxY).toBeGreaterThan(80)
+    expect(anniversaryMesh.indices.length / 3).toBeGreaterThan(300)
+  })
+
+  it('reads a model frame from the mapped outline, and squares a plot with none', () => {
+    // A 60 x 20 block lying along the local x axis.
+    const ring = [-30, -10, 30, -10, 30, 10, -30, 10]
+    const angled = frameOf({ x: 0, z: 0, radius: 32, height: 20, ring })
+    expect(Math.max(angled.halfU, angled.halfV)).toBeCloseTo(30, 0)
+    expect(Math.min(angled.halfU, angled.halfV)).toBeCloseTo(10, 0)
+    // Turn it 45 degrees and the same rectangle comes out, in the new frame.
+    const s = Math.SQRT1_2
+    const turned = ring.flatMap((_, i) =>
+      i % 2 ? [ring[i - 1] * s + ring[i] * s] : [ring[i] * s - ring[i + 1] * s],
+    )
+    const rotated = frameOf({ x: 0, z: 0, radius: 32, height: 20, ring: turned })
+    expect(Math.max(rotated.halfU, rotated.halfV)).toBeCloseTo(30, 0)
+    expect(Math.min(rotated.halfU, rotated.halfV)).toBeCloseTo(10, 0)
+    // No ring at all: a square plot, which is what the older callers pass.
+    const square = frameOf({ x: 0, z: 0, radius: 40, height: 20 })
+    expect(square.halfU).toBeCloseTo(40 / Math.SQRT2, 3)
+    expect(square.halfV).toBeCloseTo(40 / Math.SQRT2, 3)
+    expect(square.yaw).toBe(0)
   })
 
   it('builds the railway station with a vaulted trainshed', () => {
@@ -212,7 +332,16 @@ describe('landmark models', () => {
     expect(landmarkFor('Jamia Mosque')?.kind).toBe('jamiaMosque')
     expect(landmarkFor('Jamia Shopping Mall')).toBeUndefined()
     expect(landmarkFor('Kenya Parliament Buildings')).toBeUndefined()
-    expect(landmarkFor('Times Tower')).toBeUndefined()
+    expect(landmarkFor('Times Tower')).toBeUndefined() // handled by bake overrides, not a mesh
+    expect(landmarkFor('KenCom Building')?.kind).toBe('kencom')
+    expect(landmarkFor('Hilton Hotel')?.kind).toBe('hilton')
+    expect(landmarkFor('Teleposta Towers')?.kind).toBe('teleposta')
+    expect(landmarkFor('ICEA Building')?.kind).toBe('icea')
+    expect(landmarkFor('Anniversary Towers')?.kind).toBe('anniversaryTowers')
+    // Stage names in the zone data must not become buildings, and ICEA is not IECA.
+    expect(landmarkFor('Kencom Stage')).toBeUndefined()
+    expect(landmarkFor('Hilton bus stage')).toBeUndefined()
+    expect(landmarkFor('IECA Building')).toBeUndefined()
     expect(landmarkFor(undefined)).toBeUndefined()
     expect(landmarkFor('')).toBeUndefined()
   })

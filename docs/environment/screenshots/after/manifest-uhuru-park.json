@@ -1,0 +1,57 @@
+{
+  "capturedAt": "2026-12-26T04:37:18.955Z",
+  "base": "http://127.0.0.1:5173",
+  "width": 960,
+  "height": 540,
+  "time": 12,
+  "settings": {
+    "quality": "high",
+    "haze": "clear",
+    "weather": "off",
+    "muted": true,
+    "showHud": false
+  },
+  "angles": [
+    {
+      "id": "uhuru-park",
+      "file": "03-uhuru-park-skyline",
+      "title": "Uhuru Park skyline",
+      "captureCamera": {
+        "pitch": -0.08,
+        "distance": 8
+      },
+      "player": {
+        "x": -663.2974853515625,
+        "y": 0.020099971178919075,
+        "z": 141.53579711914062,
+        "yaw": -1.3591926624245723,
+        "speed": 0,
+        "verticalSpeed": 0,
+        "grounded": true,
+        "crouching": false,
+        "sprinting": false,
+        "landedAgo": 16.4035,
+        "landingImpact": 0
+      },
+      "runtimeCamera": {
+        "yaw": -1.3591926624245723,
+        "pitch": -0.08,
+        "distance": 8
+      },
+      "camera": {
+        "position": [
+          -669.9643280164283,
+          1.0156682465557343,
+          143.42823124665864
+        ],
+        "quaternion": [
+          0.031104763028323087,
+          -0.6279763747212462,
+          0.02513246039770429,
+          0.7772043012897386
+        ],
+        "fov": 58
+      }
+    }
+  ]
+}

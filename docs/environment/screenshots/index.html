@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nairobi environment — before and after the landmark modelling pass</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #142c2b;
+        --muted: #526965;
+        --paper: #f5f1e6;
+        --line: #d8d1bd;
+        --accent: #b65033;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: #e9e4d6;
+        color: var(--ink);
+        font: 15px/1.55 system-ui, -apple-system, Segoe UI, Arial, sans-serif;
+      }
+      main { max-width: 1180px; margin: auto; padding: 28px; }
+      .hero { padding: 30px 34px; background: var(--ink); color: #fff; border-radius: 14px; }
+      .hero h1 { margin: 0 0 8px; font-size: 34px; line-height: 1.1; }
+      .hero p { margin: 6px 0; color: #e4ebe1; }
+      a { color: #174f70; }
+      .hero a { color: #ffe6a3; margin-right: 15px; }
+      .notice {
+        background: #fff8df;
+        border-left: 5px solid var(--accent);
+        padding: 13px 16px;
+        margin: 18px 0;
+      }
+      table { border-collapse: collapse; width: 100%; background: #fff; margin: 14px 0 26px; }
+      caption { text-align: left; font-weight: 650; padding: 0 0 8px; }
+      th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; font-size: 14px; }
+      th { background: var(--paper); }
+      td { font-variant-numeric: tabular-nums; }
+      .pair { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 0 0 26px; }
+      .pair > h2 { margin: 0; padding: 14px 18px 4px; font-size: 20px; }
+      .pair > p { margin: 0; padding: 0 18px 14px; color: var(--muted); }
+      .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--line); }
+      figure { margin: 0; background: #fff; }
+      figure img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+      figcaption { padding: 9px 14px 13px; color: var(--muted); font-size: 13px; }
+      figcaption b { color: var(--ink); display: block; font-size: 14px; }
+      footer { margin: 22px 0; color: var(--muted); }
+      @media (max-width: 860px) {
+        main { padding: 15px; }
+        .hero { padding: 23px; }
+        .hero h1 { font-size: 27px; }
+        .shots { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="hero">
+        <h1>Nairobi environment — before and after</h1>
+        <p>
+          The same four camera angles, captured before and after the landmark modelling pass
+          described in <a href="../MODELLING.md">MODELLING.md</a>.
+        </p>
+        <p>
+          960 × 540 · 12:00 · high quality · clear haze · weather off · muted · HUD hidden ·
+          third person · player grounded and stationary.
+        </p>
+        <p>
+          <a href="../reference/index.html">Reference pack</a>
+          <a href="before/index.html">Before gallery</a>
+          <a href="after/index.html">After gallery</a>
+          <a href="after/manifest.json">Camera manifest</a>
+        </p>
+      </header>
+
+      <div class="notice">
+        <strong>The rig did not move.</strong> Both sets come from
+        <code>scripts/capture-environment.mjs</code> with the same teleport targets and the same
+        capture camera, so the difference in each pair is geometry and weather, not framing.
+        Footprints, positions, roads, traffic, controls, UI and map layout are unchanged.
+      </div>
+
+      <table>
+        <caption>How much each view changed, measured pixel for pixel</caption>
+        <thead>
+          <tr>
+            <th scope="col">Angle</th>
+            <th scope="col">Pixels changed</th>
+            <th scope="col">Mean per-channel error</th>
+            <th scope="col">Why</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>01 · KICC / Harambee Avenue</td>
+            <td>0.1 %</td>
+            <td>0.04</td>
+            <td>Already baked from OSM: shaft, saucer, rim and podium. Only the rain fix shows here.</td>
+          </tr>
+          <tr>
+            <td>02 · Kencom Stage</td>
+            <td>40.0 %</td>
+            <td>21.22</td>
+            <td>New <code>kencom</code> slab and the new <code>hilton</code> drum, both on this street.</td>
+          </tr>
+          <tr>
+            <td>03 · Uhuru Park skyline</td>
+            <td>2.7 %</td>
+            <td>1.22</td>
+            <td>None of the new models is in view; the rain fix and sky only. Trees are still faceted.</td>
+          </tr>
+          <tr>
+            <td>04 · Moi Avenue / Archives</td>
+            <td>44.1 %</td>
+            <td>22.46</td>
+            <td>The rewritten <code>archives</code>: arcade, portico, steps, string course, quoins, parapet.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <section class="pair" aria-label="Kencom Stage before and after">
+        <h2>02 · Kencom Stage</h2>
+        <p>
+          A plain cream box with a painted shop band becomes a banded slab on a wide podium with
+          shouldered end towers, and the Hilton next door becomes the round drum it actually is.
+        </p>
+        <div class="shots">
+          <figure>
+            <a href="before/02-kencom-stage.png"
+              ><img src="before/02-kencom-stage.png" alt="Kencom Stage before: generic cream and blue boxes"
+            /></a>
+            <figcaption><b>Before</b> Oversized facades, scattered square windows, no stage identity.</figcaption>
+          </figure>
+          <figure>
+            <a href="after/02-kencom-stage.png"
+              ><img src="after/02-kencom-stage.png" alt="Kencom Stage after: banded slab, end towers and a round Hilton drum"
+            /></a>
+            <figcaption><b>After</b> Horizontal banding, dark strip windows, parapet plant, circular Hilton tower.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="pair" aria-label="Moi Avenue and the Archives before and after">
+        <h2>04 · Moi Avenue / Kenya National Archives</h2>
+        <p>
+          The blank wall the baseline documented is now the building the reference sheet describes:
+          a nine-bay ground arcade, a columned portico with steps, a string course between two
+          storeys, quoined corners and a parapet roof with plant and a flagpole.
+        </p>
+        <div class="shots">
+          <figure>
+            <a href="before/04-moi-avenue-archives.png"
+              ><img src="before/04-moi-avenue-archives.png" alt="The Archives footprint before: a blank wall"
+            /></a>
+            <figcaption><b>Before</b> A blank facade with no entrance, portico or column rhythm.</figcaption>
+          </figure>
+          <figure>
+            <a href="after/04-moi-avenue-archives.png"
+              ><img src="after/04-moi-avenue-archives.png" alt="The Archives footprint after: arcade, portico and parapet"
+            /></a>
+            <figcaption><b>After</b> Two storeys of arcade bays and cornices, turned to its own 62° plot bearing.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="pair" aria-label="KICC and Harambee Avenue before and after">
+        <h2>01 · KICC / Harambee Avenue</h2>
+        <p>
+          Deliberately almost untouched: this tower already came out of the bake, so the only
+          change is the dry sky after the rain fix. No mast was invented above 105 m.
+        </p>
+        <div class="shots">
+          <figure>
+            <a href="before/01-kicc-harambee.png"
+              ><img src="before/01-kicc-harambee.png" alt="KICC before, with rain streaks across a clear-weather capture"
+            /></a>
+            <figcaption><b>Before</b> Rain drawn although the settings said weather off.</figcaption>
+          </figure>
+          <figure>
+            <a href="after/01-kicc-harambee.png"
+              ><img src="after/01-kicc-harambee.png" alt="KICC after, under a dry sky"
+            /></a>
+            <figcaption><b>After</b> Same geometry, dry sky; the tower and its saucer are unchanged.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="pair" aria-label="Uhuru Park skyline before and after">
+        <h2>03 · Uhuru Park skyline</h2>
+        <p>
+          Honest record: none of the new landmark models is visible from this angle, so this view
+          is the next pass — faceted tree canopies, flat park ground and distant generic towers.
+        </p>
+        <div class="shots">
+          <figure>
+            <a href="before/03-uhuru-park-skyline.png"
+              ><img src="before/03-uhuru-park-skyline.png" alt="Uhuru Park skyline before"
+            /></a>
+            <figcaption><b>Before</b> Skyline visible; trees faceted, ground flat.</figcaption>
+          </figure>
+          <figure>
+            <a href="after/03-uhuru-park-skyline.png"
+              ><img src="after/03-uhuru-park-skyline.png" alt="Uhuru Park skyline after"
+            /></a>
+            <figcaption><b>After</b> 2.7 % of pixels differ. Same trees, same ground, dry sky.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <footer>
+        Poses and settings are in <a href="before/manifest.json">before/manifest.json</a> and
+        <a href="after/manifest.json">after/manifest.json</a>; both sets recorded no browser errors.
+        Cited photo targets, licences and the gaps that remain are in the
+        <a href="../reference/index.html">reference pack</a>.
+      </footer>
+    </main>
+  </body>
+</html>

@@ -11,3 +11,12 @@ These references informed the Nairobi park and Madaraka Express scenic-preview w
 | Historic Nairobi street scene | Frank and Frances Carpenter Collection / Library of Congress via Wikimedia Commons | Marked public domain on Commons; [file page](https://commons.wikimedia.org/wiki/File:Street_scene,_Nairobi,_Kenya_LCCN93516674.jpg) |
 
 The scenic preview remains a procedural illustration. It does not reproduce any reference photograph, and the Nairobi SGR route/station is not represented as a geographically accurate playable map.
+
+## The environment reference pack
+
+The working reference pack for the city itself — 61 one-page sheets with cited photo targets,
+licences, palettes and explicit gaps — lives in
+[`docs/environment/reference/`](environment/reference/README.md), with the baseline and follow-up
+captures in [`docs/environment/screenshots/`](environment/screenshots/index.html) and the modelling
+record in [`docs/environment/MODELLING.md`](environment/MODELLING.md). Nothing in that pack is used
+as a texture; the landmark meshes are code-built geometry read from those references.
