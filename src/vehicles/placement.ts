@@ -105,7 +105,7 @@ const AISLE = 6.4
 const BAY_RUN = 5
 
 /** Paint for the car and matatu left at the start: easy to spot against the square. */
-const STARTER_CAR = '#c9302c'
+const STARTER_CAR = '#b84a32'
 const STARTER_MATATU = '#1f4e9c'
 /** The nganya left at the start: red with yellow flames, and called Moto, fire. */
 const STARTER_NGANYA = 0
