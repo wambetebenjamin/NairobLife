@@ -63,12 +63,12 @@ describe('ambient traffic graph', () => {
     expect(car.progress).toBe(10)
     expect(car.turns).toBe(1)
   })
-  it('adds up to three marked patrol motorcycles to the regular traffic simulation', () => {
+  it('adds up to three marked Kenyan police cars to the regular traffic simulation', () => {
     const real = buildRoadGraph(fixture)
     const agents = makeTraffic(real, { x: 0, z: 0 })
     const patrol = agents.filter((a) => a.patrol)
     expect(patrol).toHaveLength(3)
-    expect(patrol.every((a) => a.kind === 'boda')).toBe(true)
+    expect(patrol.every((a) => a.kind === 'car')).toBe(true)
     const before = patrol[0].progress
     stepTraffic(patrol[0], real, 0.1)
     expect(patrol[0].progress).toBeGreaterThan(before)

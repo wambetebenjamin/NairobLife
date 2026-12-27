@@ -251,20 +251,20 @@ export type RGB = readonly [number, number, number]
  * odd bright one; the list is weighted the same way by repeating entries.
  */
 export const CAR_PAINT: readonly string[] = [
-  '#e9e9e4',
-  '#e9e9e4',
-  '#e9e9e4',
-  '#b9bec4',
-  '#b9bec4',
-  '#7c8189',
-  '#2b2e33',
-  '#2b2e33',
-  '#1d3557',
-  '#7b1e22',
-  '#c9302c',
-  '#23513a',
-  '#c8b68e',
-  '#2f6fb0',
+  '#f1eee4',
+  '#f1eee4',
+  '#d4d9dc',
+  '#a8b4bc',
+  '#65717b',
+  '#202b35',
+  '#294c70',
+  '#b84a32',
+  '#e2a83b',
+  '#557b54',
+  '#287d83',
+  '#734c77',
+  '#c7aa7a',
+  '#f0f0eb',
 ]
 
 /** Working matatus: mostly white, some bright. The yellow band along the side is the law. */

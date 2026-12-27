@@ -177,7 +177,7 @@ export function makeTraffic(
     if (agents.length >= limit) break
     const seed = agents.length
     const progress = edge.length * (0.2 + 0.6 * hash01(seed, 5))
-    const kind = kindOf(seed)
+    const kind = [2, 5, 8].includes(seed) ? 'car' : kindOf(seed)
     const pose = trafficPose(edge, progress)
     const spec = VEHICLES[kind]
     const body: OrientedRect = {

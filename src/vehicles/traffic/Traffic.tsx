@@ -101,42 +101,10 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     ctx.fillText('POLICE', 64, 24)
     const signTexture = new CanvasTexture(signCanvas)
     const patrolParts = [
-      {
-        name: 'patrol-rider',
-        geometry: new BoxGeometry(0.42, 0.6, 0.26),
-        material: new MeshLambertMaterial({ color: '#17335c' }),
-        x: 0,
-        y: 1.27,
-        z: 0.13,
-      },
-      {
-        name: 'patrol-helmet',
-        geometry: new BoxGeometry(0.3, 0.3, 0.3),
-        material: new MeshLambertMaterial({ color: '#eff2ed' }),
-        x: 0,
-        y: 1.73,
-        z: 0.08,
-      },
-      {
-        name: 'patrol-light',
-        geometry: new BoxGeometry(0.16, 0.15, 0.16),
-        material: new MeshLambertMaterial({
-          color: '#2399f5',
-          emissive: '#0051aa',
-          emissiveIntensity: 0.8,
-        }),
-        x: 0,
-        y: 1.08,
-        z: 0.9,
-      },
-      {
-        name: 'patrol-sign',
-        geometry: new PlaneGeometry(0.4, 0.15),
-        material: new MeshBasicMaterial({ map: signTexture }),
-        x: 0,
-        y: 1.31,
-        z: 0.265,
-      },
+      { name: 'police-lightbar-red', geometry: new BoxGeometry(0.42, 0.12, 0.2), material: new MeshLambertMaterial({ color: '#df2434', emissive: '#8b0012', emissiveIntensity: 0.7 }), x: -0.24, y: 1.53, z: 0 },
+      { name: 'police-lightbar-blue', geometry: new BoxGeometry(0.42, 0.12, 0.2), material: new MeshLambertMaterial({ color: '#2588ff', emissive: '#003a9a', emissiveIntensity: 0.7 }), x: 0.24, y: 1.53, z: 0 },
+      { name: 'police-door-marking-left', geometry: new PlaneGeometry(0.78, 0.2), material: new MeshBasicMaterial({ map: signTexture, side: 2 }), x: -0.89, y: 0.93, z: 0.02, yaw: -Math.PI / 2 },
+      { name: 'police-door-marking-right', geometry: new PlaneGeometry(0.78, 0.2), material: new MeshBasicMaterial({ map: signTexture, side: 2 }), x: 0.89, y: 0.93, z: 0.02, yaw: Math.PI / 2 },
     ].map((part) => ({
       ...part,
       mesh: new InstancedMesh(part.geometry, part.material, agents.length),
@@ -303,7 +271,7 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         for (const part of scene.patrolParts) {
           local.compose(
             position.set(part.x, part.y, part.z),
-            rotation.identity(),
+            rotation.setFromEuler(euler.set(0, part.yaw ?? 0, 0)),
             scale.set(1, 1, 1),
           )
           matrix.multiplyMatrices(root, local)
