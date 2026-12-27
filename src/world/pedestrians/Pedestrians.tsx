@@ -268,7 +268,6 @@ export function Pedestrians({
     let best = -1
     let bestDistance = Infinity
     for (let i = 0; i < paths.length; i++) {
-      if (i === heroIndex) continue
       const path = paths[i]
       const x = (path.ax + path.bx) * 0.5
       const z = (path.az + path.bz) * 0.5
