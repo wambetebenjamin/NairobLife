@@ -47,7 +47,7 @@ const MIN_LANDING = 5
 /** Curated imported fleet: Prado/Land Cruiser, Kenyan police patrol SUV, 14-seat matatu and nganya only. */
 const DRIVE_MODELS: readonly { kind: VehicleKind; occurrence: number; path: string; companion?: string; modelRotation?: number }[] = [
   { kind: 'car', occurrence: 0, path: '/assets/drive/imported/vehicle_toyota_land_cruiser_a.glb' },
-  { kind: 'car', occurrence: 1, path: '/assets/drive/imported/vehicle_police_pickup.glb', companion: '/assets/drive/imported/character_police_officers_with_motorbike.glb' },
+  { kind: 'car', occurrence: 1, path: '/assets/drive/imported/vehicle_police_pickup.glb', modelRotation: -Math.PI / 2, companion: '/assets/drive/imported/character_police_officers_with_motorbike.glb' },
   { kind: 'car', occurrence: 2, path: '/assets/drive/imported/vehicle_toyota_land_cruiser_b.glb' },
   { kind: 'matatu', occurrence: 0, path: '/assets/drive/imported/vehicle_isuzu_elf_truck_2006.glb' },
   { kind: 'nganya', occurrence: 0, path: '/assets/drive/imported/vehicle_bus_nganya_isuzu_nqr.glb' },
@@ -226,7 +226,6 @@ function ImportedVehicle({
     object.updateMatrixWorld(true)
     const bounds = new Box3().setFromObject(object)
     const size = bounds.getSize(new Vector3())
-    const center = bounds.getCenter(new Vector3())
     const spec = VEHICLES[kind]
     // GLB vehicle convention here is +Z forward. The former uniform inscribed fit
     // made each model as small as its narrowest axis; trucks and cars consequently
@@ -236,8 +235,13 @@ function ImportedVehicle({
     const sx = spec.width / Math.max(size.x, 0.01)
     const sy = spec.height / Math.max(size.y, 0.01)
     const sz = spec.length / Math.max(size.z, 0.01)
-    object.position.set(-center.x * sx, -bounds.min.y * sy, -center.z * sz)
     object.scale.set(sx, sy, sz)
+    // Re-measure after rotation and scale, then place the scaled mesh on the road.
+    // This avoids the offset/tilted-looking result when an asset's long axis is X.
+    object.updateMatrixWorld(true)
+    const fittedBounds = new Box3().setFromObject(object)
+    const fittedCenter = fittedBounds.getCenter(new Vector3())
+    object.position.set(-fittedCenter.x, -fittedBounds.min.y, -fittedCenter.z)
     object.traverse((node) => {
       if ('isMesh' in node && node.isMesh) {
         node.castShadow = true
