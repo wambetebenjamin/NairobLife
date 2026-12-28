@@ -88,16 +88,16 @@ export interface VehicleSpec {
 const deg = (degrees: number) => (degrees * Math.PI) / 180
 
 export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
-  /** A five-door hatchback: the everyday Nairobi car. Quick, light on its feet. */
+  /** The everyday Prado / patrol-SUV class. Quick, light on its feet. */
   car: {
     kind: 'car',
-    // Full-size crossover footprint so imported low-poly cars fit the Nairobi streets, not toy scale.
-    length: 4.2,
-    width: 1.9,
-    height: 2.0,
-    wheelbase: 2.8,
-    track: 1.58,
-    wheelRadius: 0.34,
+    // Full-size mid-size SUV envelope (roughly Prado / patrol SUV): dimensions are metres.
+    length: 4.85,
+    width: 1.93,
+    height: 1.86,
+    wheelbase: 2.85,
+    track: 1.60,
+    wheelRadius: 0.36,
     wheelWidth: 0.21,
     mass: 8,
     topSpeed: 38,
@@ -114,8 +114,8 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     yawResponse: 10,
     roll: 0.0085,
     dive: 0.006,
-    circles: [-1.25, 0, 1.25],
-    circleRadius: 0.87,
+    circles: [-1.5, 0, 1.5],
+    circleRadius: 0.94,
     camera: { distance: 7.4, height: 1.75 },
     eye: [0, 1.1, 1.1],
     openSeat: false,
