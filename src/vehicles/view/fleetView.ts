@@ -115,7 +115,7 @@ export class FleetView {
 
   private readonly fleet: Fleet
   /** One imported CC0 model is drawn outside the batched meshes; all others stay instanced. */
-  private readonly featuredVehicleId: number
+  private readonly featuredVehicleIds: ReadonlySet<number>
   private readonly kinds: Record<VehicleKind, KindView>
   private readonly wheels: InstancedMesh
   private readonly shade: InstancedMesh
@@ -139,9 +139,9 @@ export class FleetView {
   private shadeCount = 0
   private seenRevision = -1
 
-  constructor(fleet: Fleet, featuredVehicleId = -1) {
+  constructor(fleet: Fleet, featuredVehicleIds: readonly number[] = []) {
     this.fleet = fleet
-    this.featuredVehicleId = featuredVehicleId
+    this.featuredVehicleIds = new Set(featuredVehicleIds)
     this.group.name = 'vehicles'
     const total = fleet.vehicles.length
     this.tier = new Uint8Array(total)
@@ -247,7 +247,7 @@ export class FleetView {
 
     for (const vehicle of this.fleet.vehicles) {
       const { id, state } = vehicle
-      if (id === this.featuredVehicleId) {
+      if (this.featuredVehicleIds.has(id)) {
         this.tier[id] = HIDDEN
         continue
       }
@@ -320,7 +320,7 @@ export class FleetView {
       const pose = this.fleet.pose(vehicle, alpha, isDriven ? out : scratchPose)
       if (isDriven) drawn = pose
       const lit = isDriven && night > LAMPS_ON_AT
-      if (id === this.featuredVehicleId) {
+      if (this.featuredVehicleIds.has(id)) {
         if (lit) {
           beam = BEAM.intensity
           this.aimBeam(vehicle, pose)

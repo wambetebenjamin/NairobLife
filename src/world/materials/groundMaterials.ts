@@ -1,7 +1,16 @@
 /**
  * Materials for the ground plane and the decals painted on it.
  */
-import { Color, MeshLambertMaterial, ShaderChunk, Vector4 } from 'three'
+import {
+  Color,
+  LinearFilter,
+  MeshLambertMaterial,
+  RepeatWrapping,
+  ShaderChunk,
+  SRGBColorSpace,
+  Texture,
+  Vector4,
+} from 'three'
 import { GROUND } from '../geometry/palette'
 
 /** The line in three.js's lighting code where a spot light's contribution is worked out. */
@@ -151,6 +160,14 @@ float knNoise(vec2 p) {
  * mesh lists them. The polygon offset wins the depth test against the ground beneath.
  */
 export function createDecalMaterial(): MeshLambertMaterial {
+  // A real tile from the supplied Unity road bundle. It is sampled only on sidewalk
+  // and footway vertex colours; asphalt, crossings, parks and water keep their own paint.
+  const paving = new Texture()
+  paving.colorSpace = SRGBColorSpace
+  paving.wrapS = RepeatWrapping
+  paving.wrapT = RepeatWrapping
+  paving.magFilter = LinearFilter
+  paving.minFilter = LinearFilter
   const material = new MeshLambertMaterial({
     vertexColors: true,
     depthWrite: false,
@@ -161,18 +178,37 @@ export function createDecalMaterial(): MeshLambertMaterial {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWetness = wetUniforms.uWetness
     shader.uniforms.uSky = wetUniforms.uSky
+    shader.uniforms.uDrivePaving = { value: paving }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${WET_VERTEX_PARS}`)
+      .replace('#include <common>', `#include <common>\n${WET_VERTEX_PARS}\nvarying vec2 vDrivePavingUv;`)
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `#include <begin_vertex>
-  vWetView = (modelViewMatrix * vec4(transformed, 1.0)).xyz;`,
+  vWetView = (modelViewMatrix * vec4(transformed, 1.0)).xyz;
+  vDrivePavingUv = transformed.xz * 0.22;`,
       )
     shader.fragmentShader = catchHeadlights(shader.fragmentShader)
-      .replace('#include <common>', `#include <common>\n${WET_PARS}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${WET_FRAGMENT}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\n${WET_PARS}\nvarying vec2 vDrivePavingUv;\nuniform sampler2D uDrivePaving;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `#include <color_fragment>
+  {
+    float sidewalk = min(
+      min(distance(diffuseColor.rgb, vec3(0.46, 0.42, 0.36)),
+          distance(diffuseColor.rgb, vec3(0.48, 0.40, 0.28))),
+      distance(diffuseColor.rgb, vec3(0.50, 0.43, 0.32)));
+    float tileMask = 1.0 - smoothstep(0.045, 0.12, sidewalk);
+    vec3 tile = texture2D(uDrivePaving, vDrivePavingUv).rgb;
+    diffuseColor.rgb = mix(diffuseColor.rgb, tile * 0.72, tileMask * 0.82);
   }
-  material.customProgramCacheKey = () => 'kanairo-wet-decal-v1'
+  ${WET_FRAGMENT}`,
+      )
+  }
+  material.customProgramCacheKey = () => 'kanairo-drive-paving-wet-decal-v2'
+  material.userData.drivePaving = paving
   return material
 }
 
