@@ -241,11 +241,16 @@ function ImportedVehicle({
     const size = bounds.getSize(new Vector3())
     const center = bounds.getCenter(new Vector3())
     const spec = VEHICLES[kind]
-    // GLB vehicle convention here is +Z forward. Fit uniformly inside the existing
-    // vehicle collision envelope, preserving the source proportions and materials.
-    const factor = Math.min(spec.width / Math.max(size.x, 0.01), spec.height / Math.max(size.y, 0.01), spec.length / Math.max(size.z, 0.01))
-    object.position.set(-center.x * factor, -bounds.min.y * factor, -center.z * factor)
-    object.scale.setScalar(factor)
+    // GLB vehicle convention here is +Z forward. The former uniform inscribed fit
+    // made each model as small as its narrowest axis; trucks and cars consequently
+    // occupied only a fraction of their real-world envelope. Normalize all three
+    // axes to the simulation's metre-based dimensions so the visible body fills the
+    // same footprint as its collision shape.
+    const sx = spec.width / Math.max(size.x, 0.01)
+    const sy = spec.height / Math.max(size.y, 0.01)
+    const sz = spec.length / Math.max(size.z, 0.01)
+    object.position.set(-center.x * sx, -bounds.min.y * sy, -center.z * sz)
+    object.scale.set(sx, sy, sz)
     object.traverse((node) => {
       if ('isMesh' in node && node.isMesh) {
         node.castShadow = true
