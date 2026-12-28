@@ -44,24 +44,11 @@ const PROMPT_EVERY = 0.12
 const MIN_KNOCK = 1.5
 const MIN_LANDING = 5
 
-/** User-supplied models used for distinct nearby fleet vehicles; remaining traffic keeps instanced fallback meshes. */
+/** Curated imported fleet: Prado/Land Cruiser, Kenyan police patrol SUV, 14-seat matatu and nganya only. */
 const DRIVE_MODELS: readonly { kind: VehicleKind; occurrence: number; path: string; companion?: string; modelRotation?: number }[] = [
   { kind: 'car', occurrence: 0, path: '/assets/drive/imported/vehicle_toyota_land_cruiser_a.glb' },
-  { kind: 'car', occurrence: 1, path: '/assets/drive/imported/vehicle_toyota_land_cruiser_b.glb' },
-  { kind: 'car', occurrence: 2, path: '/assets/drive/imported/vehicle_toyota_hilux.glb' },
-  { kind: 'car', occurrence: 3, path: '/assets/drive/imported/vehicle_toyota_hilux_2005.glb' },
-  { kind: 'car', occurrence: 4, path: '/assets/drive/imported/car_volkswagen_taos_2025.glb' },
-  { kind: 'car', occurrence: 5, path: '/assets/drive/imported/car_bugatti_mistral.glb' },
-  { kind: 'car', occurrence: 6, path: '/assets/drive/imported/vehicle_police_pickup.glb', companion: '/assets/drive/imported/character_police_officers_with_motorbike.glb' },
-  { kind: 'car', occurrence: 7, path: '/assets/drive/imported/car_sedan_black.glb' },
-  { kind: 'car', occurrence: 8, path: '/assets/drive/imported/car_hatchback_white_tuned_spoiler.glb' },
-  { kind: 'car', occurrence: 9, path: '/assets/drive/imported/car_coupe_gold_tuned_spoiler.glb' },
-  { kind: 'car', occurrence: 10, path: '/assets/drive/imported/car_supercar_purple_roadster.glb' },
-  { kind: 'car', occurrence: 11, path: '/assets/drive/imported/car_fastback_grey.glb' },
-  { kind: 'car', occurrence: 12, path: '/assets/drive/imported/car_supercar_orange_coupe.glb' },
-  { kind: 'car', occurrence: 13, path: '/assets/drive/imported/car_wagon_blue.glb' },
-  { kind: 'car', occurrence: 14, path: '/assets/drive/imported/car_white_sedan_detail.glb', modelRotation: -Math.PI / 2 },
-  { kind: 'car', occurrence: 15, path: '/assets/drive/imported/car_compact_gray_detail.glb' },
+  { kind: 'car', occurrence: 1, path: '/assets/drive/imported/vehicle_police_pickup.glb', companion: '/assets/drive/imported/character_police_officers_with_motorbike.glb' },
+  { kind: 'car', occurrence: 2, path: '/assets/drive/imported/vehicle_toyota_land_cruiser_b.glb' },
   { kind: 'matatu', occurrence: 0, path: '/assets/drive/imported/vehicle_isuzu_elf_truck_2006.glb' },
   { kind: 'nganya', occurrence: 0, path: '/assets/drive/imported/vehicle_bus_nganya_isuzu_nqr.glb' },
 ]
