@@ -26,7 +26,7 @@ export function planPedestrians(
   index: ZoneIndex,
   trees: Float32Array,
   start: { x: number; z: number; yaw?: number },
-  limit = 300,
+  limit = 480,
 ): WalkingPath[] {
   const trunks = new SpatialGrid<[number, number, number]>(20)
   for (let i = 0; i < trees.length; i += TREE_STRIDE) {

@@ -13,7 +13,7 @@ describe('ambient pedestrians', () => {
   it('places a bounded and deterministic crowd across the city and near the start', () => {
     expect(paths.length).toBeGreaterThan(100)
     expect(paths.some((path) => path.seed < 0)).toBe(true)
-    expect(paths.length).toBeLessThanOrEqual(300)
+    expect(paths.length).toBeLessThanOrEqual(480)
     expect(paths).toEqual(planPedestrians(zone, index, trees, start))
     expect(
       paths.filter((p) => Math.hypot(p.ax - start.x, p.az - start.z) < 120).length,

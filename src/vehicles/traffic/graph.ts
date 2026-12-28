@@ -121,7 +121,7 @@ export interface TrafficAgent {
   edge: number
   progress: number
   speed: number
-  kind: 'car' | 'matatu' | 'boda'
+  kind: 'car' | 'matatu' | 'nganya' | 'boda'
   seed: number
   wait: number
   stopped: boolean
@@ -132,6 +132,8 @@ export interface TrafficAgent {
   patrol?: boolean
   /** One-shot: this matatu has just arrived at a stage and should sound its horn. */
   horn?: boolean
+  /** Stage stop animation epoch; pedestrians gather and visibly board/alight during the dwell. */
+  stopStarted?: number
 }
 
 export function makeTraffic(
@@ -158,14 +160,16 @@ export function makeTraffic(
 
   // Ambient traffic is cars, matatus and bodas only: a nganya is a player vehicle, not
   // something the simulation drives.
-  const kindOf = (seed: number): 'car' | 'boda' | 'matatu' =>
+  const kindOf = (seed: number): 'car' | 'boda' | 'matatu' | 'nganya' =>
     seed === 2 || seed === 5 || seed === 8
       ? 'boda'
-      : seed % 7 === 0
-        ? 'matatu'
-        : seed % 8 === 0
-          ? 'boda'
-          : 'car'
+      : seed % 13 === 0
+        ? 'nganya'
+        : seed % 7 === 0
+          ? 'matatu'
+          : seed % 8 === 0
+            ? 'boda'
+            : 'car'
 
   const agents: TrafficAgent[] = []
   // Bodies already placed, as rectangles. Two vehicles that start inside each other are
@@ -232,7 +236,7 @@ export function stepTraffic(
   graph: RoadGraph,
   dt: number,
   blocked = false,
-  stageWait = 3,
+  stageWait = 8,
 ): void {
   if (dt <= 0 || !graph.edges.length) return
   if (agent.wait > 0) {
@@ -244,7 +248,7 @@ export function stepTraffic(
   for (let guard = 0; guard < 40 && remaining > 0; guard++) {
     const edge = graph.edges[agent.edge]
     if (
-      agent.kind === 'matatu' &&
+      (agent.kind === 'matatu' || agent.kind === 'nganya') &&
       edge.stage &&
       !agent.stopped &&
       agent.progress < edge.length * 0.5 &&
@@ -253,6 +257,7 @@ export function stepTraffic(
       agent.progress = edge.length * 0.5
       agent.stopped = true
       agent.wait = stageWait
+      agent.stopStarted = agent.stopStarted === undefined ? 0 : agent.stopStarted + 1
       // A matatu that has just pulled up at a stage lets everyone know, once.
       agent.horn = true
       return

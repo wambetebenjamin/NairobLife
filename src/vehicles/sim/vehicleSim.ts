@@ -294,7 +294,8 @@ function drive(s: VehicleState, spec: VehicleSpec, input: DriveInput, h: number)
   if (input.handbrake && Math.abs(forward) > HOLD_SPEED) s.braking = true
 
   // ---- across it: the tyres hold on, up to their limit
-  sideways = approach(sideways, 0, (input.handbrake ? spec.handbrakeGrip : spec.grip) * h)
+  // Road contact should settle lateral velocity promptly; retain controlled drift only on handbrake.
+  sideways = approach(sideways, 0, (input.handbrake ? spec.handbrakeGrip : spec.grip * 1.35) * h)
 
   // ---- steering: a real car's turning geometry, capped by a sideways-acceleration budget
   const fraction = clamp(Math.abs(forward) / spec.topSpeed, 0, 1)

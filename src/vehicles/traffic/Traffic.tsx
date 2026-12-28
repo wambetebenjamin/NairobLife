@@ -13,6 +13,7 @@ import {
   Color,
   InstancedBufferAttribute,
   InstancedMesh,
+  CapsuleGeometry,
   Matrix4,
   Quaternion,
   Vector3,
@@ -36,7 +37,7 @@ import {
   vehicleAhead,
 } from './colliders'
 
-const KINDS = ['car', 'matatu', 'boda'] as const
+const KINDS = ['car', 'matatu', 'boda', 'nganya'] as const
 const RANGE = { low: 120, medium: 180, high: 240 }
 
 /**
@@ -117,6 +118,15 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     const wheels = new InstancedMesh(wheel, wheelMaterial, agents.length * 4)
     wheels.count = 0
     wheels.frustumCulled = false
+    // Small articulated-looking crowd figures at stage stops: a pair alights, then four board.
+    const passengers = new InstancedMesh(
+      new CapsuleGeometry(0.18, 0.62, 3, 6),
+      new MeshLambertMaterial({ color: '#d7a96b' }),
+      agents.length * 6,
+    )
+    passengers.count = 0
+    passengers.frustumCulled = false
+    passengers.name = 'stage-passengers-boarding-alighting'
     return {
       graph,
       agents,
@@ -126,6 +136,7 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       wheel,
       bodies,
       wheels,
+      passengers,
       patrolParts,
       signTexture,
     }
@@ -134,6 +145,7 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     const root = group.current
     for (const b of scene.bodies) root?.add(b.mesh)
     root?.add(scene.wheels)
+    root?.add(scene.passengers)
     for (const part of scene.patrolParts) root?.add(part.mesh)
     return () => {
       for (const part of scene.patrolParts) {
@@ -150,6 +162,10 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         b.model.body.dispose()
       }
       root?.remove(scene.wheels)
+      root?.remove(scene.passengers)
+      scene.passengers.geometry.dispose()
+      scene.passengers.material.dispose()
+      scene.passengers.dispose()
       scene.wheels.dispose()
       scene.wheel.dispose()
       scene.material.dispose()
@@ -197,9 +213,10 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
   useFrame(({ camera }, delta) => {
     const playing = useGame.getState().phase === 'playing'
     if (playing) runtime.trafficTime += Math.min(delta, 0.05)
-    const counts = [0, 0, 0]
+    const counts = [0, 0, 0, 0]
     let wheelCount = 0,
-      patrolCount = 0
+      patrolCount = 0,
+      passengerCount = 0
     // Candidates for an engine note: the nearest handful, gathered while drawing them.
     const heard: { id: number; x: number; z: number; speed: number; kind: string }[] = []
     const { matrix, local, root, position, scale, rotation, euler, color } = tools
@@ -252,7 +269,7 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       if (agent.horn) {
         // One-shot: a matatu has pulled up at a stage.
         agent.horn = false
-        honkAt(pose.x, pose.z, agent.kind === 'matatu' ? 'matatu' : 'car')
+        honkAt(pose.x, pose.z, agent.kind === 'matatu' || agent.kind === 'nganya' ? 'matatu' : 'car')
       }
       root.compose(
         position.set(pose.x, 0, pose.z),
@@ -260,6 +277,28 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         scale.set(1, 1, 1),
       )
       body.mesh.setMatrixAt(slot, root)
+      if ((agent.kind === 'matatu' || agent.kind === 'nganya') && agent.stopped && agent.wait > 0) {
+        const phase = 1 - agent.wait / 8
+        const rightX = Math.cos(pose.yaw), rightZ = -Math.sin(pose.yaw)
+        const forwardX = -Math.sin(pose.yaw), forwardZ = -Math.cos(pose.yaw)
+        const putPassenger = (side: number, forward: number, t: number, boarding: boolean) => {
+          const doorX = pose.x + rightX * side * (spec.width / 2 + 0.22) + forwardX * forward
+          const doorZ = pose.z + rightZ * side * (spec.width / 2 + 0.22) + forwardZ * forward
+          const curbX = pose.x + rightX * side * (spec.width / 2 + 1.6) + forwardX * forward
+          const curbZ = pose.z + rightZ * side * (spec.width / 2 + 1.6) + forwardZ * forward
+          const blend = boarding ? 1 - t : t
+          const x = curbX + (doorX - curbX) * blend
+          const z = curbZ + (doorZ - curbZ) * blend
+          local.compose(position.set(x, 0.53, z), rotation.setFromEuler(euler.set(0, pose.yaw, 0)), scale.set(1, 1, 1))
+          scene.passengers.setMatrixAt(passengerCount++, local)
+        }
+        // Passengers leave first, then the waiting queue boards through the passenger door.
+        if (phase < 0.34) {
+          for (let n = 0; n < 2; n++) putPassenger(1, -0.45 + n * 0.9, Math.min(1, phase / 0.34), false)
+        } else if (phase < 0.98) {
+          for (let n = 0; n < 4; n++) putPassenger(1, -1.2 + n * 0.8, Math.min(1, (phase - 0.34) / 0.64), true)
+        }
+      }
       const livery = agent.patrol
         ? { base: '#e9edf1', accent: '#143766', pattern: 3 }
         : LIVERIES[agent.kind][agent.seed % LIVERIES[agent.kind].length]
@@ -302,6 +341,8 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     }
     scene.wheels.count = wheelCount
     scene.wheels.instanceMatrix.needsUpdate = true
+    scene.passengers.count = passengerCount
+    scene.passengers.instanceMatrix.needsUpdate = true
     // Only the nearest few get an engine: a dozen at once is a din, not a city.
     if (heard.length) {
       heard.sort(
