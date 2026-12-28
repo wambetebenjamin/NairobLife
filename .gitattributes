@@ -1,0 +1,11 @@
+# Keep imported binary assets as binary files in Git; no Git LFS client is available in the build sandbox.
+public/assets/**/*.glb binary
+public/assets/**/*.gltf binary
+public/assets/**/*.bin binary
+public/assets/**/*.fbx binary
+public/assets/**/*.blend binary
+public/assets/**/*.zip binary
+public/assets/**/*.png binary
+public/assets/**/*.jpg binary
+public/assets/**/*.jpeg binary
+public/assets/**/*.webp binary

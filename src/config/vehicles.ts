@@ -91,12 +91,13 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
   /** A five-door hatchback: the everyday Nairobi car. Quick, light on its feet. */
   car: {
     kind: 'car',
-    length: 4.2,
-    width: 1.74,
-    height: 1.46,
-    wheelbase: 2.56,
-    track: 1.5,
-    wheelRadius: 0.31,
+    // Sized for the supplied Toyota Land Cruiser hero model and the matching street-car fleet.
+    length: 4.05,
+    width: 1.85,
+    height: 2.1,
+    wheelbase: 2.8,
+    track: 1.58,
+    wheelRadius: 0.34,
     wheelWidth: 0.21,
     mass: 8,
     topSpeed: 38,

@@ -6,7 +6,7 @@
  * River. Add a heightfield (SRTM) and drape the decals over it.
  */
 import { useEffect, useMemo } from 'react'
-import { BufferAttribute, BufferGeometry } from 'three'
+import { BufferAttribute, BufferGeometry, Texture, TextureLoader } from 'three'
 import { toBufferGeometry } from './geometry/toBufferGeometry'
 import { createDecalMaterial, createEarthMaterial } from './materials/groundMaterials'
 import { useStaticColliders } from './physics/useStaticColliders'
@@ -83,6 +83,18 @@ export function Ground({ zone }: { zone: LoadedZone }) {
 
   useEffect(() => () => plane.dispose(), [plane])
   useEffect(() => () => decals.dispose(), [decals])
+  useEffect(() => {
+    const target = paint.userData.drivePaving as Texture
+    const loaded = new TextureLoader().load('/assets/drive/roads/sidewalk-paving.png', (source) => {
+      target.image = source.image
+      target.needsUpdate = true
+      source.dispose()
+    })
+    return () => {
+      target.dispose()
+      loaded.dispose()
+    }
+  }, [paint])
   useEffect(
     () => () => {
       earth.dispose()

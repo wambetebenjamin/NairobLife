@@ -12,10 +12,10 @@
 import { useFrame } from '@react-three/fiber'
 import { useBeforePhysicsStep, useRapier } from '@react-three/rapier'
 import { useGLTF } from '@react-three/drei'
-import { useEffect, useMemo, useRef } from 'react'
-import type { Group } from 'three'
+import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Box3, Vector3, type Group } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { DRIVING } from '../config/vehicles'
+import { DRIVING, VEHICLES, type VehicleKind } from '../config/vehicles'
 import { clamp } from '../core/math'
 import { input } from '../input/input'
 import { expose } from '../state/debugHandle'
@@ -44,21 +44,54 @@ const PROMPT_EVERY = 0.12
 const MIN_KNOCK = 1.5
 const MIN_LANDING = 5
 
+/** User-supplied models used for distinct nearby fleet vehicles; remaining traffic keeps instanced fallback meshes. */
+const DRIVE_MODELS: readonly { kind: VehicleKind; occurrence: number; path: string; companion?: string; modelRotation?: number }[] = [
+  { kind: 'car', occurrence: 0, path: '/assets/drive/imported/vehicle_toyota_land_cruiser_a.glb' },
+  { kind: 'car', occurrence: 1, path: '/assets/drive/imported/vehicle_toyota_land_cruiser_b.glb' },
+  { kind: 'car', occurrence: 2, path: '/assets/drive/imported/vehicle_toyota_hilux.glb' },
+  { kind: 'car', occurrence: 3, path: '/assets/drive/imported/vehicle_toyota_hilux_2005.glb' },
+  { kind: 'car', occurrence: 4, path: '/assets/drive/imported/car_volkswagen_taos_2025.glb' },
+  { kind: 'car', occurrence: 5, path: '/assets/drive/imported/car_bugatti_mistral.glb' },
+  { kind: 'car', occurrence: 6, path: '/assets/drive/imported/vehicle_police_pickup.glb', companion: '/assets/drive/imported/character_police_officers_with_motorbike.glb' },
+  { kind: 'car', occurrence: 7, path: '/assets/drive/imported/car_sedan_black.glb' },
+  { kind: 'car', occurrence: 8, path: '/assets/drive/imported/car_hatchback_white_tuned_spoiler.glb' },
+  { kind: 'car', occurrence: 9, path: '/assets/drive/imported/car_coupe_gold_tuned_spoiler.glb' },
+  { kind: 'car', occurrence: 10, path: '/assets/drive/imported/car_supercar_purple_roadster.glb' },
+  { kind: 'car', occurrence: 11, path: '/assets/drive/imported/car_fastback_grey.glb' },
+  { kind: 'car', occurrence: 12, path: '/assets/drive/imported/car_supercar_orange_coupe.glb' },
+  { kind: 'car', occurrence: 13, path: '/assets/drive/imported/car_wagon_blue.glb' },
+  { kind: 'car', occurrence: 14, path: '/assets/drive/imported/car_white_sedan_detail.glb', modelRotation: -Math.PI / 2 },
+  { kind: 'car', occurrence: 15, path: '/assets/drive/imported/car_compact_gray_detail.glb' },
+  { kind: 'matatu', occurrence: 0, path: '/assets/drive/imported/vehicle_isuzu_elf_truck_2006.glb' },
+  { kind: 'nganya', occurrence: 0, path: '/assets/drive/imported/vehicle_bus_nganya_isuzu_nqr.glb' },
+]
+
 /** Render and simulate the planned parked fleet. */
 export function Vehicles({ placements }: { placements: Placement[] }) {
   const { rapier, world } = useRapier()
   const quality = useQuality()
   const root = useRef<Group>(null)
-  const live = useRef<{ fleet: Fleet; view: FleetView; featured: Vehicle | null } | null>(null)
+  const live = useRef<{ fleet: Fleet; view: FleetView; imported: Vehicle[] } | null>(null)
+  const importedModels = useMemo(() => {
+    const counts: Record<VehicleKind, number> = { car: 0, boda: 0, matatu: 0, nganya: 0 }
+    const selected: { id: number; path: string; kind: VehicleKind; companion?: string; modelRotation?: number }[] = []
+    placements.forEach((placement, id) => {
+      const occurrence = counts[placement.kind]++
+      const model = DRIVE_MODELS.find((entry) => entry.kind === placement.kind && entry.occurrence === occurrence)
+      if (model) selected.push({ id, path: model.path, kind: placement.kind, companion: model.companion, modelRotation: model.modelRotation })
+    })
+    return selected
+  }, [placements])
 
   useEffect(() => {
     const parent = root.current
     const fleet = new Fleet(world, rapier, placements)
-    // One CC0 compact-car GLB is the hero vehicle; the rest of this large fleet remains instanced.
-    const featured = fleet.vehicles.find((vehicle) => vehicle.kind === 'car') ?? null
-    const view = new FleetView(fleet, featured?.id ?? -1)
+    // User-supplied vehicles replace only selected procedural instances. All simulation,
+    // collision, entering/exiting, and the procedural fallback fleet remain unchanged.
+    const imported = importedModels.map(({ id }) => fleet.vehicles[id]).filter(Boolean)
+    const view = new FleetView(fleet, imported.map((vehicle) => vehicle.id))
     parent?.add(view.group)
-    live.current = { fleet, view, featured }
+    live.current = { fleet, view, imported }
     expose('fleet', fleet)
     return () => {
       live.current = null
@@ -69,7 +102,7 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
       view.dispose()
       fleet.dispose()
     }
-  }, [world, rapier, placements])
+  }, [world, rapier, placements, importedModels])
 
   const drive = useRef<DriveInput>({ throttle: 0, steer: 0, handbrake: false }).current
 
@@ -174,22 +207,96 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
 
   return (
     <group ref={root} name="fleet">
-      <FeaturedVehicle scene={live} />
+      {importedModels.map((model) => (
+        <Fragment key={model.id}>
+          <ImportedVehicle scene={live} vehicleId={model.id} kind={model.kind} path={model.path} modelRotation={model.modelRotation} />
+          {model.companion && <ImportedCompanion scene={live} vehicleId={model.id} path={model.companion} />}
+        </Fragment>
+      ))}
     </group>
   )
 }
 
 
-/** One imported free compact car follows its real Fleet state; the procedural fallback is
- * hidden for this vehicle only, while collision, controls and headlights remain unchanged. */
-function FeaturedVehicle({
+/** An imported GLB driven by an existing fleet vehicle; fit it to that vehicle's collider. */
+function ImportedVehicle({
   scene,
+  vehicleId,
+  kind,
+  path,
+  modelRotation = 0,
 }: {
-  scene: React.MutableRefObject<{ fleet: Fleet; view: FleetView; featured: Vehicle | null } | null>
+  scene: React.MutableRefObject<{ fleet: Fleet; view: FleetView; imported: Vehicle[] } | null>
+  vehicleId: number
+  kind: VehicleKind
+  path: string
+  modelRotation?: number
 }) {
-  const { scene: source } = useGLTF('/assets/vehicles/cc0-compact-car.glb')
+  const { scene: source } = useGLTF(path)
   const model = useMemo(() => {
     const object = clone(source)
+    object.rotation.y = modelRotation
+    object.updateMatrixWorld(true)
+    const bounds = new Box3().setFromObject(object)
+    const size = bounds.getSize(new Vector3())
+    const center = bounds.getCenter(new Vector3())
+    const spec = VEHICLES[kind]
+    // GLB vehicle convention here is +Z forward. Fit uniformly inside the existing
+    // vehicle collision envelope, preserving the source proportions and materials.
+    const factor = Math.min(spec.width / Math.max(size.x, 0.01), spec.height / Math.max(size.y, 0.01), spec.length / Math.max(size.z, 0.01))
+    object.position.set(-center.x * factor, -bounds.min.y * factor, -center.z * factor)
+    object.scale.setScalar(factor)
+    object.traverse((node) => {
+      if ('isMesh' in node && node.isMesh) {
+        node.castShadow = true
+        node.receiveShadow = true
+      }
+    })
+    return object
+  }, [source, kind, modelRotation])
+  const root = useRef<Group>(null)
+  const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }).current
+
+  useFrame(() => {
+    const active = scene.current
+    const vehicle = active?.fleet.vehicles[vehicleId]
+    if (!root.current || !active || !vehicle) {
+      if (root.current) root.current.visible = false
+      return
+    }
+    active.fleet.pose(vehicle, stepFraction(), pose)
+    root.current.visible = true
+    root.current.position.set(pose.x, pose.y, pose.z)
+    root.current.rotation.set(pose.pitch, pose.yaw + Math.PI, 0, 'YXZ')
+  })
+
+  return (
+    <group ref={root} name={`drive-import-${kind}-${vehicleId}`}>
+      <primitive object={model} />
+    </group>
+  )
+}
+
+
+/** The supplied police officers and bike are staged beside the matching fleet pickup. */
+function ImportedCompanion({
+  scene,
+  vehicleId,
+  path,
+}: {
+  scene: React.MutableRefObject<{ fleet: Fleet; view: FleetView; imported: Vehicle[] } | null>
+  vehicleId: number
+  path: string
+}) {
+  const { scene: source } = useGLTF(path)
+  const model = useMemo(() => {
+    const object = clone(source)
+    object.updateMatrixWorld(true)
+    const bounds = new Box3().setFromObject(object)
+    const center = bounds.getCenter(new Vector3())
+    const scale = 2.6 / Math.max(bounds.max.y - bounds.min.y, 0.01)
+    object.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale)
+    object.scale.setScalar(scale)
     object.traverse((node) => {
       if ('isMesh' in node && node.isMesh) {
         node.castShadow = true
@@ -200,23 +307,20 @@ function FeaturedVehicle({
   }, [source])
   const root = useRef<Group>(null)
   const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }).current
-
   useFrame(() => {
     const active = scene.current
-    const vehicle = active?.featured
+    const vehicle = active?.fleet.vehicles[vehicleId]
     if (!root.current || !active || !vehicle) {
       if (root.current) root.current.visible = false
       return
     }
     active.fleet.pose(vehicle, stepFraction(), pose)
-    root.current.visible = true
-    root.current.position.set(pose.x, pose.y, pose.z)
-    // The source GLB faces +Z; kaNAIRO's heading zero faces -Z.
-    root.current.rotation.set(pose.pitch, pose.yaw + Math.PI, 0, 'YXZ')
+    const offset = 3.2
+    root.current.position.set(pose.x + Math.cos(pose.yaw) * offset, pose.y, pose.z - Math.sin(pose.yaw) * offset)
+    root.current.rotation.set(0, pose.yaw + Math.PI, 0, 'YXZ')
   })
-
   return (
-    <group ref={root} name="cc0-featured-car">
+    <group ref={root} name={`drive-police-scene-${vehicleId}`}>
       <primitive object={model} />
     </group>
   )
