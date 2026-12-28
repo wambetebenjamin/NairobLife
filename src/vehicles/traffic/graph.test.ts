@@ -163,8 +163,8 @@ describe('ambient traffic graph', () => {
   it('stops matatus at stages, waits, and resumes; bodas do not stop', () => {
     const matatu = agent('matatu')
     stepTraffic(matatu, graph, 2)
-    expect(matatu).toMatchObject({ progress: 15, wait: 3, stopped: true })
-    stepTraffic(matatu, graph, 3)
+    expect(matatu).toMatchObject({ progress: 15, wait: 8, stopped: true })
+    stepTraffic(matatu, graph, 8)
     expect(matatu.progress).toBe(15)
     stepTraffic(matatu, graph, 0.5)
     expect(matatu.progress).toBe(20)
