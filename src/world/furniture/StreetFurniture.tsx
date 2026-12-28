@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { Box3, Group, Vector3 } from 'three'
+import { Box3, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Shape, ShapeGeometry, Vector3 } from 'three'
 import { runtime } from '../../state/runtime'
 import { greenAxis } from '../../core/trafficSignals'
 import { CanvasTexture, MeshBasicMaterial, SRGBColorSpace } from 'three'
@@ -14,8 +14,16 @@ export function StreetFurniture({ zone }: { zone: LoadedZone }) {
   const roadPack = useGLTF('/assets/drive/imported/road_modular_city_pack.glb')
   const stopSign = useMemo(() => {
     signBundle.scene.updateMatrixWorld(true)
-    const source = signBundle.scene.getObjectByName('Stop Sign Parent')
-    if (!source) throw new Error('Drive road-sign pack is missing its Stop Sign Parent model')
+    // Some export pipelines flatten/remove the named parent while keeping its sign mesh.
+    // Search the imported hierarchy by label before falling back to a procedural stop sign,
+    // so a packaging/name mismatch can never crash the whole world render.
+    let source = signBundle.scene.getObjectByName('Stop Sign Parent') ?? signBundle.scene.getObjectByName('Stop Sign')
+    if (!source) {
+      signBundle.scene.traverse((node) => {
+        if (!source && /stop\s*sign/i.test(node.name)) source = node
+      })
+    }
+    if (!source) return createFallbackStopSign()
     const object = clone(source)
     object.matrix.copy(source.matrixWorld)
     object.matrixAutoUpdate = false
@@ -206,4 +214,46 @@ export function StreetFurniture({ zone }: { zone: LoadedZone }) {
       ))}
     </group>
   )
+}
+
+/** A self-contained roadside STOP sign for model exports that lack the named sign node. */
+function createFallbackStopSign() {
+  const group = new Group()
+  group.name = 'procedural-stop-sign-fallback'
+  const octagon = (radius: number) => {
+    const shape = new Shape()
+    for (let i = 0; i < 8; i++) {
+      const angle = Math.PI / 8 + (i * Math.PI) / 4
+      const x = Math.cos(angle) * radius
+      const y = Math.sin(angle) * radius
+      if (i === 0) shape.moveTo(x, y)
+      else shape.lineTo(x, y)
+    }
+    shape.closePath()
+    return new ShapeGeometry(shape)
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 256
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#c82026'
+  context.fillRect(0, 0, 256, 256)
+  context.fillStyle = '#ffffff'
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  context.font = 'bold 54px sans-serif'
+  context.fillText('STOP', 128, 132)
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  const post = new Mesh(new CylinderGeometry(0.045, 0.055, 2.2, 8), new MeshStandardMaterial({ color: '#777777', roughness: 0.72 }))
+  post.position.y = 1.1
+  post.castShadow = true
+  const rim = new Mesh(octagon(0.57), new MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, side: 2 }))
+  rim.position.set(0, 2.05, 0)
+  rim.castShadow = true
+  const face = new Mesh(octagon(0.49), new MeshStandardMaterial({ map: texture, roughness: 0.5, side: 2 }))
+  face.position.set(0, 2.05, 0.012)
+  face.castShadow = true
+  group.add(post, rim, face)
+  return group
 }
