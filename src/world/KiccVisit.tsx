@@ -52,7 +52,8 @@ function Courtyard() {
       {/* Entrance canopy, doors and sign. */}
       <Box at={[-18, 4.6, 6]} size={[4, 0.6, 13]} colour="#8c8173" />
       {[0, 12].map((z) => <Box key={z} at={[-19.5, 2.2, z]} size={[0.6, 4.4, 0.6]} colour="#8c8173" />)}
-      {[4.9, 7.1].map((z) => <Box key={z} at={[-17.2, 1.6, z]} size={[0.2, 3.2, 2]} colour="#26343c" />)}
+      {/* Sliding glass leaves are held open to leave a clear walk-in entrance. */}
+      {[3.7, 8.3].map((z) => <Box key={z} at={[-17.2, 1.6, z]} size={[0.2, 3.2, 2]} colour="#26343c" />)}
       <mesh position={[-20.05, 4.6, 6]} rotation={[0, -Math.PI / 2, 0]}>
         <planeGeometry args={[12.6, 0.9]} />
         <meshStandardMaterial map={door} />
@@ -83,6 +84,64 @@ function Courtyard() {
           {[a, b].map((x) => <Box key={x} at={[x, 0.18, (c + d) / 2]} size={[0.5, 0.36, d - c]} colour="#cfc6b6" />)}
         </group>
       ))}
+    </group>
+  )
+}
+
+/** Walkable ground-floor foyer joined to the courtyard doors and the existing lift. */
+function Lobby() {
+  const radius = 14.5
+  const segments = 36
+  const wallAngles = n(segments).map((i) => (i / segments) * Math.PI * 2)
+    .filter((angle) => Math.abs(Math.atan2(Math.sin(angle - Math.PI), Math.cos(angle - Math.PI))) > 0.48)
+  return (
+    <group position={[1, 0, 6]} name="kicc-ground-floor-lobby">
+      <RigidBody type="fixed" colliders={false}>
+        <CylinderCollider args={[0.12, radius]} position={[0, 0.08, 0]} />
+        {wallAngles.map((angle) => (
+          <CuboidCollider key={angle} args={[0.16, 4.8, (2 * Math.PI * radius / segments) * 0.58]}
+            position={[Math.cos(angle) * radius, 4.8, Math.sin(angle) * radius]} rotation={[0, -angle, 0]} />
+        ))}
+        {/* Entry corridor joins the doors at x=-17.2 to the open west side of the foyer. */}
+        <CuboidCollider args={[4.2, 0.12, 3.2]} position={[-18.2, 0.08, 0]} />
+        {[-3.2, 3.2].map((z) => <CuboidCollider key={z} args={[4.2, 1.8, 0.16]} position={[-18.2, 1.8, z]} />)}
+      </RigidBody>
+      <mesh position={[0, 0.08, 0]}>
+        <cylinderGeometry args={[radius, radius, 0.16, 48]} />
+        <meshStandardMaterial color="#d2c7b4" roughness={0.78} />
+      </mesh>
+      <mesh position={[-18.2, 0.08, 0]}>
+        <boxGeometry args={[8.4, 0.16, 6.4]} />
+        <meshStandardMaterial color="#c5b59d" roughness={0.78} />
+      </mesh>
+      {wallAngles.map((angle) => (
+        <group key={`wall-${angle}`} position={[Math.cos(angle) * radius, 4.8, Math.sin(angle) * radius]} rotation-y={-angle}>
+          <mesh>
+            <boxGeometry args={[0.24, 9.6, (2 * Math.PI * radius / segments) * 0.9]} />
+            <meshStandardMaterial color="#857a6d" roughness={0.58} />
+          </mesh>
+          <mesh position={[0, -0.15, 0]}>
+            <boxGeometry args={[0.3, 0.35, (2 * Math.PI * radius / segments) * 0.94]} />
+            <meshStandardMaterial color="#b98562" roughness={0.5} />
+          </mesh>
+        </group>
+      ))}
+      {/* Reception desk, seating and a warm ceiling light give the foyer a readable scale. */}
+      <Box at={[-7.5, 1.1, -7]} size={[5.5, 1.5, 1.3]} colour="#5a4031" />
+      <Box at={[-7.5, 1.9, -7]} size={[5.7, 0.16, 1.5]} colour="#c4a47c" />
+      {[-2.4, 0, 2.4].map((z) => <Box key={z} at={[8, 0.55, z]} size={[2.4, 0.9, 1.2]} colour="#5b4840" />)}
+      {[0, 1, 2, 3, 4, 5].map((i) => {
+        const angle = (i / 6) * Math.PI * 2
+        return <mesh key={`column-${i}`} position={[Math.cos(angle) * 11.2, 4.7, Math.sin(angle) * 11.2]}>
+          <cylinderGeometry args={[0.32, 0.42, 9.4, 12]} />
+          <meshStandardMaterial color="#b9a993" roughness={0.5} />
+        </mesh>
+      })}
+      <mesh position={[0, 9.4, 0]}>
+        <cylinderGeometry args={[7.5, 7.5, 0.16, 32]} />
+        <meshStandardMaterial color="#d9cfbd" emissive="#f0d8a8" emissiveIntensity={0.22} />
+      </mesh>
+      <pointLight position={[0, 8.8, 0]} color="#ffe4b4" intensity={32} distance={28} />
     </group>
   )
 }
@@ -133,6 +192,7 @@ export function KiccVisit() {
   return (
     <group name="kicc-visit">
       <Courtyard />
+      <Lobby />
       <Roof />
     </group>
   )
