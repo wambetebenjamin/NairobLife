@@ -13,7 +13,6 @@ import { useGame } from '../../state/gameStore'
 import { idlePose, strideLength, walkPose, type Body } from './body'
 import { pedestrianPose, type WalkingPath } from './paths'
 
-export const NEAR_COUNT = { low: 4, medium: 9, high: 16 } as const
 const NEAR_RANGE = 45
 
 export function NearPeople({
