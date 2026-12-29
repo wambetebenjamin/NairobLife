@@ -22,6 +22,7 @@ import { Kicc } from './Kicc'
 import { ParkAssets } from './ParkAssets'
 import { Parliament } from './Parliament'
 import { RaisedRoads } from './RaisedRoads'
+import { StreetLights } from './StreetLights'
 import { Trees } from './Trees'
 import { DriveProps } from './DriveScatter'
 import type { LoadedZone } from './zone/loadZone'
@@ -32,6 +33,7 @@ export function World({ zone, start }: { zone: LoadedZone; start: { x: number; z
       <Ground zone={zone} />
       <Buildings chunks={zone.geometry.chunks} buildings={zone.file.buildings} q={zone.file.q} />
       <RaisedRoads mesh={zone.geometry.raised} />
+      <StreetLights roads={zone.file.roads} q={zone.file.q} />
       <Expressway roads={zone.file.roads} q={zone.file.q} />
       <DriveExpresswayPillars roads={zone.file.roads} q={zone.file.q} />
       <DriveSteelFootbridge roads={zone.file.roads} q={zone.file.q} />

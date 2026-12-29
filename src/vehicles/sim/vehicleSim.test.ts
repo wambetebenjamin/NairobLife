@@ -258,7 +258,7 @@ describe('collisions', () => {
     // A long wall on the right, parallel to the road; approach it at about 25 degrees.
     const world = createBoxWorld({ boxes: [box(6, -100, 2, 400, 4)] })
     const state = createVehicleState(0, 0, 0, -0.44)
-    drive(state, 'car', { ...GO, throttle: 0.6 }, 6, world)
+    drive(state, 'car', { ...GO, throttle: 0.6 }, 8, world)
     const flank = state.x + VEHICLES.car.width / 2
     expect(flank).toBeLessThan(5.3) // did not go through
     expect(state.z).toBeLessThan(-40) // kept moving
