@@ -20,6 +20,8 @@ import {
   Euler,
 } from 'three'
 import { honkAt, updateEngines } from '../../audio/ambience'
+import { FLEET_MODELS } from '../../assets3d/fleetModels'
+import { useModels } from '../../assets3d/parts'
 import { LIVERIES, VEHICLES } from '../../config/vehicles'
 import { useGame, useQuality } from '../../state/gameStore'
 import { runtime } from '../../state/runtime'
@@ -40,6 +42,17 @@ import {
 const KINDS = ['car', 'matatu', 'boda', 'nganya'] as const
 const RANGE = { low: 120, medium: 180, high: 240 }
 
+/** Choose only supplied GLBs for ambient traffic; patrol agents get marked police models. */
+function trafficModelIndex(agent: TrafficAgent): number {
+  const police = agent.patrol === true
+  const candidates = FLEET_MODELS.flatMap((entry, index) => {
+    if (entry.kind !== agent.kind) return []
+    if (entry.name.startsWith('police_') !== police) return []
+    return Array.from({ length: entry.weight }, () => index)
+  })
+  return candidates.length ? candidates[(agent.seed * 7 + 3) % candidates.length] : -1
+}
+
 /**
  * Junction discovery walks every pair of nearby roads (about a fifth of a second for the
  * CBD), and it only depends on the map, so it is done once per zone and shared by every
@@ -56,6 +69,7 @@ function crossingsFor(zone: LoadedZone): Crossing[] {
 
 export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number; z: number } }) {
   const quality = useQuality()
+  const uploaded = useModels(FLEET_MODELS)
   const { world, rapier } = useRapier()
   const colliders = useRef<Collider[]>([])
   const group = useRef<import('three').Group>(null)
@@ -63,6 +77,26 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     const buildingAt = (x: number, z: number) => zone.index.buildingAt(x, z)
     const graph = buildRoadGraph(zone.file, buildingAt)
     const agents = makeTraffic(graph, start, undefined, buildingAt)
+    const agentModels = agents.map(trafficModelIndex)
+    const dressed = FLEET_MODELS.map((entry, index) => {
+      const spec = VEHICLES[entry.kind]
+      const source = uploaded[index]
+      const scale = Math.min(
+        spec.length / Math.max(source.size.z, 0.01),
+        (spec.width * 1.3) / Math.max(source.size.x, 0.01),
+      ) * (entry.scale ?? 1)
+      const fit = new Matrix4().makeRotationY(Math.PI).scale(new Vector3(scale, scale, scale))
+      const meshes = source.parts.map(({ geometry, material }) => {
+        const mesh = new InstancedMesh(geometry, material, Math.max(1, agents.length))
+        mesh.count = 0
+        mesh.frustumCulled = false
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+        mesh.name = `ambient:${entry.name}`
+        return mesh
+      })
+      return { entry, fit, meshes, count: 0 }
+    })
     const crossings = crossingsFor(zone)
     const signalised = signalCrossings(zone.file, graph, crossings)
     const simulation = new TrafficSimulation(graph, agents, { signalised })
@@ -135,15 +169,18 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       wheelMaterial,
       wheel,
       bodies,
+      dressed,
+      agentModels,
       wheels,
       passengers,
       patrolParts,
       signTexture,
     }
-  }, [zone, start])
+  }, [zone, start, uploaded])
   useEffect(() => {
     const root = group.current
     for (const b of scene.bodies) root?.add(b.mesh)
+    for (const body of scene.dressed) for (const mesh of body.meshes) root?.add(mesh)
     root?.add(scene.wheels)
     root?.add(scene.passengers)
     for (const part of scene.patrolParts) root?.add(part.mesh)
@@ -155,6 +192,12 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         part.material.dispose()
       }
       scene.signTexture.dispose()
+      for (const body of scene.dressed) {
+        for (const mesh of body.meshes) {
+          root?.remove(mesh)
+          mesh.dispose()
+        }
+      }
       for (const b of scene.bodies) {
         root?.remove(b.mesh)
         b.mesh.dispose()
@@ -214,6 +257,7 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     const playing = useGame.getState().phase === 'playing'
     if (playing) runtime.trafficTime += Math.min(delta, 0.05)
     const counts = [0, 0, 0, 0]
+    for (const body of scene.dressed) body.count = 0
     let wheelCount = 0,
       patrolCount = 0,
       passengerCount = 0
@@ -255,7 +299,8 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         continue
       const k = KINDS.indexOf(agent.kind),
         body = scene.bodies[k],
-        slot = counts[k]++,
+        modelIndex = scene.agentModels[scene.agents.indexOf(agent)],
+        slot = modelIndex < 0 ? counts[k]++ : -1,
         spec = VEHICLES[agent.kind]
       heard.push({
         // The agent's seed is stable for the life of the simulation, which is all the
@@ -276,7 +321,14 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         rotation.setFromEuler(euler.set(0, pose.yaw, 0)),
         scale.set(1, 1, 1),
       )
-      body.mesh.setMatrixAt(slot, root)
+      if (modelIndex >= 0) {
+        const uploadedBody = scene.dressed[modelIndex]
+        const dressedRoot = matrix.multiplyMatrices(root, uploadedBody.fit)
+        const dressedSlot = uploadedBody.count++
+        for (const mesh of uploadedBody.meshes) mesh.setMatrixAt(dressedSlot, dressedRoot)
+      } else {
+        body.mesh.setMatrixAt(slot, root)
+      }
       if ((agent.kind === 'matatu' || agent.kind === 'nganya') && agent.stopped && agent.wait > 0) {
         const phase = 1 - agent.wait / 8
         const rightX = Math.cos(pose.yaw), rightZ = -Math.sin(pose.yaw)
@@ -302,10 +354,12 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       const livery = agent.patrol
         ? { base: '#e9edf1', accent: '#143766', pattern: 3 }
         : LIVERIES[agent.kind][agent.seed % LIVERIES[agent.kind].length]
-      body.mesh.setColorAt(slot, color.set(livery.base))
-      const a = body.geo.getAttribute('livery') as InstancedBufferAttribute
-      color.set(livery.accent)
-      a.setXYZW(slot, color.r, color.g, color.b, livery.pattern)
+      if (slot >= 0) {
+        body.mesh.setColorAt(slot, color.set(livery.base))
+        const a = body.geo.getAttribute('livery') as InstancedBufferAttribute
+        color.set(livery.accent)
+        a.setXYZW(slot, color.r, color.g, color.b, livery.pattern)
+      }
       if (agent.patrol) {
         for (const part of scene.patrolParts) {
           local.compose(
@@ -326,6 +380,12 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         )
         matrix.multiplyMatrices(root, local)
         scene.wheels.setMatrixAt(wheelCount++, matrix)
+      }
+    }
+    for (const body of scene.dressed) {
+      for (const mesh of body.meshes) {
+        mesh.count = body.count
+        mesh.instanceMatrix.needsUpdate = true
       }
     }
     for (let i = 0; i < KINDS.length; i++) {

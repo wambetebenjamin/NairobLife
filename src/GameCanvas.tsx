@@ -93,7 +93,7 @@ export function GameCanvas({ zone }: { zone: LoadedZone }) {
           <StepClock />
           {/* Polls a controller before anything reads input; runs at -60, ahead of physics. */}
           <GamepadPump />
-          <World zone={zone} />
+          <World zone={zone} start={start} />
           <StreetFurniture zone={zone} />
           <Pedestrians zone={zone} start={start} />
           <Vehicles placements={placements} />

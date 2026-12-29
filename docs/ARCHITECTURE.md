@@ -255,3 +255,5 @@ Search the code for `TODO(` followed by a topic:
 | `TODO(terrain)`     | `Ground.tsx`, `config/zones.ts`                     | Height field under the decals                          |
 | `TODO(landmarks)`   | `scripts/osm/landmarks.ts`                          | Hand-made models for the icons                         |
 | `TODO(sheng)`       | `config/strings.ts`, `Hud.tsx`                      | A native speaker's pass over the draft                 |
+
+`src/assets3d/` sits just above `state`: it loads the lightweight copies of the uploaded models in `public/assets/drive/lite/` and walks the uploaded characters.
