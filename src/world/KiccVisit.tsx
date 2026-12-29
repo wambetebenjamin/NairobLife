@@ -1,7 +1,9 @@
 /** KICC courtyard and rooftop retained around the replacement animated lift. */
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
-import { CanvasTexture, DoubleSide, SRGBColorSpace } from 'three'
+import { CanvasTexture, DoubleSide, Mesh, MeshStandardMaterial, PointLight, SRGBColorSpace } from 'three'
+import { runtime } from '../state/runtime'
 
 type V = [number, number, number]
 const n = (count: number) => Array.from({ length: count }, (_, i) => i)
@@ -65,18 +67,24 @@ function Courtyard() {
           {n(20).map((i) => <Box key={i} at={[-42.5 + i, 0.75, z]} size={[0.6, 0.35, 0.9]} colour={i % 3 ? '#b8232c' : '#3f7a35'} />)}
         </group>
       ))}
-      {/* The seated statue of Jomo Kenyatta on its tall plinth, in simple form. */}
+      {/* Tiered marble monument and a bronze seated Mzee Jomo Kenyatta figure. */}
       <RigidBody type="fixed" colliders={false}>
-        <CuboidCollider args={[1.7, 4, 1.7]} position={[-42, 4, 6]} />
+        <CuboidCollider args={[4.3, 4.2, 4.3]} position={[-42, 4.2, 6]} />
       </RigidBody>
-      <Box at={[-42, 3.5, 6]} size={[3.4, 7, 3.4]} colour="#8f877b" />
-      <Box at={[-42.3, 7.6, 6]} size={[1.8, 1.2, 1.8]} colour="#2e2a27" />
-      <Box at={[-42.6, 8.9, 6]} size={[1, 1.8, 1.5]} colour="#2e2a27" />
-      <Box at={[-41.3, 7.5, 6]} size={[1.4, 0.6, 1.3]} colour="#2e2a27" />
-      <mesh position={[-42.5, 10.3, 6]}>
-        <sphereGeometry args={[0.55, 12, 10]} />
-        <meshStandardMaterial color="#2e2a27" />
-      </mesh>
+      <Box at={[-42, 0.2, 6]} size={[8.5, 0.4, 8.5]} colour="#e5ded0" />
+      <Box at={[-42, 0.58, 6]} size={[6.4, 0.34, 6.4]} colour="#d6ccbb" />
+      <Box at={[-42, 2.05, 6]} size={[3.6, 2.6, 3.6]} colour="#a78a6e" />
+      <Box at={[-42, 3.42, 6]} size={[4, 0.18, 4]} colour="#e7dfd0" />
+      {/* Throne, robe, shoulders and head, all in aged bronze. */}
+      <Box at={[-42, 4.05, 5.85]} size={[1.45, 1.05, 1.2]} colour="#59452d" />
+      <Box at={[-42, 4.55, 5.22]} size={[1.5, 1.7, 0.2]} colour="#625037" />
+      <mesh position={[-42, 5.05, 6.02]}><cylinderGeometry args={[0.42, 0.58, 1.45, 12]} /><meshStandardMaterial color="#574329" metalness={0.72} roughness={0.4} /></mesh>
+      <mesh position={[-42, 6.08, 6.02]}><sphereGeometry args={[0.34, 16, 12]} /><meshStandardMaterial color="#574329" metalness={0.72} roughness={0.38} /></mesh>
+      {/* Seated legs and the right arm holding an irungu fly-whisk. */}
+      <mesh position={[-42.35, 4.0, 6.65]} rotation={[Math.PI / 2, 0, -0.18]}><cylinderGeometry args={[0.19, 0.23, 1.05, 10]} /><meshStandardMaterial color="#574329" metalness={0.72} roughness={0.4} /></mesh>
+      <mesh position={[-41.65, 4.0, 6.65]} rotation={[Math.PI / 2, 0, 0.18]}><cylinderGeometry args={[0.19, 0.23, 1.05, 10]} /><meshStandardMaterial color="#574329" metalness={0.72} roughness={0.4} /></mesh>
+      <mesh position={[-41.38, 5.25, 6]} rotation={[0.25, 0, -0.55]}><cylinderGeometry args={[0.09, 0.12, 0.95, 8]} /><meshStandardMaterial color="#574329" metalness={0.75} roughness={0.35} /></mesh>
+      <mesh position={[-41.02, 5.75, 6]} rotation={[0, 0, -0.45]}><coneGeometry args={[0.28, 0.72, 8]} /><meshStandardMaterial color="#806641" metalness={0.45} roughness={0.62} /></mesh>
       {/* Stone rims round the mapped pools. */}
       {[[-54, -18, -49, -17], [-87, -52, -34, -1], [-38, -11, -20, -4], [-73, -46, -3, 12]].map(([a = 0, b = 0, c = 0, d = 0]) => (
         <group key={`${a}:${c}`}>
@@ -84,6 +92,45 @@ function Courtyard() {
           {[a, b].map((x) => <Box key={x} at={[x, 0.18, (c + d) / 2]} size={[0.5, 0.36, d - c]} colour="#cfc6b6" />)}
         </group>
       ))}
+    </group>
+  )
+}
+
+/** An octagonal fountain in the KICC courtyard, lit and animated on the existing clock. */
+function CourtyardFountain() {
+  const plume = useRef<Mesh>(null)
+  const ripple = useRef<Mesh>(null)
+  const water = useRef<MeshStandardMaterial>(null)
+  const innerWater = useRef<MeshStandardMaterial>(null)
+  const lights = useRef<PointLight[]>([])
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    if (plume.current) {
+      plume.current.scale.y = 0.78 + Math.sin(t * 4.7) * 0.14
+      plume.current.position.y = 2.2 + Math.sin(t * 2.3) * 0.12
+    }
+    const night = Math.max(0, Math.min(1, runtime.night))
+    if (water.current) water.current.emissiveIntensity = 0.18 + night * 0.5
+    if (innerWater.current) innerWater.current.emissiveIntensity = 0.28 + night * 0.7
+    lights.current.forEach((light) => { light.intensity = night * 26 })
+    if (ripple.current) {
+      const phase = (t * 0.22) % 1
+      ripple.current.scale.setScalar(0.6 + phase * 1.5)
+    }
+  })
+  return (
+    <group position={[-36, 0, -33]} name="kicc-octagonal-fountain">
+      <mesh position={[0, 0.42, 0]} castShadow receiveShadow><cylinderGeometry args={[9.6, 10, 0.84, 8]} /><meshStandardMaterial color="#c8c0b2" roughness={0.72} /></mesh>
+      <mesh position={[0, 0.88, 0]}><cylinderGeometry args={[8.85, 8.85, 0.12, 8]} /><meshStandardMaterial ref={water} color="#147da1" roughness={0.12} metalness={0.18} emissive="#0b5f83" emissiveIntensity={0.18} /></mesh>
+      <mesh position={[0, 1.16, 0]}><cylinderGeometry args={[4.35, 4.7, 0.52, 8]} /><meshStandardMaterial color="#b9ad9b" roughness={0.65} /></mesh>
+      <mesh position={[0, 1.44, 0]}><cylinderGeometry args={[3.9, 3.9, 0.1, 8]} /><meshStandardMaterial ref={innerWater} color="#1590b8" roughness={0.1} metalness={0.2} emissive="#04739b" emissiveIntensity={0.28} /></mesh>
+      <mesh ref={plume} position={[0, 2.2, 0]}><cylinderGeometry args={[0.16, 0.55, 2.1, 12]} /><meshStandardMaterial color="#bcefff" transparent opacity={0.62} emissive="#178bb2" emissiveIntensity={0.22} /></mesh>
+      <mesh ref={ripple} position={[0, 1.52, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[2.5, 2.7, 32]} /><meshBasicMaterial color="#c4f1ff" transparent opacity={0.4} /></mesh>
+      {Array.from({ length: 8 }, (_, i) => {
+        const angle = (i / 8) * Math.PI * 2
+        return <mesh key={i} position={[Math.cos(angle) * 6.2, 1.35, Math.sin(angle) * 6.2]} rotation={[0.38, -angle, 0.3]}><cylinderGeometry args={[0.05, 0.11, 1.2, 8]} /><meshStandardMaterial color="#bcefff" transparent opacity={0.58} /></mesh>
+      })}
+      {[-1, 1].map((side, i) => <pointLight key={side} ref={(light) => { if (light) lights.current[i] = light }} position={[side * 5.2, 0.85, 0]} color={side < 0 ? '#38bdf8' : '#fbbf24'} intensity={0} distance={14} />)}
     </group>
   )
 }
@@ -193,6 +240,7 @@ export function KiccVisit() {
   return (
     <group name="kicc-visit">
       <Courtyard />
+      <CourtyardFountain />
       <Lobby />
       <Roof />
     </group>

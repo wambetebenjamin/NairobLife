@@ -18,10 +18,13 @@ export type TapAction =
   | 'quality'
   | 'haze'
   | 'weather'
+  | 'night'
   | 'timeBack'
   | 'timeForward'
   | 'fullscreen'
   | 'enterVehicle'
+  | 'nganyaRide'
+  | 'nganyaMusic'
   // Reserved for a later phase so muscle memory carries over.
   | 'reconPulse'
 
@@ -48,15 +51,17 @@ export type MenuAction = 'pause'
 
 export const TAP_KEYS: Record<string, TapAction> = {
   KeyT: 'teleport',
-  KeyM: 'teleport',
+  KeyM: 'nganyaMusic',
   KeyV: 'camera',
   KeyH: 'hud',
-  KeyG: 'quality',
+  KeyG: 'nganyaRide',
+  KeyO: 'quality',
   KeyL: 'haze',
-  KeyN: 'weather',
+  KeyN: 'night',
+  KeyY: 'weather',
   BracketLeft: 'timeBack',
   BracketRight: 'timeForward',
-  KeyK: 'fullscreen',
+  KeyU: 'fullscreen',
   KeyF: 'enterVehicle',
   KeyQ: 'reconPulse',
 }
@@ -74,15 +79,22 @@ export const CONTROLS_HELP: readonly ControlsRow[] = [
   { keys: ['Mouse'], label: 'Look' },
   { keys: ['Shift'], label: 'Sprint' },
   { keys: ['Space'], label: 'Jump' },
+  { keys: ['J'], label: 'Punch' },
+  { keys: ['K'], label: 'High kick' },
   { keys: ['F'], label: 'Drive / get out' },
   { keys: ['C'], label: 'Crouch' },
   { keys: ['T'], label: 'Teleport / map' },
   { keys: ['V'], label: 'Camera' },
   { keys: ['[', ']'], label: 'Time of day' },
   { keys: ['L'], label: 'Haze' },
-  { keys: ['N'], label: 'Weather' },
-  { keys: ['G'], label: 'Graphics' },
+  { keys: ['N'], label: 'Toggle day / night' },
+  { keys: ['Y'], label: 'Weather' },
+  { keys: ['G'], label: 'Board Nganya' },
+  { keys: ['M'], label: 'Nganya music' },
+  { keys: ['P'], label: 'Optional drone tour' },
+  { keys: ['O'], label: 'Graphics' },
   { keys: ['H'], label: 'Hide HUD' },
+  { keys: ['U'], label: 'Fullscreen' },
   { keys: ['Esc'], label: 'Pause' },
   { keys: ['Pad'], label: 'Controller' },
 ]
