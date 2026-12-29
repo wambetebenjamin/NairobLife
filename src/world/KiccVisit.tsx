@@ -1,7 +1,7 @@
 /** KICC courtyard and rooftop retained around the replacement animated lift. */
 import { useMemo } from 'react'
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
-import { CanvasTexture, SRGBColorSpace } from 'three'
+import { CanvasTexture, DoubleSide, SRGBColorSpace } from 'three'
 
 type V = [number, number, number]
 const n = (count: number) => Array.from({ length: count }, (_, i) => i)
@@ -97,21 +97,21 @@ function Lobby() {
   return (
     <group position={[1, 0, 6]} name="kicc-ground-floor-lobby">
       <RigidBody type="fixed" colliders={false}>
-        <CylinderCollider args={[0.12, radius]} position={[0, 0.08, 0]} />
+        <CylinderCollider args={[0.04, radius]} position={[0, 0.04, 0]} />
         {wallAngles.map((angle) => (
           <CuboidCollider key={angle} args={[0.16, 4.8, (2 * Math.PI * radius / segments) * 0.58]}
             position={[Math.cos(angle) * radius, 4.8, Math.sin(angle) * radius]} rotation={[0, -angle, 0]} />
         ))}
         {/* Entry corridor joins the doors at x=-17.2 to the open west side of the foyer. */}
-        <CuboidCollider args={[4.2, 0.12, 3.2]} position={[-18.2, 0.08, 0]} />
+        <CuboidCollider args={[4.2, 0.04, 3.2]} position={[-18.2, 0.04, 0]} />
         {[-3.2, 3.2].map((z) => <CuboidCollider key={z} args={[4.2, 1.8, 0.16]} position={[-18.2, 1.8, z]} />)}
       </RigidBody>
-      <mesh position={[0, 0.08, 0]}>
-        <cylinderGeometry args={[radius, radius, 0.16, 48]} />
+      <mesh position={[0, 0.04, 0]}>
+        <cylinderGeometry args={[radius, radius, 0.08, 48]} />
         <meshStandardMaterial color="#d2c7b4" roughness={0.78} />
       </mesh>
-      <mesh position={[-18.2, 0.08, 0]}>
-        <boxGeometry args={[8.4, 0.16, 6.4]} />
+      <mesh position={[-18.2, 0.04, 0]}>
+        <boxGeometry args={[8.4, 0.08, 6.4]} />
         <meshStandardMaterial color="#c5b59d" roughness={0.78} />
       </mesh>
       {wallAngles.map((angle) => (
@@ -137,9 +137,10 @@ function Lobby() {
           <meshStandardMaterial color="#b9a993" roughness={0.5} />
         </mesh>
       })}
-      <mesh position={[0, 9.4, 0]}>
-        <cylinderGeometry args={[7.5, 7.5, 0.16, 32]} />
-        <meshStandardMaterial color="#d9cfbd" emissive="#f0d8a8" emissiveIntensity={0.22} />
+      {/* Ring-shaped soffit leaves the lift shaft open above the moving glass cab. */}
+      <mesh position={[0, 9.4, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[4.1, 7.5, 48]} />
+        <meshStandardMaterial color="#d9cfbd" emissive="#f0d8a8" emissiveIntensity={0.22} side={DoubleSide} />
       </mesh>
       <pointLight position={[0, 8.8, 0]} color="#ffe4b4" intensity={32} distance={28} />
     </group>
