@@ -23,6 +23,7 @@ import { KiccVisit } from './KiccVisit'
 import { KiccLiftWithPassenger } from './KiccLiftWithPassenger'
 import { Eurocopter5YTXM } from './Eurocopter5YTXM'
 import { NairobiSkylineBuildings } from './NairobiSkylineBuildings'
+import { NairobiDroneTour } from './NairobiDroneTour'
 import { ParkAssets } from './ParkAssets'
 import { Parliament } from './Parliament'
 import { RaisedRoads } from './RaisedRoads'
@@ -49,6 +50,7 @@ export function World({ zone, start }: { zone: LoadedZone; start: { x: number; z
       {zone.id === 'nairobi-cbd' && <KiccLiftWithPassenger position={[1, 0, 6]} />}
       {zone.id === 'nairobi-cbd' && <Eurocopter5YTXM />}
       {zone.id === 'nairobi-cbd' && <NairobiSkylineBuildings />}
+      {zone.id === 'nairobi-cbd' && <NairobiDroneTour />}
       {zone.id === 'nairobi-cbd' && <Parliament />}
       <Suspense fallback={null}><DriveProps zone={zone} start={start} /></Suspense>
       <Boundary bounds={zone.index.bounds} />

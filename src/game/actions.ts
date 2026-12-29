@@ -12,7 +12,7 @@ import { attachPointer } from '../input/pointer'
 import { resolveLandmark } from '../player/teleport'
 import { HAZE_ORDER, QUALITY_ORDER, WEATHER_ORDER, cycle, useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
-import type { RideRoute } from '../vehicles/ride/routes'
+import { buildRideNetwork, planRide, type RideRoute } from '../vehicles/ride/routes'
 
 let canvas: HTMLCanvasElement | null = null
 let welcomed = false
@@ -124,11 +124,56 @@ export function beginRide(route: RideRoute): void {
     destination: { x, z, yaw: runtime.camera.yaw, onTop: false },
   }
   game().setRide({ from: route.from.name, to: route.to.name })
+  game().setNganyaMusic(true)
   if (game().phase === 'paused') game().setPhase('playing')
   closeTeleport()
   unlockPointer()
   input.reset()
   curtain(180)
+}
+
+/** Board the nearest mapped Nganya stage and ride to the shortest useful reachable stage. */
+export function boardNganya(): void {
+  const zone = game().zone
+  if (game().phase !== 'playing' || !zone || runtime.driving >= 0 || runtime.flight) return
+  if (runtime.ride) {
+    finishRide(false)
+    return
+  }
+  const network = buildRideNetwork(zone.file)
+  const player = runtime.player
+  const from = network.stops.reduce<(typeof network.stops)[number] | null>((best, stop) => {
+    const distance = Math.hypot(stop.x - player.x, stop.z - player.z)
+    return distance < Math.hypot((best?.x ?? Infinity) - player.x, (best?.z ?? Infinity) - player.z) ? stop : best
+  }, null)
+  if (!from || Math.hypot(from.x - player.x, from.z - player.z) > 90) {
+    game().toast('Move closer to a mapped Nganya stage to board.')
+    return
+  }
+  const routes = network.stops
+    .filter((to) => to.id !== from.id)
+    .map((to) => planRide(network.graph, from, to))
+    .filter((route): route is RideRoute => !!route && route.length > 500)
+    .sort((a, b) => a.length - b.length)
+  if (!routes.length) {
+    game().toast('No connected Nganya stage is nearby.')
+    return
+  }
+  beginRide(routes[0])
+}
+
+export function toggleDroneTour(): void {
+  const state = game()
+  if (state.phase !== 'playing' || runtime.flight || runtime.driving >= 0 || runtime.ride) return
+  state.setDroneTourActive(!state.droneTourActive)
+}
+
+export function toggleNganyaMusic(): void {
+  if (!runtime.ride) {
+    game().toast('Board a Nganya ride first to use its bass audio.')
+    return
+  }
+  game().setNganyaMusic(!game().nganyaMusic)
 }
 
 /** Arrive now, or cancel and return to where the ride was requested. */
@@ -138,6 +183,7 @@ export function finishRide(arrive: boolean): void {
   runtime.teleport = arrive ? ride.destination : ride.origin
   runtime.ride = null
   game().setRide(null)
+  game().setNganyaMusic(false)
   input.reset()
   curtain(220, () => game().toast(arrive ? `Arrived: ${ride.route.to.name}` : 'Ride cancelled'))
 }
@@ -185,6 +231,13 @@ export function toggleHud(): void {
   game().updateSettings({ showHud: !game().settings.showHud })
 }
 
+/** Toggle a clear daylight or Nairobi night view without waiting for the clock. */
+export function toggleNight(): void {
+  const daylight = runtime.time >= 6 && runtime.time < 18
+  runtime.time = daylight ? 20 : 12
+  game().toast(daylight ? 'Nairobi night' : 'Nairobi day')
+}
+
 /** Jump the clock: handy for seeing the city at dusk without waiting for it. */
 export function shiftTime(hours: number): void {
   runtime.time = (((runtime.time + hours) % 24) + 24) % 24
@@ -228,6 +281,8 @@ function onTap(action: TapAction): void {
       return cycleHaze()
     case 'weather':
       return cycleWeather()
+    case 'night':
+      return toggleNight()
     case 'timeBack':
       return shiftTime(-1)
     case 'timeForward':
@@ -236,6 +291,10 @@ function onTap(action: TapAction): void {
       return toggleFullscreen()
     case 'enterVehicle':
       return enterOrExitVehicle()
+    case 'nganyaRide':
+      return boardNganya()
+    case 'nganyaMusic':
+      return toggleNganyaMusic()
     case 'reconPulse':
       // TODO(gameplay): reserved for a scan/ping ability in later modes.
       return

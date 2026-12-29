@@ -101,6 +101,9 @@ interface GameState {
   nearVehicle: VehicleTag | null
   /** UI label for an in-progress guided ride. */
   ride: { from: string; to: string } | null
+  /** Procedural bass synth for the active Nganya ride. */
+  nganyaMusic: boolean
+  droneTourActive: boolean
   /** Load progress, 0..1, and what is being loaded, for the loading screen. */
   progress: { value: number; label: string }
   toasts: Toast[]
@@ -122,6 +125,8 @@ interface GameState {
   setDriving: (vehicle: VehicleTag | null) => void
   setNearVehicle: (vehicle: VehicleTag | null) => void
   setRide: (ride: { from: string; to: string } | null) => void
+  setNganyaMusic: (playing: boolean) => void
+  setDroneTourActive: (active: boolean) => void
   setProgress: (value: number, label: string) => void
   updateSettings: (patch: Partial<Settings>) => void
   setAutoQuality: (quality: Exclude<Quality, 'auto'>) => void
@@ -155,6 +160,8 @@ export const useGame = create<GameState>()(
       driving: null,
       nearVehicle: null,
       ride: null,
+      nganyaMusic: false,
+      droneTourActive: false,
       progress: { value: 0, label: '' },
       toasts: [],
       autoQuality: guessQuality(),
@@ -180,6 +187,8 @@ export const useGame = create<GameState>()(
       setDriving: (driving) => set({ driving, nearVehicle: null }),
       setNearVehicle: (nearVehicle) => set({ nearVehicle }),
       setRide: (ride) => set({ ride, nearVehicle: null }),
+      setNganyaMusic: (nganyaMusic) => set({ nganyaMusic }),
+      setDroneTourActive: (droneTourActive) => set({ droneTourActive }),
       setProgress: (value, label) => set({ progress: { value, label } }),
       updateSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch } })),
       setAutoQuality: (autoQuality) => set({ autoQuality }),

@@ -129,6 +129,17 @@ export function PlayerModel() {
 
   /** Animation state, smoothed between frames. */
   const anim = useRef({ phase: 0, crouch: 0, air: 0, move: 0, run: 0, ride: 0, time: 0 }).current
+  const combat = useRef<{ move: 'punch' | 'kick' | null; elapsed: number }>({ move: null, elapsed: 0 })
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || useGame.getState().phase !== 'playing' || runtime.driving >= 0 || runtime.ride || runtime.flight) return
+      if (event.code === 'KeyJ') combat.current = { move: 'punch', elapsed: 0 }
+      if (event.code === 'KeyK') combat.current = { move: 'kick', elapsed: 0 }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   useFrame((_, delta) => {
     const p = runtime.player
@@ -243,6 +254,24 @@ export function PlayerModel() {
     const elbow = lerp(0.18 + 0.45 * move + 0.75 * run + 0.5 * crouch, RIDE.elbow, ride)
     foreL.current!.rotation.x = elbow + 0.25 * armSwing * Math.max(0, -sin)
     foreR.current!.rotation.x = elbow + 0.25 * armSwing * Math.max(0, sin)
+
+    // Quick upper-body strikes. These are pose-only and never replace the project’s
+    // camera-relative movement or collision controller.
+    const attack = combat.current
+    const duration = attack.move === 'kick' ? 0.62 : 0.42
+    const attackPower = attack.move ? Math.sin(Math.PI * clamp(attack.elapsed / duration, 0, 1)) : 0
+    if (attack.move) {
+      attack.elapsed += dt
+      if (attack.elapsed >= duration) combat.current = { move: null, elapsed: 0 }
+      torso.current.rotation.y += (attack.move === 'punch' ? -0.22 : -0.12) * attackPower
+      if (attack.move === 'punch') {
+        armR.current!.rotation.x = lerp(armR.current!.rotation.x, -1.75, attackPower)
+        foreR.current!.rotation.x = lerp(foreR.current!.rotation.x, 0.24, attackPower)
+      } else {
+        legR.current!.rotation.x = lerp(legR.current!.rotation.x, 2.15, attackPower)
+        shinR.current!.rotation.x = lerp(shinR.current!.rotation.x, 0.55, attackPower)
+      }
+    }
 
     // The vehicle brings its own shade.
     if (blob.current) blob.current.visible = p.grounded && !seat

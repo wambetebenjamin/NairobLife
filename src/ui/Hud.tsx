@@ -16,6 +16,10 @@ import {
   cycleHaze,
   cycleQuality,
   cycleWeather,
+  boardNganya,
+  toggleNganyaMusic,
+  toggleDroneTour,
+  toggleNight,
   openTeleport,
   pauseGame,
   shiftTime,
@@ -78,6 +82,8 @@ export function Hud() {
   const teleportOpen = useGame((state) => state.teleportOpen)
   const driving = useGame((state) => state.driving)
   const ride = useGame((state) => state.ride)
+  const nganyaMusic = useGame((state) => state.nganyaMusic)
+  const droneTourActive = useGame((state) => state.droneTourActive)
   const nearVehicle = useGame((state) => state.nearVehicle)
   const tourActive = useCityChallenge((state) => state.active)
   const tourNextStop = useCityChallenge((state) => state.nextStop)
@@ -149,16 +155,20 @@ export function Hud() {
         <ToolButton label={hazeLabel} hotkey="L" onClick={cycleHaze} title={t('haze')} />
         <ToolButton
           label={<RainIcon />}
-          hotkey="N"
+          hotkey="Y"
           onClick={cycleWeather}
           title={`${t('weather')}: ${weatherLabel}`}
         />
+        <ToolButton label={sample.night ? 'Day' : 'Night'} hotkey="N" onClick={toggleNight} title="Toggle day and night" />
         <ToolButton label={t('teleport')} hotkey="T" onClick={openTeleport} accent />
         <ToolButton label="Cam" hotkey="V" onClick={toggleCamera} title="Camera" />
-        <ToolButton label="GFX" hotkey="G" onClick={cycleQuality} title={t('quality')} />
+        <ToolButton label="Nganya" hotkey="G" onClick={boardNganya} title="Board or leave a Nganya ride" />
+        <ToolButton label={droneTourActive ? 'Stop tour' : 'Drone'} hotkey="P" onClick={toggleDroneTour} title="Optional Nairobi drone tour" />
+        {ride && <ToolButton label={nganyaMusic ? 'Bass' : 'Mute'} hotkey="M" onClick={toggleNganyaMusic} title="Toggle Nganya bass" />}
+        <ToolButton label="GFX" hotkey="O" onClick={cycleQuality} title={t('quality')} />
         <ToolButton
           label={<FullscreenIcon />}
-          hotkey="K"
+          hotkey="U"
           onClick={toggleFullscreen}
           title="Fullscreen"
         />
