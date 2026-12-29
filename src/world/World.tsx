@@ -19,6 +19,7 @@ import { Buildings } from './Buildings'
 import { Ground } from './Ground'
 import { Expressway } from './Expressway'
 import { Kicc } from './Kicc'
+import { KiccVisit } from './KiccVisit'
 import { ParkAssets } from './ParkAssets'
 import { Parliament } from './Parliament'
 import { RaisedRoads } from './RaisedRoads'
@@ -41,6 +42,7 @@ export function World({ zone, start }: { zone: LoadedZone; start: { x: number; z
       <ParkAssets areas={zone.file.areas} q={zone.file.q} />
       <Trees trees={zone.geometry.trees} chunks={zone.geometry.treeChunks} />
       {zone.id === 'nairobi-cbd' && <Kicc />}
+      {zone.id === 'nairobi-cbd' && <KiccVisit />}
       {zone.id === 'nairobi-cbd' && <Parliament />}
       <DriveProps zone={zone} start={start} />
       <Boundary bounds={zone.index.bounds} />
