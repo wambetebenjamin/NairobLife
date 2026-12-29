@@ -257,6 +257,13 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
   useFrame(({ camera }, delta) => {
     const playing = useGame.getState().phase === 'playing'
     if (playing) runtime.trafficTime += Math.min(delta, 0.05)
+    const policeFlash = Math.sin(runtime.trafficTime * 18) > 0
+    for (const part of scene.patrolParts) {
+      const material = part.material
+      if (!(material instanceof MeshLambertMaterial)) continue
+      if (part.name === 'police-lightbar-red') material.emissiveIntensity = policeFlash ? 1.8 : 0.08
+      if (part.name === 'police-lightbar-blue') material.emissiveIntensity = policeFlash ? 0.08 : 1.8
+    }
     const counts = [0, 0, 0, 0]
     for (const body of scene.dressed) body.count = 0
     let wheelCount = 0,
