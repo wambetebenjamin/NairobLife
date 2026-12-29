@@ -40,7 +40,7 @@ import { StreetFurniture } from './world/furniture/StreetFurniture'
 import type { LoadedZone } from './world/zone/loadZone'
 
 /** Upper limit on device pixel ratio: the single biggest lever on GPU cost. */
-const MAX_DPR: Record<Exclude<Quality, 'auto'>, number> = { high: 1.75, medium: 1.25, low: 1 }
+const MAX_DPR: Record<Exclude<Quality, 'auto'>, number> = { high: 2, medium: 1.5, low: 1 }
 
 const PHYSICS_STEP = 1 / 60
 
