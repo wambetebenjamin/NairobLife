@@ -1,7 +1,7 @@
 /** Street lights along both sides of the ground-level roads, glowing after dark. */
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { BoxGeometry, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial, Object3D } from 'three'
+import { BoxGeometry, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PointLight } from 'three'
 import { useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
 import { computeSky, createSkyState } from './environment/skyModel'
@@ -48,14 +48,22 @@ export function StreetLights({ roads, q }: { roads: ZoneRoad[]; q: number }) {
   const parts = useMemo(() => {
     const metal = new MeshStandardMaterial({ color: '#7d848a' })
     const lamp = new MeshBasicMaterial({ color: '#8d8d85', toneMapped: false })
+    const arm = (side: 1 | -1) => [
+      { geometry: new BoxGeometry(0.85, 0.1, 0.12).rotateZ(side * 0.12).translate(side * 0.42, 6.85, 0), material: metal },
+      { geometry: new BoxGeometry(0.9, 0.1, 0.12).rotateZ(-side * 0.08).translate(side * 1.25, 6.98, 0), material: metal },
+      { geometry: new BoxGeometry(0.6, 0.16, 0.3).translate(side * 1.68, 6.89, 0), material: lamp },
+    ]
     return [
       { geometry: new BoxGeometry(0.16, 7, 0.16).translate(0, 3.5, 0), material: metal },
-      { geometry: new BoxGeometry(1.6, 0.1, 0.1).translate(0.8, 7, 0), material: metal },
-      { geometry: new BoxGeometry(0.6, 0.16, 0.3).translate(1.6, 6.92, 0), material: lamp },
+      ...arm(1),
+      ...arm(-1),
     ]
   }, [])
   const spots = useMemo(() => place(roads, q), [roads, q])
   const meshes = useRef<(InstancedMesh | null)[]>([])
+  const lights = useRef<(PointLight | null)[]>([])
+  const lightPositions = useRef<number[]>([])
+  const lightTimer = useRef(0)
 
   useLayoutEffect(() => {
     const o = new Object3D()
@@ -72,15 +80,47 @@ export function StreetLights({ roads, q }: { roads: ZoneRoad[]; q: number }) {
     }
   }, [spots])
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     computeSky(runtime.time, useGame.getState().settings.haze, sky)
-    parts[2]!.material.color.set(sky.night > 0.3 ? '#ffe2a0' : '#8d8d85')
+    const lit = sky.night > 0.3
+    for (const index of [3, 6]) parts[index]!.material.color.set(lit ? '#ffe2a0' : '#8d8d85')
+    lightTimer.current -= delta
+    if (lightTimer.current <= 0) {
+      lightTimer.current = 0.25
+      const nearest: { index: number; distance: number }[] = []
+      for (let i = 0; i < spots.length; i++) {
+        const dx = spots[i]!.x - runtime.player.x
+        const dz = spots[i]!.z - runtime.player.z
+        const distance = dx * dx + dz * dz
+        if (distance > 48 * 48) continue
+        if (nearest.length < lights.current.length) nearest.push({ index: i, distance })
+        else {
+          let furthest = 0
+          for (let j = 1; j < nearest.length; j++) if (nearest[j]!.distance > nearest[furthest]!.distance) furthest = j
+          if (distance < nearest[furthest]!.distance) nearest[furthest] = { index: i, distance }
+        }
+      }
+      lightPositions.current = nearest.map((item) => item.index)
+    }
+    lights.current.forEach((light, index) => {
+      if (!light) return
+      const spot = spots[lightPositions.current[index] ?? -1]
+      if (!lit || !spot) {
+        light.intensity = 0
+        return
+      }
+      light.position.set(spot.x, 6.6, spot.z)
+      light.intensity = 26
+    })
   })
 
   return (
     <group name="street-lights">
       {parts.map((part, i) => (
         <instancedMesh key={`${i}:${spots.length}`} ref={(m) => void (meshes.current[i] = m)} args={[part.geometry, part.material, spots.length]} />
+      ))}
+      {Array.from({ length: 8 }, (_, i) => (
+        <pointLight key={i} ref={(light) => void (lights.current[i] = light)} color="#ffd68a" intensity={0} distance={24} decay={2} />
       ))}
     </group>
   )

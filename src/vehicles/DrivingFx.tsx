@@ -5,9 +5,7 @@ import type { Group, Mesh, MeshBasicMaterial } from 'three'
 import { audio, audioOutput } from '../audio/ambience'
 import { useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
-
-/** Damage 0..1 of each vehicle that has been driven, and the model being driven now. */
-export const crash = { damage: new Map<number, number>(), model: '' }
+import { crash } from './drivingState'
 
 /** Base pitch (Hz), extra pitch at full revs, tone, and how uneven the firing is. */
 function profile(model: string): [number, number, OscillatorType, number] {

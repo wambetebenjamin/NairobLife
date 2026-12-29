@@ -48,7 +48,8 @@ import {
 } from './body'
 import { allPartGeometry, type PartMesh } from './figures'
 import { makeBody, tintOf } from './appearance'
-import { NEAR_COUNT, NearPeople } from './NearPeople'
+import { NearPeople } from './NearPeople'
+import { NEAR_COUNT } from './nearConfig'
 import { pedestrianPose, planPedestrians } from './paths'
 
 const RANGES = { high: 180, medium: 140, low: 100 }
