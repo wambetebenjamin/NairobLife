@@ -93,12 +93,14 @@ export function GameCanvas({ zone }: { zone: LoadedZone }) {
           <StepClock />
           {/* Polls a controller before anything reads input; runs at -60, ahead of physics. */}
           <GamepadPump />
-          <World zone={zone} start={start} />
-          <StreetFurniture zone={zone} />
-          <Pedestrians zone={zone} start={start} />
-          <Vehicles placements={placements} />
-          <Traffic zone={zone} start={start} />
-          <Player start={start} />
+          {/* Asset-heavy scene groups load independently, so the first playable frame does
+              not wait for every vehicle, pedestrian and prop GLB to finish downloading. */}
+          <Suspense fallback={null}><World zone={zone} start={start} /></Suspense>
+          <Suspense fallback={null}><StreetFurniture zone={zone} /></Suspense>
+          <Suspense fallback={null}><Pedestrians zone={zone} start={start} /></Suspense>
+          <Suspense fallback={null}><Vehicles placements={placements} /></Suspense>
+          <Suspense fallback={null}><Traffic zone={zone} start={start} /></Suspense>
+          <Suspense fallback={null}><Player start={start} /></Suspense>
           <CameraRig />
           <CitySound zone={zone} />
           <Ride onArrival={() => finishRide(true)} />

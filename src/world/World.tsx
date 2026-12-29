@@ -9,7 +9,7 @@
  * TODO(traffic): the road graph for traffic AI comes from file.roads (one-way flags and
  * lane counts are already baked).
  */
-import { useMemo } from 'react'
+import { Suspense, useMemo } from 'react'
 import { useGLTF } from '@react-three/drei'
 import { Box3, Vector3 } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -22,7 +22,6 @@ import { Kicc } from './Kicc'
 import { KiccVisit } from './KiccVisit'
 import { KiccLiftWithPassenger } from './KiccLiftWithPassenger'
 import { Eurocopter5YTXM } from './Eurocopter5YTXM'
-import { NairobiDroneTour } from './NairobiDroneTour'
 import { NairobiSkylineBuildings } from './NairobiSkylineBuildings'
 import { ParkAssets } from './ParkAssets'
 import { Parliament } from './Parliament'
@@ -36,23 +35,22 @@ export function World({ zone, start }: { zone: LoadedZone; start: { x: number; z
   return (
     <group name={`zone:${zone.id}`}>
       <Ground zone={zone} />
-      <Buildings chunks={zone.geometry.chunks} buildings={zone.file.buildings} q={zone.file.q} />
+      <Suspense fallback={null}><Buildings chunks={zone.geometry.chunks} buildings={zone.file.buildings} q={zone.file.q} /></Suspense>
       <RaisedRoads mesh={zone.geometry.raised} />
       <StreetLights roads={zone.file.roads} q={zone.file.q} />
       <Expressway roads={zone.file.roads} q={zone.file.q} />
-      <DriveExpresswayPillars roads={zone.file.roads} q={zone.file.q} />
-      <DriveSteelFootbridge roads={zone.file.roads} q={zone.file.q} />
-      <DriveCommuterTrain rails={zone.file.rails} q={zone.file.q} />
-      <ParkAssets areas={zone.file.areas} q={zone.file.q} />
-      <Trees trees={zone.geometry.trees} chunks={zone.geometry.treeChunks} />
+      <Suspense fallback={null}><DriveExpresswayPillars roads={zone.file.roads} q={zone.file.q} /></Suspense>
+      <Suspense fallback={null}><DriveSteelFootbridge roads={zone.file.roads} q={zone.file.q} /></Suspense>
+      <Suspense fallback={null}><DriveCommuterTrain rails={zone.file.rails} q={zone.file.q} /></Suspense>
+      <Suspense fallback={null}><ParkAssets areas={zone.file.areas} q={zone.file.q} /></Suspense>
+      <Suspense fallback={null}><Trees trees={zone.geometry.trees} chunks={zone.geometry.treeChunks} /></Suspense>
       {zone.id === 'nairobi-cbd' && <Kicc />}
       {zone.id === 'nairobi-cbd' && <KiccVisit />}
       {zone.id === 'nairobi-cbd' && <KiccLiftWithPassenger position={[1, 0, 6]} />}
       {zone.id === 'nairobi-cbd' && <Eurocopter5YTXM />}
-      {zone.id === 'nairobi-cbd' && <NairobiDroneTour />}
       {zone.id === 'nairobi-cbd' && <NairobiSkylineBuildings />}
       {zone.id === 'nairobi-cbd' && <Parliament />}
-      <DriveProps zone={zone} start={start} />
+      <Suspense fallback={null}><DriveProps zone={zone} start={start} /></Suspense>
       <Boundary bounds={zone.index.bounds} />
     </group>
   )
