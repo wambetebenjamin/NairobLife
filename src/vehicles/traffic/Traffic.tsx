@@ -171,6 +171,7 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       bodies,
       dressed,
       agentModels,
+      wheelSpin: new Float32Array(agents.length),
       wheels,
       passengers,
       patrolParts,
@@ -297,9 +298,11 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         RANGE[quality] ** 2
       )
         continue
+      const agentIndex = scene.agents.indexOf(agent)
+      scene.wheelSpin[agentIndex] += (agent.speed / Math.max(VEHICLES[agent.kind].wheelRadius, 0.05)) * Math.min(delta, 0.05)
       const k = KINDS.indexOf(agent.kind),
         body = scene.bodies[k],
-        modelIndex = scene.agentModels[scene.agents.indexOf(agent)],
+        modelIndex = scene.agentModels[agentIndex],
         slot = modelIndex < 0 ? counts[k]++ : -1,
         spec = VEHICLES[agent.kind]
       heard.push({
@@ -375,7 +378,7 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       for (const mount of body.model.wheels) {
         local.compose(
           position.set(mount.x, spec.wheelRadius, -mount.forward),
-          rotation.identity(),
+          rotation.setFromEuler(euler.set(-scene.wheelSpin[agentIndex], 0, 0)),
           scale.set(spec.wheelWidth, spec.wheelRadius * 2, spec.wheelRadius * 2),
         )
         matrix.multiplyMatrices(root, local)

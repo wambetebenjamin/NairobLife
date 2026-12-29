@@ -327,6 +327,8 @@ export class FleetView {
       const view = this.kinds[vehicle.kind]
       if (tier === MODEL) {
         this.slot[id] = dress!.count++
+        this.wheelSlot[id] = this.wheelCount
+        this.wheelCount += view.model.wheels.length
         this.shadeSlot[id] = this.shadeCount++
       } else if (tier === NEAR) {
         this.slot[id] = view.near.count++
@@ -490,8 +492,7 @@ export class FleetView {
       world.multiplyMatrices(body, item.fit)
       for (const mesh of item.meshes) world.toArray(mesh.instanceMatrix.array, slot * 16)
       this.writeShade(vehicle)
-      return
-    }
+    } else {
 
     // The chassis follows the road: heading and slope.
     position.set(pose.x, pose.y, pose.z)
@@ -513,7 +514,8 @@ export class FleetView {
     livery[slot * 4 + 1] = vehicle.accent[1]
     livery[slot * 4 + 2] = vehicle.accent[2]
     livery[slot * 4 + 3] = vehicle.pattern
-    if (!near) return
+    }
+    if (!near && this.tier[id] !== MODEL) return
 
     // ---- wheels: on four wheels they stay on the road; on two they lean with the bike
     const chassis = spec.track === 0 ? body : base
