@@ -10,11 +10,11 @@
  * The foliage sways in the wind: one shared uniform and each tree's own position, so an
  * avenue moves together in a gust. Rain brings more wind with it.
  */
+import { DriveTrees } from './DriveScatter'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { useEffect, useMemo, useRef } from 'react'
-import { Box3, BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three'
 import { useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
 import { TREE_STRIDE, trunkRadius, type TreeChunk, type TreeMesh } from './geometry/trees'
@@ -37,51 +37,6 @@ export function Trees({ trees, chunks }: { trees: Float32Array; chunks: TreeChun
   const count = trees.length / TREE_STRIDE
   const phase = useGame((state) => state.phase)
   const sourceTree = useGLTF('/assets/drive/trees/drive-tree-09.glb')
-  const banyanSource = useGLTF('/assets/drive/imported/tree_banyan_large.glb')
-  const cypressSource = useGLTF('/assets/drive/imported/tree_cypress_tall.glb')
-  const broadTreeASource = useGLTF('/assets/drive/imported/tree_broad_canopy_a.glb')
-  const broadTreeBSource = useGLTF('/assets/drive/imported/tree_broad_canopy_b.glb')
-  const banyanModel = useMemo(() => {
-    const object = clone(banyanSource.scene)
-    object.updateMatrixWorld(true)
-    const bounds = new Box3().setFromObject(object)
-    const size = bounds.getSize(new Vector3())
-    const center = bounds.getCenter(new Vector3())
-    const factor = 10 / Math.max(size.y, 0.01)
-    object.position.set(-center.x * factor, -bounds.min.y * factor, -center.z * factor)
-    object.scale.setScalar(factor)
-    object.traverse((node) => {
-      if ('isMesh' in node && node.isMesh) {
-        node.castShadow = true
-        node.receiveShadow = true
-      }
-    })
-    return object
-  }, [banyanSource.scene])
-  const cypressModel = useMemo(() => {
-    const object = clone(cypressSource.scene)
-    object.updateMatrixWorld(true)
-    const bounds = new Box3().setFromObject(object)
-    const size = bounds.getSize(new Vector3())
-    const center = bounds.getCenter(new Vector3())
-    const factor = 9 / Math.max(size.y, 0.01)
-    object.position.set(-center.x * factor, -bounds.min.y * factor, -center.z * factor)
-    object.scale.setScalar(factor)
-    object.traverse((node) => { if ('isMesh' in node && node.isMesh) { node.castShadow = true; node.receiveShadow = true } })
-    return object
-  }, [cypressSource.scene])
-  const broadTreeModels = useMemo(() => [broadTreeASource.scene, broadTreeBSource.scene].map((source) => {
-    const object = clone(source)
-    object.updateMatrixWorld(true)
-    const bounds = new Box3().setFromObject(object)
-    const size = bounds.getSize(new Vector3())
-    const center = bounds.getCenter(new Vector3())
-    const factor = 1 / Math.max(size.y, 0.01)
-    object.position.set(-center.x * factor, -bounds.min.y * factor, -center.z * factor)
-    object.scale.setScalar(factor)
-    object.traverse((node) => { if ('isMesh' in node && node.isMesh) { node.castShadow = true; node.receiveShadow = true } })
-    return object
-  }), [broadTreeASource.scene, broadTreeBSource.scene])
   const sourceMesh = useMemo(() => {
     let found: BufferGeometry | undefined
     sourceTree.scene.traverse((node) => {
@@ -113,8 +68,8 @@ export function Trees({ trees, chunks }: { trees: Float32Array; chunks: TreeChun
     for (let i = 0; i < count; i++) {
       const o = i * TREE_STRIDE
       position.set(trees[o], 0, trees[o + 1])
-      // Replace the first procedural tree at its map-selected site with the supplied banyan.
-      scale.setScalar(i < 4 ? 0 : trees[o + 2] / sourceHeight)
+      // Some sites get one of the uploaded trees instead; DriveScatter swaps them by distance.
+      scale.setScalar(trees[o + 2] / sourceHeight)
       rotation.setFromAxisAngle(new Vector3(0, 1, 0), trees[o + 7])
       matrix.compose(position, rotation, scale)
       mesh.setMatrixAt(i, matrix)
@@ -177,12 +132,7 @@ export function Trees({ trees, chunks }: { trees: Float32Array; chunks: TreeChun
   if (count === 0) return null
   return (
     <group name="trees">
-      <group name="drive-banyan-tree" position={[trees[0], 0, trees[1]]}>
-        <primitive object={banyanModel} />
-      </group>
-      {count > 1 && <group name="drive-cypress-tree" position={[trees[TREE_STRIDE], 0, trees[TREE_STRIDE + 1]]}><primitive object={cypressModel} /></group>}
-      {count > 2 && <group name="drive-broad-tree-a" position={[trees[TREE_STRIDE * 2], 0, trees[TREE_STRIDE * 2 + 1]]} scale={trees[TREE_STRIDE * 2 + 2]}><primitive object={broadTreeModels[0]} /></group>}
-      {count > 3 && <group name="drive-broad-tree-b" position={[trees[TREE_STRIDE * 3], 0, trees[TREE_STRIDE * 3 + 1]]} scale={trees[TREE_STRIDE * 3 + 2]}><primitive object={broadTreeModels[1]} /></group>}
+      <DriveTrees trees={trees} base={sourceRef} baseHeight={sourceHeight} />
       <instancedMesh
         ref={sourceRef}
         args={[sourceMesh, undefined, count]}

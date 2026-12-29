@@ -18,16 +18,18 @@ import { useEffect, useMemo, useRef } from 'react'
 import {
   BoxGeometry,
   CircleGeometry,
+  Mesh,
+  type Material,
   MeshBasicMaterial,
   MeshLambertMaterial,
   type Group,
-  type Mesh,
 } from 'three'
 import { PLAYER } from '../config/game'
 import { VEHICLES } from '../config/vehicles'
 import { clamp, damp, lerp } from '../core/math'
 import { useGame, useQuality } from '../state/gameStore'
 import { runtime } from '../state/runtime'
+import { createCharacter, HEIGHTS, STAND, useCharacterSources } from '../assets3d/character'
 import { CROUCH_DROP } from './rig'
 
 const HIP_HEIGHT = 0.9
@@ -62,6 +64,8 @@ export function PlayerModel() {
   const quality = useQuality()
   const firstPerson = useGame((state) => state.settings.cameraMode === 'first')
 
+  const sources = useCharacterSources()
+  const man = useMemo(() => createCharacter(sources[0], HEIGHTS[0]), [sources])
   const root = useRef<Group>(null)
   const hips = useRef<Group>(null)
   const torso = useRef<Group>(null)
@@ -111,21 +115,17 @@ export function PlayerModel() {
 
   // In first person the body must not block the view, but it should still cast a shadow:
   // skip drawing its colour and depth, and the shadow pass carries on regardless.
+  // In first person the body must not block the view, but it should still cast a shadow.
+  // The materials are copied first, because the pedestrians share the originals.
   useEffect(() => {
-    for (const m of [
-      assets.skin,
-      assets.hair,
-      assets.helmet,
-      assets.top,
-      assets.trim,
-      assets.legs,
-      assets.shoes,
-      assets.sole,
-    ]) {
-      m.colorWrite = !firstPerson
-      m.depthWrite = !firstPerson
-    }
-  }, [assets, firstPerson])
+    man.root.traverse((node) => {
+      if (!(node instanceof Mesh)) return
+      const material = (node.userData.own ??= (node.material as Material).clone()) as Material
+      node.material = material
+      material.colorWrite = !firstPerson
+      material.depthWrite = !firstPerson
+    })
+  }, [man, firstPerson])
 
   /** Animation state, smoothed between frames. */
   const anim = useRef({ phase: 0, crouch: 0, air: 0, move: 0, run: 0, ride: 0, time: 0 }).current
@@ -246,139 +246,51 @@ export function PlayerModel() {
 
     // The vehicle brings its own shade.
     if (blob.current) blob.current.visible = p.grounded && !seat
+
+    // Hand the finished pose to the character mesh.
+    man.pose(
+      {
+        ...STAND,
+        lean: torso.current.rotation.x,
+        twist: torso.current.rotation.y,
+        head: head.current?.rotation.x ?? 0,
+        armL: armL.current?.rotation.x ?? 0,
+        armR: armR.current?.rotation.x ?? 0,
+        elbowL: foreL.current?.rotation.x ?? 0,
+        elbowR: foreR.current?.rotation.x ?? 0,
+        legL: legL.current?.rotation.x ?? 0,
+        legR: legR.current?.rotation.x ?? 0,
+        kneeL: -(shinL.current?.rotation.x ?? 0),
+        kneeR: -(shinR.current?.rotation.x ?? 0),
+        splay: legR.current?.rotation.z ?? 0,
+      },
+      hips.current.position.y - HIP_HEIGHT,
+    )
   })
 
-  const { box } = assets
   return (
     <group ref={root}>
-      <group ref={hips} position-y={HIP_HEIGHT}>
-        <mesh
-          geometry={box}
-          material={assets.legs}
-          position={[0, 0.02, 0]}
-          scale={[0.34, 0.18, 0.2]}
-          castShadow
-        />
-
+      {/* The pose maths above writes to these stand-ins; the uploaded man copies them. */}
+      <group ref={hips}>
         <group ref={torso}>
-          <mesh
-            geometry={box}
-            material={assets.top}
-            position={[0, 0.34, 0]}
-            scale={[0.42, 0.5, 0.23]}
-            castShadow
-          />
-          {/* hood, bunched at the back of the neck */}
-          <mesh
-            geometry={box}
-            material={assets.top}
-            position={[0, 0.6, 0.1]}
-            scale={[0.3, 0.14, 0.12]}
-            castShadow
-          />
-          {/* a stripe across the chest */}
-          <mesh
-            geometry={box}
-            material={assets.trim}
-            position={[0, 0.42, -0.005]}
-            scale={[0.425, 0.05, 0.235]}
-          />
-
-          <group ref={head} position={[0, 0.62, 0]}>
-            <mesh
-              geometry={box}
-              material={assets.skin}
-              position={[0, 0.03, 0]}
-              scale={[0.1, 0.08, 0.1]}
-            />
-            <mesh
-              geometry={box}
-              material={assets.skin}
-              position={[0, 0.17, -0.01]}
-              scale={[0.22, 0.24, 0.23]}
-              castShadow
-            />
-            <mesh
-              geometry={box}
-              material={assets.hair}
-              position={[0, 0.27, 0.005]}
-              scale={[0.235, 0.09, 0.25]}
-              castShadow
-            />
-            {/* Worn on a boda boda only. */}
-            <mesh
-              ref={helmet}
-              geometry={box}
-              material={assets.helmet}
-              position={[0, 0.215, 0.015]}
-              scale={[0.27, 0.22, 0.29]}
-              visible={false}
-              castShadow
-            />
+          <group ref={head}>
+            <mesh ref={helmet} geometry={assets.box} material={assets.helmet} visible={false} />
           </group>
-
-          {[-1, 1].map((side) => (
-            <group key={side} ref={side < 0 ? armL : armR} position={[side * 0.265, 0.53, 0]}>
-              <mesh
-                geometry={box}
-                material={assets.top}
-                position={[0, -0.14, 0]}
-                scale={[0.11, 0.32, 0.12]}
-                castShadow
-              />
-              <group ref={side < 0 ? foreL : foreR} position={[0, -0.29, 0]}>
-                <mesh
-                  geometry={box}
-                  material={assets.top}
-                  position={[0, -0.12, 0]}
-                  scale={[0.1, 0.26, 0.105]}
-                  castShadow
-                />
-                <mesh
-                  geometry={box}
-                  material={assets.skin}
-                  position={[0, -0.29, 0]}
-                  scale={[0.085, 0.1, 0.09]}
-                />
-              </group>
-            </group>
-          ))}
+          <group ref={armL}>
+            <group ref={foreL} />
+          </group>
+          <group ref={armR}>
+            <group ref={foreR} />
+          </group>
         </group>
-
-        {[-1, 1].map((side) => (
-          <group key={side} ref={side < 0 ? legL : legR} position={[side * 0.1, 0, 0]}>
-            <mesh
-              geometry={box}
-              material={assets.legs}
-              position={[0, -THIGH / 2, 0]}
-              scale={[0.155, THIGH + 0.04, 0.17]}
-              castShadow
-            />
-            <group ref={side < 0 ? shinL : shinR} position={[0, -THIGH, 0]}>
-              <mesh
-                geometry={box}
-                material={assets.legs}
-                position={[0, -0.2, 0]}
-                scale={[0.13, 0.42, 0.145]}
-                castShadow
-              />
-              <mesh
-                geometry={box}
-                material={assets.shoes}
-                position={[0, -0.425, -0.045]}
-                scale={[0.14, 0.075, 0.28]}
-                castShadow
-              />
-              <mesh
-                geometry={box}
-                material={assets.sole}
-                position={[0, -0.468, -0.045]}
-                scale={[0.145, 0.025, 0.285]}
-              />
-            </group>
-          </group>
-        ))}
+        <group ref={legL}>
+          <group ref={shinL} />
+        </group>
+        <group ref={legR}>
+          <group ref={shinR} />
+        </group>
       </group>
+      <primitive object={man.root} />
 
       {/* With shadow maps off, a soft blob under the feet still pins the figure to the ground. */}
       {quality === 'low' && (

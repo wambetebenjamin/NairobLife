@@ -18,10 +18,8 @@
  * the roadmap says so.
  */
 import { useFrame } from '@react-three/fiber'
-import { useAnimations, useGLTF } from '@react-three/drei'
 import { useEffect, useMemo, useRef } from 'react'
 import {
-  Box3,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -30,11 +28,8 @@ import {
   MeshLambertMaterial,
   Quaternion,
   Vector3,
-  Group,
 } from 'three'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { useGame, useQuality, type Quality } from '../../state/gameStore'
+import { useGame, useQuality } from '../../state/gameStore'
 import type { LoadedZone } from '../zone/loadZone'
 import {
   BUILD,
@@ -53,16 +48,10 @@ import {
 } from './body'
 import { allPartGeometry, type PartMesh } from './figures'
 import { makeBody, tintOf } from './appearance'
-import { pedestrianPose, planPedestrians, type WalkingPath } from './paths'
+import { NEAR_COUNT, NearPeople } from './NearPeople'
+import { pedestrianPose, planPedestrians } from './paths'
 
 const RANGES = { high: 180, medium: 140, low: 100 }
-const DRIVE_RIGGED_PEDESTRIANS = [
-  '/assets/drive/imported/rig_image-to-3d-123y8i1-animation-batch_1796540859068_ws8bkti5.glb',
-  '/assets/drive/imported/rig_image-to-3d-15mjfj2-animation-batch_1790281835178_nnluvqjq.glb',
-  '/assets/drive/imported/rig_image-to-3d-1aeoqgi-animation-batch_1793940676575_yqwhqaye.glb',
-  '/assets/drive/imported/character_woman_headscarf_long_skirt_rigged.glb',
-] as const
-
 /** A BufferGeometry from one part's plain arrays. */
 function toGeometry(mesh: PartMesh): BufferGeometry {
   const geometry = new BufferGeometry()
@@ -271,33 +260,8 @@ export function Pedestrians({
   // One CC0, textured character gives the opening crowd a higher-detail human while the
   // rest remain instanced. Choose a clear walking-path midpoint close to the start; the
   // generated pedestrian at that slot is omitted so the two models never overlap.
-  const heroIndex = useMemo(() => {
-    let best = -1
-    let bestDistance = Infinity
-    for (let i = 0; i < paths.length; i++) {
-      const path = paths[i]
-      const x = (path.ax + path.bx) * 0.5
-      const z = (path.az + path.bz) * 0.5
-      const distance = Math.hypot(x - start.x, z - start.z)
-      if (distance >= 18 && distance <= 55 && distance < bestDistance) {
-        best = i
-        bestDistance = distance
-      }
-    }
-    return best
-  }, [paths, start])
-  const riggedPedestrians = useMemo(() => {
-    const candidates = paths
-      .map((path, index) => ({
-        index,
-        distance: Math.hypot((path.ax + path.bx) * 0.5 - start.x, (path.az + path.bz) * 0.5 - start.z),
-      }))
-      .filter(({ index, distance }) => index !== heroIndex && distance >= 18 && distance <= 65)
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, DRIVE_RIGGED_PEDESTRIANS.length)
-    return candidates.map(({ index }, i) => ({ index, path: paths[index], model: DRIVE_RIGGED_PEDESTRIANS[i] }))
-  }, [paths, start, heroIndex])
-  const riggedIndices = useMemo(() => new Set(riggedPedestrians.map((pedestrian) => pedestrian.index)), [riggedPedestrians])
+  /** The people closest to the camera, drawn by NearPeople instead of as instances. */
+  const near = useRef(new Set<number>())
   const refs = useRef<(InstancedMesh | null)[]>([])
   const elapsed = useRef(0)
   /** Per person: how far they have walked, so the gait keeps up with the ground. */
@@ -348,7 +312,7 @@ export function Pedestrians({
     let count = 0
 
     for (let i = 0; i < paths.length; i++) {
-      if (i === heroIndex || riggedIndices.has(i)) continue
+      if (near.current.has(i)) continue
       const path = paths[i]
       const body = bodies[i]
       const pose = pedestrianPose(path, elapsed.current)
@@ -388,10 +352,13 @@ export function Pedestrians({
   if (!paths.length) return null
   return (
     <group name="pedestrians">
-      {heroIndex >= 0 && <DetailedPedestrian path={paths[heroIndex]} quality={quality} />}
-      {riggedPedestrians.map((pedestrian) => (
-        <AnimatedDrivePedestrian key={pedestrian.index} path={pedestrian.path} modelPath={pedestrian.model} quality={quality} />
-      ))}
+      <NearPeople
+        paths={paths}
+        bodies={bodies}
+        elapsed={elapsed}
+        near={near}
+        count={NEAR_COUNT[quality]}
+      />
       {MESHES.map((entry, i) => (
         <instancedMesh
           key={`${entry.part}-${entry.side}`}
@@ -443,104 +410,4 @@ function poseJoints(
     }
     if (joint.children) poseJoints(joint.children, local, meshes, index, body, paint)
   }
-}
-
-
-/** A single rigged CC0 model used as a static person waiting on a city pavement. */
-function DetailedPedestrian({
-  path,
-  quality,
-}: {
-  path: WalkingPath
-  quality: 'low' | 'medium' | 'high' | 'auto'
-}) {
-  const { scene } = useGLTF(
-    '/assets/drive/characters/city-villager-01.glb',
-    true,
-    true,
-    (loader) => loader.setMeshoptDecoder(MeshoptDecoder),
-  )
-  const model = useMemo(() => {
-    const object = clone(scene)
-    object.traverse((node) => {
-      if ('isMesh' in node && node.isMesh) {
-        node.castShadow = true
-        node.receiveShadow = true
-      }
-    })
-    return object
-  }, [scene])
-  const root = useRef<Group>(null)
-  const x = (path.ax + path.bx) * 0.5
-  const z = (path.az + path.bz) * 0.5
-  const yaw = Math.atan2(-(path.bx - path.ax), -(path.bz - path.az))
-
-  useFrame(({ camera }) => {
-    const range = RANGES[quality === 'auto' ? 'high' : quality]
-    if (root.current) {
-      const dx = camera.position.x - x
-      const dz = camera.position.z - z
-      root.current.visible = dx * dx + dz * dz < range * range
-    }
-  })
-
-  return (
-    <group ref={root} position={[x, 0, z]} rotation={[0, yaw, 0]} name="cc0-detailed-pedestrian">
-      <primitive object={model} scale={0.95} />
-    </group>
-  )
-}
-
-
-/** One nearby generated character from the supplied animated GLBs, following a planned sidewalk path. */
-function AnimatedDrivePedestrian({
-  path,
-  modelPath,
-  quality,
-}: {
-  path: WalkingPath
-  modelPath: string
-  quality: Quality
-}) {
-  const { scene, animations } = useGLTF(modelPath)
-  const root = useRef<Group>(null)
-  const { actions } = useAnimations(animations, root)
-  const elapsed = useRef(path.phase)
-  const model = useMemo(() => {
-    const object = clone(scene)
-    object.updateMatrixWorld(true)
-    const bounds = new Box3().setFromObject(object)
-    const size = bounds.getSize(new Vector3())
-    const center = bounds.getCenter(new Vector3())
-    const scale = 1.72 / Math.max(size.y, 0.01)
-    object.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale)
-    object.scale.setScalar(scale)
-    object.traverse((node) => {
-      if ('isMesh' in node && node.isMesh) {
-        node.castShadow = true
-        node.receiveShadow = true
-      }
-    })
-    return object
-  }, [scene])
-  useEffect(() => {
-    const action = Object.values(actions).find((candidate) => candidate !== null && candidate !== undefined)
-    if (!action) return
-    action.reset().fadeIn(0.25).play()
-    return () => { action.fadeOut(0.15) }
-  }, [actions])
-  useFrame(({ camera }, delta) => {
-    if (!root.current) return
-    if (useGame.getState().phase === 'playing') elapsed.current += Math.min(delta, 0.05)
-    const pose = pedestrianPose(path, elapsed.current)
-    root.current.position.set(pose.x, 0, pose.z)
-    root.current.rotation.set(0, pose.yaw, 0)
-    const range = RANGES[quality === 'auto' ? 'high' : quality]
-    root.current.visible = (camera.position.x - pose.x) ** 2 + (camera.position.z - pose.z) ** 2 < range * range
-  })
-  return (
-    <group ref={root} name="drive-rigged-pedestrian">
-      <primitive object={model} />
-    </group>
-  )
 }

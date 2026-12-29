@@ -11,11 +11,11 @@
  */
 import { useFrame } from '@react-three/fiber'
 import { useBeforePhysicsStep, useRapier } from '@react-three/rapier'
-import { useGLTF } from '@react-three/drei'
-import { Fragment, useEffect, useMemo, useRef } from 'react'
-import { Box3, Vector3, type Group } from 'three'
-import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { DRIVING, VEHICLES, type VehicleKind } from '../config/vehicles'
+import { useEffect, useRef } from 'react'
+import type { Group } from 'three'
+import { FLEET_MODELS } from '../assets3d/fleetModels'
+import { useModels } from '../assets3d/parts'
+import { DRIVING } from '../config/vehicles'
 import { clamp } from '../core/math'
 import { input } from '../input/input'
 import { expose } from '../state/debugHandle'
@@ -23,16 +23,16 @@ import { useGame, useQuality, type Quality } from '../state/gameStore'
 import { runtime } from '../state/runtime'
 import { stepFraction } from '../world/physics/stepFraction'
 import { endDriving, pressEnterExit } from './driving'
-import { Fleet, type Pose, type Vehicle } from './fleet'
+import { Fleet, type Pose } from './fleet'
 import type { Placement } from './placement'
 import type { DriveInput } from './sim/vehicleSim'
 import { FleetView, type DrawRanges } from './view/fleetView'
 
 /** How far out vehicles are drawn in full, and at all, in metres from the camera. */
 const RANGES: Record<Exclude<Quality, 'auto'>, DrawRanges> = {
-  high: { near: 170, far: 1100 },
-  medium: { near: 130, far: 700 },
-  low: { near: 90, far: 380 },
+  high: { near: 170, far: 1100, model: 95 },
+  medium: { near: 130, far: 700, model: 65 },
+  low: { near: 90, far: 380, model: 40 },
 }
 
 /** Seconds between looking again at which vehicles are near the camera. */
@@ -44,41 +44,20 @@ const PROMPT_EVERY = 0.12
 const MIN_KNOCK = 1.5
 const MIN_LANDING = 5
 
-/** Curated imported fleet: Prado/Land Cruiser, Kenyan police patrol SUV, 14-seat matatu and nganya only. */
-const DRIVE_MODELS: readonly { kind: VehicleKind; occurrence: number; path: string; companion?: string; modelRotation?: number }[] = [
-  { kind: 'car', occurrence: 0, path: '/assets/drive/imported/vehicle_toyota_land_cruiser_a.glb' },
-  { kind: 'car', occurrence: 1, path: '/assets/drive/imported/vehicle_police_pickup.glb', modelRotation: -Math.PI / 2, companion: '/assets/drive/imported/character_police_officers_with_motorbike.glb' },
-  { kind: 'car', occurrence: 2, path: '/assets/drive/imported/vehicle_toyota_land_cruiser_b.glb' },
-  { kind: 'matatu', occurrence: 0, path: '/assets/drive/imported/vehicle_isuzu_elf_truck_2006.glb' },
-  { kind: 'nganya', occurrence: 0, path: '/assets/drive/imported/vehicle_bus_nganya_isuzu_nqr.glb' },
-]
-
 /** Render and simulate the planned parked fleet. */
 export function Vehicles({ placements }: { placements: Placement[] }) {
   const { rapier, world } = useRapier()
   const quality = useQuality()
   const root = useRef<Group>(null)
-  const live = useRef<{ fleet: Fleet; view: FleetView; imported: Vehicle[] } | null>(null)
-  const importedModels = useMemo(() => {
-    const counts: Record<VehicleKind, number> = { car: 0, boda: 0, matatu: 0, nganya: 0 }
-    const selected: { id: number; path: string; kind: VehicleKind; companion?: string; modelRotation?: number }[] = []
-    placements.forEach((placement, id) => {
-      const occurrence = counts[placement.kind]++
-      const model = DRIVE_MODELS.find((entry) => entry.kind === placement.kind && entry.occurrence === occurrence)
-      if (model) selected.push({ id, path: model.path, kind: placement.kind, companion: model.companion, modelRotation: model.modelRotation })
-    })
-    return selected
-  }, [placements])
+  const live = useRef<{ fleet: Fleet; view: FleetView } | null>(null)
+  const models = useModels(FLEET_MODELS)
 
   useEffect(() => {
     const parent = root.current
     const fleet = new Fleet(world, rapier, placements)
-    // User-supplied vehicles replace only selected procedural instances. All simulation,
-    // collision, entering/exiting, and the procedural fallback fleet remain unchanged.
-    const imported = importedModels.map(({ id }) => fleet.vehicles[id]).filter(Boolean)
-    const view = new FleetView(fleet, imported.map((vehicle) => vehicle.id))
+    const view = new FleetView(fleet, models)
     parent?.add(view.group)
-    live.current = { fleet, view, imported }
+    live.current = { fleet, view }
     expose('fleet', fleet)
     return () => {
       live.current = null
@@ -89,7 +68,7 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
       view.dispose()
       fleet.dispose()
     }
-  }, [world, rapier, placements, importedModels])
+  }, [world, rapier, placements, models])
 
   const drive = useRef<DriveInput>({ throttle: 0, steer: 0, handbrake: false }).current
 
@@ -192,132 +171,5 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
     }
   }, -30)
 
-  return (
-    <group ref={root} name="fleet">
-      {importedModels.map((model) => (
-        <Fragment key={model.id}>
-          <ImportedVehicle scene={live} vehicleId={model.id} kind={model.kind} path={model.path} modelRotation={model.modelRotation} />
-          {model.companion && <ImportedCompanion scene={live} vehicleId={model.id} path={model.companion} />}
-        </Fragment>
-      ))}
-    </group>
-  )
-}
-
-
-/** An imported GLB driven by an existing fleet vehicle; fit it to that vehicle's collider. */
-function ImportedVehicle({
-  scene,
-  vehicleId,
-  kind,
-  path,
-  modelRotation = 0,
-}: {
-  scene: React.MutableRefObject<{ fleet: Fleet; view: FleetView; imported: Vehicle[] } | null>
-  vehicleId: number
-  kind: VehicleKind
-  path: string
-  modelRotation?: number
-}) {
-  const { scene: source } = useGLTF(path)
-  const model = useMemo(() => {
-    const object = clone(source)
-    object.rotation.y = modelRotation
-    object.updateMatrixWorld(true)
-    const bounds = new Box3().setFromObject(object)
-    const size = bounds.getSize(new Vector3())
-    const spec = VEHICLES[kind]
-    // GLB vehicle convention here is +Z forward. The former uniform inscribed fit
-    // made each model as small as its narrowest axis; trucks and cars consequently
-    // occupied only a fraction of their real-world envelope. Normalize all three
-    // axes to the simulation's metre-based dimensions so the visible body fills the
-    // same footprint as its collision shape.
-    const sx = spec.width / Math.max(size.x, 0.01)
-    const sy = spec.height / Math.max(size.y, 0.01)
-    const sz = spec.length / Math.max(size.z, 0.01)
-    object.scale.set(sx, sy, sz)
-    // Re-measure after rotation and scale, then place the scaled mesh on the road.
-    // This avoids the offset/tilted-looking result when an asset's long axis is X.
-    object.updateMatrixWorld(true)
-    const fittedBounds = new Box3().setFromObject(object)
-    const fittedCenter = fittedBounds.getCenter(new Vector3())
-    object.position.set(-fittedCenter.x, -fittedBounds.min.y, -fittedCenter.z)
-    object.traverse((node) => {
-      if ('isMesh' in node && node.isMesh) {
-        node.castShadow = true
-        node.receiveShadow = true
-      }
-    })
-    return object
-  }, [source, kind, modelRotation])
-  const root = useRef<Group>(null)
-  const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }).current
-
-  useFrame(() => {
-    const active = scene.current
-    const vehicle = active?.fleet.vehicles[vehicleId]
-    if (!root.current || !active || !vehicle) {
-      if (root.current) root.current.visible = false
-      return
-    }
-    active.fleet.pose(vehicle, stepFraction(), pose)
-    root.current.visible = true
-    root.current.position.set(pose.x, pose.y, pose.z)
-    root.current.rotation.set(pose.pitch, pose.yaw + Math.PI, 0, 'YXZ')
-  })
-
-  return (
-    <group ref={root} name={`drive-import-${kind}-${vehicleId}`}>
-      <primitive object={model} />
-    </group>
-  )
-}
-
-
-/** The supplied police officers and bike are staged beside the matching fleet pickup. */
-function ImportedCompanion({
-  scene,
-  vehicleId,
-  path,
-}: {
-  scene: React.MutableRefObject<{ fleet: Fleet; view: FleetView; imported: Vehicle[] } | null>
-  vehicleId: number
-  path: string
-}) {
-  const { scene: source } = useGLTF(path)
-  const model = useMemo(() => {
-    const object = clone(source)
-    object.updateMatrixWorld(true)
-    const bounds = new Box3().setFromObject(object)
-    const center = bounds.getCenter(new Vector3())
-    const scale = 2.6 / Math.max(bounds.max.y - bounds.min.y, 0.01)
-    object.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale)
-    object.scale.setScalar(scale)
-    object.traverse((node) => {
-      if ('isMesh' in node && node.isMesh) {
-        node.castShadow = true
-        node.receiveShadow = true
-      }
-    })
-    return object
-  }, [source])
-  const root = useRef<Group>(null)
-  const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }).current
-  useFrame(() => {
-    const active = scene.current
-    const vehicle = active?.fleet.vehicles[vehicleId]
-    if (!root.current || !active || !vehicle) {
-      if (root.current) root.current.visible = false
-      return
-    }
-    active.fleet.pose(vehicle, stepFraction(), pose)
-    const offset = 3.2
-    root.current.position.set(pose.x + Math.cos(pose.yaw) * offset, pose.y, pose.z - Math.sin(pose.yaw) * offset)
-    root.current.rotation.set(0, pose.yaw + Math.PI, 0, 'YXZ')
-  })
-  return (
-    <group ref={root} name={`drive-police-scene-${vehicleId}`}>
-      <primitive object={model} />
-    </group>
-  )
+  return <group ref={root} name="fleet" />
 }

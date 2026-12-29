@@ -23,9 +23,10 @@ import { ParkAssets } from './ParkAssets'
 import { Parliament } from './Parliament'
 import { RaisedRoads } from './RaisedRoads'
 import { Trees } from './Trees'
+import { DriveProps } from './DriveScatter'
 import type { LoadedZone } from './zone/loadZone'
 
-export function World({ zone }: { zone: LoadedZone }) {
+export function World({ zone, start }: { zone: LoadedZone; start: { x: number; z: number } }) {
   return (
     <group name={`zone:${zone.id}`}>
       <Ground zone={zone} />
@@ -39,6 +40,7 @@ export function World({ zone }: { zone: LoadedZone }) {
       <Trees trees={zone.geometry.trees} chunks={zone.geometry.treeChunks} />
       {zone.id === 'nairobi-cbd' && <Kicc />}
       {zone.id === 'nairobi-cbd' && <Parliament />}
+      <DriveProps zone={zone} start={start} />
       <Boundary bounds={zone.index.bounds} />
     </group>
   )

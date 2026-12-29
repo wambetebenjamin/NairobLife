@@ -11,6 +11,7 @@ const LAYERS = [
   'core',
   'config',
   'state',
+  'assets3d',
   'input',
   'audio',
   'world',
