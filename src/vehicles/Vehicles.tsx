@@ -15,6 +15,7 @@ import { useEffect, useRef } from 'react'
 import type { Group } from 'three'
 import { FLEET_MODELS } from '../assets3d/fleetModels'
 import { useModels } from '../assets3d/parts'
+import { crash, DrivingFx } from './DrivingFx'
 import { DRIVING } from '../config/vehicles'
 import { clamp } from '../core/math'
 import { input } from '../input/input'
@@ -85,7 +86,10 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
     const driven = runtime.driving
     if (driven >= 0) {
       const pedals = input.drive()
-      drive.throttle = pedals.throttle
+      // Impact damage weakens acceleration without ever reducing braking authority.
+      const hurt = crash.damage.get(driven) ?? 0
+      const speed = fleet.vehicles[driven]?.state.speed ?? 0
+      drive.throttle = pedals.throttle * (pedals.throttle * speed >= 0 ? 1 - hurt * 0.6 : 1)
       drive.steer = pedals.steer
       // The jump key is the handbrake at the wheel. Leaving for the menu pulls it too, so
       // the vehicle does not roll on with nobody watching.
@@ -131,6 +135,7 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
       const airborne = !state.groundedFront && !state.groundedRear
       const v = runtime.vehicle
       v.kind = vehicle.kind
+      crash.model = view.modelName(vehicle.id)
       v.x = drawn.x
       v.y = drawn.y
       v.z = drawn.z
@@ -171,5 +176,10 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
     }
   }, -30)
 
-  return <group ref={root} name="fleet" />
+  return (
+    <>
+      <group ref={root} name="fleet" />
+      <DrivingFx />
+    </>
+  )
 }

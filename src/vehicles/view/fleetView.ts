@@ -445,6 +445,11 @@ export class FleetView {
     )
   }
 
+  /** Uploaded model currently assigned to a vehicle, for model-specific driving feedback. */
+  modelName(id: number): string {
+    return this.wardrobe[id]?.model.name ?? ''
+  }
+
   /** How far the driven vehicle's bodywork is leaning, for the rider and the camera. */
   rollOf(id: number): number {
     return this.roll[id]

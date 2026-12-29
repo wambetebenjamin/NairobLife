@@ -133,7 +133,7 @@ const PROBE_UP = 0.9
 const MAX_PITCH_TAN = 0.7
 
 /** Slowing from the handbrake alone, in m/s². */
-const HANDBRAKE_DECEL = 6.5
+const HANDBRAKE_DECEL = 11
 /** With the handbrake on, the steering may ask for this much more turn. */
 const HANDBRAKE_STEER = 2.4
 /** Share of steering authority lost by top speed, which keeps motorway driving calm. */
