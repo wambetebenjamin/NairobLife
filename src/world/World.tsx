@@ -17,7 +17,10 @@ import type { ZoneLine, ZoneRoad } from './zone/format'
 import { Boundary } from './Boundary'
 import { Buildings } from './Buildings'
 import { Ground } from './Ground'
+import { Expressway } from './Expressway'
+import { Kicc } from './Kicc'
 import { ParkAssets } from './ParkAssets'
+import { Parliament } from './Parliament'
 import { RaisedRoads } from './RaisedRoads'
 import { Trees } from './Trees'
 import type { LoadedZone } from './zone/loadZone'
@@ -28,11 +31,14 @@ export function World({ zone }: { zone: LoadedZone }) {
       <Ground zone={zone} />
       <Buildings chunks={zone.geometry.chunks} buildings={zone.file.buildings} q={zone.file.q} />
       <RaisedRoads mesh={zone.geometry.raised} />
+      <Expressway roads={zone.file.roads} q={zone.file.q} />
       <DriveExpresswayPillars roads={zone.file.roads} q={zone.file.q} />
       <DriveSteelFootbridge roads={zone.file.roads} q={zone.file.q} />
       <DriveCommuterTrain rails={zone.file.rails} q={zone.file.q} />
       <ParkAssets areas={zone.file.areas} q={zone.file.q} />
       <Trees trees={zone.geometry.trees} chunks={zone.geometry.treeChunks} />
+      {zone.id === 'nairobi-cbd' && <Kicc />}
+      {zone.id === 'nairobi-cbd' && <Parliament />}
       <Boundary bounds={zone.index.bounds} />
     </group>
   )
