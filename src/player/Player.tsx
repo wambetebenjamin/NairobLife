@@ -133,6 +133,14 @@ export function Player({ start }: { start: TeleportRequest }) {
       return
     }
 
+    // While flying the KICC helicopter, hold the capsule at the aircraft's reported position.
+    if (runtime.flight) {
+      b.setNextKinematicTranslation({ x: p.x, y: p.y, z: p.z })
+      sim.vx = sim.vy = sim.vz = 0
+      sim.safe = { x: p.x, y: p.y, z: p.z }
+      return
+    }
+
     // A guided shuttle is cinematic: keep the physical capsule at the boarding location.
     if (runtime.ride) {
       sim.vx = sim.vy = sim.vz = 0
@@ -288,7 +296,7 @@ export function Player({ start }: { start: TeleportRequest }) {
   useFrame((_, delta) => {
     // At the wheel the fleet reports where the player is. And with a teleport waiting,
     // the capsule is about to be somewhere else: do not report where it was.
-    if (runtime.driving >= 0 || runtime.teleport || runtime.ride) return
+    if (runtime.driving >= 0 || runtime.teleport || runtime.ride || runtime.flight) return
     const p = runtime.player
     if (visual.current) {
       visual.current.getWorldPosition(position)

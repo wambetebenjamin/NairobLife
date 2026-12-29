@@ -13,8 +13,9 @@
  * has an art pass; keep this one as the instant-loading fallback.
  * TODO(customisation): outfits and skin tones chosen from the menu.
  */
+import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BoxGeometry,
   CircleGeometry,
@@ -29,8 +30,12 @@ import { VEHICLES } from '../config/vehicles'
 import { clamp, damp, lerp } from '../core/math'
 import { useGame, useQuality } from '../state/gameStore'
 import { runtime } from '../state/runtime'
-import { createCharacter, HEIGHTS, STAND, useCharacterSources } from '../assets3d/character'
+import { createCharacter, STAND } from '../assets3d/character'
+import { OUTFITS, wear } from './outfits'
 import { CROUCH_DROP } from './rig'
+
+const HERO = '/assets/characters/hero.glb'
+const HERO_HEIGHT = 1.76
 
 const HIP_HEIGHT = 0.9
 const THIGH = 0.42
@@ -64,8 +69,32 @@ export function PlayerModel() {
   const quality = useQuality()
   const firstPerson = useGame((state) => state.settings.cameraMode === 'first')
 
-  const sources = useCharacterSources()
-  const man = useMemo(() => createCharacter(sources[0], HEIGHTS[0]), [sources])
+  const { scene: hero } = useGLTF(HERO)
+  const man = useMemo(() => createCharacter(hero, HERO_HEIGHT), [hero])
+  const [outfit, setOutfit] = useState(0)
+  // Keyboard and touch controls share one compact outfit switcher.
+  useEffect(() => {
+    const next = () => setOutfit((i) => (i + 1) % OUTFITS.length)
+    const key = (event: KeyboardEvent) => {
+      if (event.code === 'KeyO' && !event.repeat) next()
+    }
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = '👕'
+    button.title = 'Change outfit (O)'
+    button.setAttribute('aria-label', 'Change outfit')
+    button.style.cssText = 'position:fixed;left:12px;top:45%;z-index:20;width:44px;height:44px;border-radius:22px;border:0;font-size:22px;background:rgba(0,0,0,0.45);color:white;cursor:pointer'
+    button.addEventListener('click', () => {
+      button.blur()
+      next()
+    })
+    window.addEventListener('keydown', key)
+    document.body.appendChild(button)
+    return () => {
+      window.removeEventListener('keydown', key)
+      button.remove()
+    }
+  }, [])
   const root = useRef<Group>(null)
   const hips = useRef<Group>(null)
   const torso = useRef<Group>(null)
@@ -127,6 +156,8 @@ export function PlayerModel() {
     })
   }, [man, firstPerson])
 
+  useEffect(() => wear(man.root, OUTFITS[outfit]!), [man, outfit])
+
   /** Animation state, smoothed between frames. */
   const anim = useRef({ phase: 0, crouch: 0, air: 0, move: 0, run: 0, ride: 0, time: 0 }).current
 
@@ -135,7 +166,7 @@ export function PlayerModel() {
     const dt = Math.min(delta, 0.05)
     if (!root.current || !hips.current || !torso.current) return
 
-    if (runtime.ride) {
+    if (runtime.ride || runtime.flight) {
       root.current.visible = false
       return
     }

@@ -76,6 +76,9 @@ export const runtime = {
     destination: TeleportRequest
   },
 
+  /** A KICC airwing ride is active; the camera follows runtime.player while physics holds the capsule. */
+  flight: false,
+
   /** F was pressed: get into the nearest vehicle, or out of this one. Consumed by the fleet. */
   enterExit: false,
 
