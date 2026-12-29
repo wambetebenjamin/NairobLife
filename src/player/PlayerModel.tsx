@@ -166,7 +166,7 @@ export function PlayerModel() {
     const dt = Math.min(delta, 0.05)
     if (!root.current || !hips.current || !torso.current) return
 
-    if (runtime.ride) {
+    if (runtime.ride || runtime.flight) {
       root.current.visible = false
       return
     }
