@@ -1,24 +1,11 @@
-/** Visiting KICC: courtyard, ground lobby, lift and rooftop helipad. Press E (or tap) at a door. */
-import { useFrame } from '@react-three/fiber'
+/** KICC courtyard and rooftop retained around the replacement animated lift. */
+import { useMemo } from 'react'
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
-import { useEffect, useMemo, useRef } from 'react'
 import { CanvasTexture, SRGBColorSpace } from 'three'
-import { useGame } from '../state/gameStore'
-import { runtime } from '../state/runtime'
 
 type V = [number, number, number]
 const n = (count: number) => Array.from({ length: count }, (_, i) => i)
-/** The lobby is built high above the tower, closed in, so it reads as indoors. */
-const HALL_Y = 320
 const ROOF_Y = 105.9
-
-interface Spot { at: V; to: V; yaw: number; label: string; ride?: boolean }
-const SPOTS: Spot[] = [
-  { at: [-19, 0, 6], to: [-8, HALL_Y, 6], yaw: -Math.PI / 2, label: 'Enter KICC' },
-  { at: [-11, HALL_Y, 6], to: [-22, 0, 6], yaw: Math.PI / 2, label: 'Exit to the courtyard' },
-  { at: [13, HALL_Y, 6], to: [1, ROOF_Y, 12], yaw: Math.PI, label: 'Lift to the helipad', ride: true },
-  { at: [1, ROOF_Y, 15], to: [10, HALL_Y, 6], yaw: Math.PI / 2, label: 'Lift to the lobby', ride: true },
-]
 
 function words(text: string, back: string, ink: string, w = 1024, h = 160) {
   const el = document.createElement('canvas')
@@ -51,79 +38,6 @@ function Box({ at, size, colour }: { at: V; size: V; colour: string }) {
   )
 }
 /** A flat-coloured box for indoors, the same by day and night. */
-function In({ at, size, colour }: { at: V; size: V; colour: string }) {
-  return (
-    <mesh position={at}>
-      <boxGeometry args={size} />
-      <meshBasicMaterial color={colour} />
-    </mesh>
-  )
-}
-
-/** Travel between the spots, with a floor counter for the lift. */
-function Doors() {
-  const state = useRef({ near: undefined as Spot | undefined, busy: false })
-  const ui = useRef<HTMLButtonElement | null>(null)
-
-  useEffect(() => {
-    const button = document.createElement('button')
-    button.style.cssText = 'position:fixed;left:50%;bottom:24%;transform:translateX(-50%);z-index:20;padding:12px 20px;border:0;border-radius:10px;font:600 17px system-ui;color:#fff;background:rgba(0,0,0,0.7);display:none'
-    document.body.appendChild(button)
-    ui.current = button
-    let timer: number | undefined
-    const arrive = (s: Spot) => {
-      const [x, y, z] = s.to
-      runtime.camera.yaw = s.yaw
-      runtime.camera.pitch = 0.15
-      runtime.teleport = { x, y: y + 0.1, z, yaw: s.yaw, onTop: false }
-      state.current.busy = false
-    }
-    const go = () => {
-      const s = state.current.near
-      if (!s || state.current.busy) return
-      button.blur()
-      state.current.busy = true
-      if (!s.ride) return arrive(s)
-      const up = s.to[1] === ROOF_Y
-      let step = 0
-      timer = window.setInterval(() => {
-        step++
-        const floor = Math.round((step / 20) * 27)
-        button.textContent = `${up ? '▲' : '▼'}  Floor ${up ? floor : 27 - floor}`
-        if (step >= 20) {
-          window.clearInterval(timer)
-          arrive(s)
-        }
-      }, 150)
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.code === 'KeyE' && !e.repeat) go()
-    }
-    button.addEventListener('click', go)
-    window.addEventListener('keydown', key)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('keydown', key)
-      button.remove()
-    }
-  }, [])
-
-  useFrame(() => {
-    const button = ui.current
-    if (!button || state.current.busy) {
-      if (button) button.style.display = 'block'
-      return
-    }
-    const p = runtime.player
-    const free = runtime.driving < 0 && !runtime.ride && useGame.getState().phase === 'playing'
-    const near = free ? SPOTS.find((s) => Math.hypot(p.x - s.at[0], p.z - s.at[2]) < 2.6 && Math.abs(p.y - s.at[1]) < 3) : undefined
-    state.current.near = near
-    button.style.display = near ? 'block' : 'none'
-    if (near) button.textContent = useGame.getState().touch ? near.label : `E  ·  ${near.label}`
-  })
-  return null
-}
-
 function Courtyard() {
   const logo = useMemo(() => words('KICC', '', '#c2603c', 512, 200), [])
   const door = useMemo(() => words('KENYATTA INTERNATIONAL CONVENTION CENTRE', '#9c2028', '#f4e7c8'), [])
@@ -173,59 +87,6 @@ function Courtyard() {
   )
 }
 
-function Lobby() {
-  const banners = useMemo(() => ['KARIBU', 'WELCOME', 'BIENVENUE'].map((t) => words(t, '#5b2a7a', '#ffffff')), [])
-  const lift = useMemo(() => words('LIFT  ·  FLOOR 27', '#d9b84a', '#1a1a1a'), [])
-  return (
-    <group position={[1, HALL_Y, 6]}>
-      <RigidBody type="fixed" colliders={false}>
-        <CuboidCollider args={[14, 0.5, 9]} position={[0, -0.5, 0]} />
-        <CuboidCollider args={[14, 0.3, 9]} position={[0, 6.3, 0]} />
-        {[-13.5, 13.5].map((x) => <CuboidCollider key={x} args={[0.3, 3, 9]} position={[x, 3, 0]} />)}
-        {[-8.5, 8.5].map((z) => <CuboidCollider key={z} args={[14, 3, 0.3]} position={[0, 3, z]} />)}
-      </RigidBody>
-      {/* Tiled floor, red carpet, walls and the slatted timber ceiling. */}
-      <In at={[0, -0.1, 0]} size={[27, 0.2, 17]} colour="#8a4a30" />
-      <In at={[0, 0.01, 0]} size={[26, 0.02, 3.4]} colour="#c0121e" />
-      {[-13.3, 13.3].map((x) => <In key={x} at={[x, 3, 0]} size={[0.2, 6, 17]} colour="#a89c86" />)}
-      {[-8.3, 8.3].map((z) => <In key={z} at={[0, 3, z]} size={[27, 6, 0.2]} colour="#b5aa94" />)}
-      <In at={[0, 6.1, 0]} size={[27, 0.2, 17]} colour="#4a2a14" />
-      {n(34).map((i) => <In key={i} at={[-13 + i * 0.8, 5.85, 0]} size={[0.3, 0.2, 16.6]} colour={i % 2 ? '#b9772f' : '#96591f'} />)}
-      {[-4.5, 4.5].map((z) => <In key={z} at={[0, 5.5, z]} size={[27, 0.6, 0.7]} colour="#77706a" />)}
-      {/* Columns and potted plants. */}
-      {[-6, 4].map((x) => [-4.5, 4.5].map((z) => (
-        <group key={`${x}:${z}`}>
-          <In at={[x, 3, z]} size={[0.9, 6, 0.9]} colour="#6f655a" />
-          <In at={[x + 1, 0.35, z]} size={[0.7, 0.7, 0.7]} colour="#b0643a" />
-          <In at={[x + 1, 1.1, z]} size={[0.9, 0.9, 0.9]} colour="#2f6b33" />
-        </group>
-      )))}
-      {banners.map((map, i) => (
-        <mesh key={i} position={[-6 + i * 5.5, 4.6, 0]} rotation={[0, -Math.PI / 2, 0]}>
-          <planeGeometry args={[7, 0.9]} />
-          <meshBasicMaterial map={map} side={2} />
-        </mesh>
-      ))}
-      {/* Two steel lift doors with stone surrounds and a call panel. */}
-      {[-2.4, 2.4].map((z) => (
-        <group key={z}>
-          <In at={[13.1, 1.7, z]} size={[0.2, 3.4, 2.8]} colour="#2b2b2e" />
-          {[-0.56, 0.56].map((dz) => <In key={dz} at={[12.97, 1.55, z + dz]} size={[0.1, 3.05, 1.08]} colour="#c3c6c9" />)}
-        </group>
-      ))}
-      <In at={[13.0, 1.4, 0]} size={[0.15, 0.6, 0.3]} colour="#1b1b1d" />
-      <mesh position={[13.05, 4, 0]} rotation={[0, -Math.PI / 2, 0]}>
-        <planeGeometry args={[6, 0.8]} />
-        <meshBasicMaterial map={lift} />
-      </mesh>
-      {/* The way out. */}
-      {[-1.1, 1.1].map((z) => <In key={z} at={[-13.1, 1.7, z]} size={[0.15, 3.4, 2]} colour="#bfe0f2" />)}
-      {/* Reception desk. */}
-      <In at={[0, 0.6, -6.6]} size={[6, 1.2, 1]} colour="#4a2416" />
-    </group>
-  )
-}
-
 function Roof() {
   return (
     <group position={[1, ROOF_Y, 6]}>
@@ -271,9 +132,7 @@ function Roof() {
 export function KiccVisit() {
   return (
     <group name="kicc-visit">
-      <Doors />
       <Courtyard />
-      <Lobby />
       <Roof />
     </group>
   )

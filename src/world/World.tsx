@@ -20,6 +20,7 @@ import { Ground } from './Ground'
 import { Expressway } from './Expressway'
 import { Kicc } from './Kicc'
 import { KiccVisit } from './KiccVisit'
+import { KiccLiftWithPassenger } from './KiccLiftWithPassenger'
 import { KiccAirwing } from './KiccAirwing'
 import { ParkAssets } from './ParkAssets'
 import { Parliament } from './Parliament'
@@ -44,6 +45,7 @@ export function World({ zone, start }: { zone: LoadedZone; start: { x: number; z
       <Trees trees={zone.geometry.trees} chunks={zone.geometry.treeChunks} />
       {zone.id === 'nairobi-cbd' && <Kicc />}
       {zone.id === 'nairobi-cbd' && <KiccVisit />}
+      {zone.id === 'nairobi-cbd' && <KiccLiftWithPassenger position={[1, 0, 6]} />}
       {zone.id === 'nairobi-cbd' && <KiccAirwing />}
       {zone.id === 'nairobi-cbd' && <Parliament />}
       <DriveProps zone={zone} start={start} />
