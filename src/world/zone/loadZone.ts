@@ -51,6 +51,10 @@ export function loadZone(
     )
   }
 
+  // Show a real stage immediately instead of leaving the static HTML at "LOADING"
+  // while the worker is still waiting for the first network response byte.
+  onProgress?.({ stage: 'download', value: 0, overall: 0 })
+
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./zoneWorker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
