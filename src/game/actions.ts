@@ -257,6 +257,13 @@ export function enterOrExitVehicle(): void {
 }
 
 const CAR_VOICES: readonly CarVoiceMode[] = ['OFF', 'SUBARU_BOXER', 'POLICE_V8']
+export function toggleNairobiStreetAudio(): void {
+  const state = game()
+  const enabled = !state.streetAudioEnabled
+  state.setStreetAudioEnabled(enabled)
+  state.toast(`Nairobi street audio ${enabled ? 'on' : 'off'}`)
+}
+
 export function cycleCarEngineVoice(): void {
   const state = game()
   const next = CAR_VOICES[(CAR_VOICES.indexOf(state.carVoice) + 1) % CAR_VOICES.length]
@@ -284,6 +291,8 @@ function onTap(action: TapAction): void {
       return toggleCamera()
     case 'engineVoice':
       return cycleCarEngineVoice()
+    case 'streetAudio':
+      return toggleNairobiStreetAudio()
     case 'hud':
       return toggleHud()
     case 'quality':

@@ -21,6 +21,7 @@ import { Expressway } from './Expressway'
 import { Kicc } from './Kicc'
 import { KiccVisit } from './KiccVisit'
 import { KiccLiftWithPassenger } from './KiccLiftWithPassenger'
+import { NairobiStreetProps } from './NairobiStreetProps'
 import { Eurocopter5YTXM } from './Eurocopter5YTXM'
 import { NairobiSkylineBuildings } from './NairobiSkylineBuildings'
 import { NairobiDroneTour } from './NairobiDroneTour'
@@ -36,6 +37,7 @@ export function World({ zone, start }: { zone: LoadedZone; start: { x: number; z
   return (
     <group name={`zone:${zone.id}`}>
       <Ground zone={zone} />
+      <NairobiStreetProps zone={zone} />
       <Suspense fallback={null}><Buildings chunks={zone.geometry.chunks} buildings={zone.file.buildings} q={zone.file.q} /></Suspense>
       <RaisedRoads mesh={zone.geometry.raised} />
       <StreetLights roads={zone.file.roads} q={zone.file.q} />

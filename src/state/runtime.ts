@@ -76,6 +76,9 @@ export const runtime = {
     destination: TeleportRequest
   },
 
+  /** Latest active-frame melee strike, consumed once by the pedestrian crowd. */
+  strike: { id: 0, kind: 'punch' as 'punch' | 'kick', x: 0, z: 0, yaw: 0, expiresAt: 0 },
+
   /** A KICC airwing ride is active; the camera follows runtime.player while physics holds the capsule. */
   flight: false,
 

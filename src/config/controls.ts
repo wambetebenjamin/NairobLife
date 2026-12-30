@@ -15,6 +15,7 @@ export type TapAction =
   | 'teleport'
   | 'camera'
   | 'engineVoice'
+  | 'streetAudio'
   | 'hud'
   | 'quality'
   | 'haze'
@@ -55,6 +56,7 @@ export const TAP_KEYS: Record<string, TapAction> = {
   KeyM: 'nganyaMusic',
   KeyB: 'camera',
   KeyV: 'engineVoice',
+  KeyX: 'streetAudio',
   KeyH: 'hud',
   KeyG: 'nganyaRide',
   KeyO: 'quality',
@@ -87,6 +89,7 @@ export const CONTROLS_HELP: readonly ControlsRow[] = [
   { keys: ['C'], label: 'Crouch' },
   { keys: ['T'], label: 'Teleport / map' },
   { keys: ['V'], label: 'Cycle car engine voice' },
+  { keys: ['X'], label: 'Toggle Nairobi street audio' },
   { keys: ['B'], label: 'Camera' },
   { keys: ['[', ']'], label: 'Time of day' },
   { keys: ['L'], label: 'Haze' },
@@ -110,6 +113,7 @@ export const DRIVING_HELP: readonly ControlsRow[] = [
   { keys: ['F'], label: 'Get out' },
   { keys: ['Mouse'], label: 'Look around' },
   { keys: ['V'], label: 'Cycle car engine voice' },
+  { keys: ['X'], label: 'Toggle Nairobi street audio' },
   { keys: ['B'], label: 'Camera' },
   { keys: ['T'], label: 'Teleport / map' }
 ]

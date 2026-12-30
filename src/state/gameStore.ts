@@ -106,6 +106,7 @@ interface GameState {
   nganyaMusic: boolean
   droneTourActive: boolean
   carVoice: CarVoiceMode
+  streetAudioEnabled: boolean
   /** Load progress, 0..1, and what is being loaded, for the loading screen. */
   progress: { value: number; label: string }
   toasts: Toast[]
@@ -130,6 +131,7 @@ interface GameState {
   setNganyaMusic: (playing: boolean) => void
   setDroneTourActive: (active: boolean) => void
   setCarVoice: (voice: CarVoiceMode) => void
+  setStreetAudioEnabled: (enabled: boolean) => void
   setProgress: (value: number, label: string) => void
   updateSettings: (patch: Partial<Settings>) => void
   setAutoQuality: (quality: Exclude<Quality, 'auto'>) => void
@@ -166,6 +168,7 @@ export const useGame = create<GameState>()(
       nganyaMusic: false,
       droneTourActive: false,
       carVoice: 'OFF',
+      streetAudioEnabled: false,
       progress: { value: 0, label: '' },
       toasts: [],
       autoQuality: guessQuality(),
@@ -194,6 +197,7 @@ export const useGame = create<GameState>()(
       setNganyaMusic: (nganyaMusic) => set({ nganyaMusic }),
       setDroneTourActive: (droneTourActive) => set({ droneTourActive }),
       setCarVoice: (carVoice) => set({ carVoice }),
+      setStreetAudioEnabled: (streetAudioEnabled) => set({ streetAudioEnabled }),
       setProgress: (value, label) => set({ progress: { value, label } }),
       updateSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch } })),
       setAutoQuality: (autoQuality) => set({ autoQuality }),

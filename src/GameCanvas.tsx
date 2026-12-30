@@ -13,7 +13,7 @@
  */
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
-import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { NeutralToneMapping } from 'three'
 import { CAMERA, PLAYER, START_LANDMARK } from './config/game'
 import { getLandmark } from './config/landmarks'
@@ -36,6 +36,7 @@ import { StepClock } from './world/physics/StepClock'
 import { GamepadPump } from './input/gamepadPump'
 import { CitySound } from './game/CitySound'
 import { useCarEngineVoices } from './audio/useCarEngineVoices'
+import { useNairobiStreetAudio } from './audio/useNairobiStreetAudio'
 import { Pedestrians } from './world/pedestrians/Pedestrians'
 import { StreetFurniture } from './world/furniture/StreetFurniture'
 import type { LoadedZone } from './world/zone/loadZone'
@@ -54,7 +55,28 @@ const FPS_WINDOW_SECONDS = 2
 
 export function GameCanvas({ zone }: { zone: LoadedZone }) {
   const carVoice = useGame((state) => state.carVoice)
+  const streetAudioEnabled = useGame((state) => state.streetAudioEnabled)
+  const muted = useGame((state) => state.settings.muted)
+  const volume = useGame((state) => state.settings.volume)
+  const driving = useGame((state) => state.driving)
+  const guidedRide = useGame((state) => state.ride)
+  const [nearStage, setNearStage] = useState(false)
   useCarEngineVoices(carVoice)
+  useEffect(() => {
+    const stages = zone.file.pois.filter((poi) => poi.k === 'stage').map((poi) => ({ x: poi.x / zone.file.q, z: poi.z / zone.file.q }))
+    const sample = () => {
+      const p = runtime.player
+      setNearStage(stages.some((stage) => Math.hypot(p.x - stage.x, p.z - stage.z) < 65))
+    }
+    sample()
+    const timer = window.setInterval(sample, 900)
+    return () => window.clearInterval(timer)
+  }, [zone])
+  useNairobiStreetAudio({
+    enabled: streetAudioEnabled && !muted && volume > 0,
+    isNearStageOrNganya: nearStage || guidedRide !== null || driving?.kind === 'nganya',
+    volume,
+  })
   const quality = useQuality()
   const paused = useGame((state) => state.phase === 'paused')
   // Antialiasing can only be chosen when the WebGL context is created.
