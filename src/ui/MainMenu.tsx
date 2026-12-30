@@ -53,7 +53,7 @@ export function MainMenu() {
         </div>
         {completedTours > 0 && (
           <p className="menu__progress" aria-label={`${completedTours} ${t('tourStamps')}`}>
-            <span aria-hidden="true">✦</span> {completedTours} {t('tourStamps')}
+            {completedTours} {t('tourStamps')}
           </p>
         )}
 
