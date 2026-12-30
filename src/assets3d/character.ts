@@ -27,6 +27,9 @@ export interface Limbs {
   kneeL: number
   kneeR: number
   splay: number
+  headYaw?: number
+  armTiltL?: number
+  armTiltR?: number
 }
 
 export const STAND: Limbs = {
@@ -163,11 +166,13 @@ export function createCharacter(source: Object3D, height: number): Character {
       if (head) {
         head.bone.parent!.getWorldQuaternion(parentWorld)
         swing.setFromAxisAngle(X, a.head)
+        delta.setFromAxisAngle(Y, a.headYaw ?? 0)
+        swing.multiply(delta)
         head.bone.quaternion.copy(parentWorld.invert()).multiply(swing).multiply(head.restWorld)
       }
-      aim(limbs.armL, a.armL, -0.09)
+      aim(limbs.armL, a.armL, a.armTiltL ?? -0.09)
       aim(limbs.foreL, a.armL + a.elbowL, -0.05)
-      aim(limbs.armR, a.armR, 0.09)
+      aim(limbs.armR, a.armR, a.armTiltR ?? 0.09)
       aim(limbs.foreR, a.armR + a.elbowR, 0.05)
       aim(limbs.legL, a.legL, -a.splay)
       aim(limbs.shinL, a.legL - a.kneeL, -a.splay)

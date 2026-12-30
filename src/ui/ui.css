@@ -253,6 +253,27 @@ kbd {
   font-size: clamp(15px, 1.5vw, 18px);
 }
 
+.menu__garage {
+  display: grid;
+  gap: 6px;
+  margin: 18px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.menu__garage select {
+  width: min(320px, 100%);
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  background: rgba(14, 15, 18, 0.9);
+  font: 600 14px system-ui, sans-serif;
+}
+
 .menu__start {
   display: flex;
   flex-direction: column;

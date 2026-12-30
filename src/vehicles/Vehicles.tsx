@@ -130,6 +130,8 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
     const { fleet, view } = scene
     const dt = Math.min(delta, 0.1)
 
+    view.setPlayerModel(runtime.driving, useGame.getState().settings.playerCarModel)
+
     timers.sort -= delta
     if (timers.sort <= 0 || view.stale) {
       timers.sort = SORT_EVERY

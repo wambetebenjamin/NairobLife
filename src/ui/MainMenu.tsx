@@ -12,6 +12,8 @@ import { useT } from './useT'
 export function MainMenu() {
   const t = useT()
   const openSettings = useGame((state) => state.setSettingsOpen)
+  const updateSettings = useGame((state) => state.updateSettings)
+  const selectedCar = useGame((state) => state.settings.playerCarModel)
   const zone = useGame((state) => state.zone)
   const tourActive = useCityChallenge((state) => state.active)
   const nextStop = useCityChallenge((state) => state.nextStop)
@@ -38,6 +40,19 @@ export function MainMenu() {
           <GameName />
         </h1>
         <p className="menu__tagline">{t('tagline')}</p>
+
+        <label className="menu__garage">
+          <span>Choose your car</span>
+          <select
+            value={selectedCar}
+            onChange={(event) => updateSettings({ playerCarModel: event.target.value as typeof selectedCar })}
+            aria-label="Choose your car"
+          >
+            <option value="player_hypercar">Hypercar GT</option>
+            <option value="customizable_hypercar">Hypercar RS</option>
+            <option value="bugatti">Bugatti Mistral</option>
+          </select>
+        </label>
 
         <button className="menu__start" onClick={startGame} autoFocus>
           <span>{tourActive ? t('resumeTour') : t('play')}</span>

@@ -289,14 +289,13 @@ export interface WalkPose {
   bob: number
   /** How much the shoulders have twisted against the hips, radians. */
   twist: number
+  /** Optional shoulder abduction for a wave or conversational gesture. */
+  armTiltL?: number
+  armTiltR?: number
+  headYaw?: number
 }
 
 const TAU = Math.PI * 2
-
-/** A smooth pulse in [0, 1]: 0 at both ends, 1 in the middle. */
-function pulse(t: number): number {
-  return Math.sin(Math.PI * Math.max(0, Math.min(1, t))) ** 2
-}
 
 /**
  * The pose of a walking person at `phase`, in [0, 1). `speed` in m/s changes how far the
@@ -310,9 +309,9 @@ export function walkPose(phase: number, speed = 1.2): WalkPose {
 
   // A knee bends only as its leg comes through, and most on the swing-forward half.
   const kneeOf = (t: number) => {
-    const s = Math.sin(t * TAU)
-    const bend = Math.max(0, s) * 0.9 + Math.max(0, -s) * 0.12
-    return bend * (0.55 + Math.min(1, speed / 2) * 0.5)
+    const swingPhase = Math.sin(t * TAU)
+    const flex = 0.65 + Math.min(1, speed / 2) * 0.5
+    return Math.max(0.05, swingPhase * flex)
   }
 
   return {
@@ -326,8 +325,9 @@ export function walkPose(phase: number, speed = 1.2): WalkPose {
     elbowL: 0.25 + Math.max(0, -left) * 0.45,
     elbowR: 0.25 + Math.max(0, -right) * 0.45,
     // Two rises per stride, over each planted leg.
-    bob: (pulse((((p * 2) % 1) + 1) % 1) - 0.5) * 0.035 * (0.6 + speed * 0.3),
-    twist: left * 0.12,
+    bob: Math.abs(Math.sin(p * TAU)) * 0.045,
+    // The shoulder line twists against the hip/leg drive instead of rotating as a block.
+    twist: -left * 0.12,
   }
 }
 
@@ -346,6 +346,36 @@ export function idlePose(seconds: number, stance: number): WalkPose {
     bob: Math.sin(seconds * 1.3) * 0.004,
     twist: sway * 2,
   }
+}
+
+export type PedestrianRole = 'hailer' | 'vendor' | 'pair'
+
+/** Deterministic social poses layered on the same lightweight instanced skeleton. */
+export function rolePose(pose: WalkPose, role: PedestrianRole | undefined, seconds: number): WalkPose {
+  if (role === 'hailer') {
+    return {
+      ...pose,
+      armR: -0.2 + Math.sin(seconds * 6.2) * 0.16,
+      elbowR: -0.28,
+      armTiltR: 2.45 + Math.sin(seconds * 6.2) * 0.12,
+      headYaw: Math.sin(seconds * 1.5) * 0.2,
+      twist: -0.08,
+    }
+  }
+  if (role === 'vendor') {
+    const gesture = Math.sin(seconds * 2.1)
+    return {
+      ...pose,
+      armL: -0.45 + gesture * 0.12,
+      armR: -0.35 - gesture * 0.12,
+      elbowL: -0.35,
+      elbowR: -0.25,
+      armTiltL: -0.48 + gesture * 0.15,
+      armTiltR: 0.42 - gesture * 0.15,
+      twist: gesture * 0.08,
+    }
+  }
+  return pose
 }
 
 /** A person who is sitting: used at the bus stages and on the matatu benches. */

@@ -41,6 +41,7 @@ import {
   PROPORTIONS,
   STANDARD_HEIGHT,
   idlePose,
+  rolePose,
   partSize,
   strideLength,
   walkPose,
@@ -77,6 +78,7 @@ interface Joint {
   at: [number, number, number]
   turn?: number
   tilt?: number
+  yaw?: number
   part?: PartName
   mesh?: number
   children?: Joint[]
@@ -93,7 +95,7 @@ function skeleton(body: Body, gait: WalkPose, s: number): Joint[] {
   const arm = (side: 0 | 1): Joint => ({
     at: [side === 0 ? -shoulderX : shoulderX, PROPORTIONS.torso * body.height * 0.93, 0],
     turn: side === 0 ? gait.armL : gait.armR,
-    tilt: side === 0 ? -0.05 : 0.05,
+    tilt: side === 0 ? gait.armTiltL ?? -0.05 : gait.armTiltR ?? 0.05,
     part: 'upperArm',
     mesh: side === 0 ? MESH.upperArmL : MESH.upperArmR,
     children: [
@@ -166,6 +168,7 @@ function skeleton(body: Body, gait: WalkPose, s: number): Joint[] {
           at: [0, (PROPORTIONS.torso + PROPORTIONS.neck + PROPORTIONS.head * 0.5) * body.height, 0],
           part: 'head',
           mesh: MESH.head,
+          yaw: gait.headYaw,
           children: [
             ...(body.hasHair
               ? [
@@ -214,6 +217,7 @@ const ONE = new Vector3(1, 1, 1)
 const QUATERNION = new Quaternion()
 const AT = new Matrix4()
 const TURN = new Matrix4()
+const YAW = new Matrix4()
 const TILT = new Matrix4()
 const SCALED = new Matrix4()
 const POSITION = new Vector3()
@@ -382,9 +386,10 @@ export function Pedestrians({
 
       tread.current[i] += path.speed * step
       const reacting = reactionTime.current[i] > 0
-      const gait = pose.walking && !reacting
+      const baseGait = pose.walking && !reacting
         ? walkPose(tread.current[i] / strideLength(path.speed), path.speed)
         : idlePose(elapsed.current + path.seed * 3.1, body.stance)
+      const gait = rolePose(baseGait, path.role, elapsed.current + path.seed * 3.1)
 
       // The root: the person, on the ground, facing along their path.
       scratch.compose(
@@ -456,6 +461,7 @@ function poseJoints(
   for (const joint of joints) {
     const local = nextMatrix().multiplyMatrices(parent, AT.makeTranslation(...joint.at))
     local.multiply(TURN.makeRotationX(joint.turn ?? 0))
+    if (joint.yaw) local.multiply(YAW.makeRotationY(joint.yaw))
     if (joint.tilt) local.multiply(TILT.makeRotationZ(joint.tilt))
 
     if (joint.part && joint.mesh !== undefined) {
