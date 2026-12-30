@@ -48,4 +48,8 @@ class CrashGuard extends Component<{ children: ReactNode }, { failed: boolean }>
     console.error(error)
     useGame.getState().setLoadError(error instanceof Error ? error.message : 'The 3D view stopped working.')
   }
+
+  render(): ReactNode {
+    return this.state.failed ? null : this.props.children
+  }
 }
