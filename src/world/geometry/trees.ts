@@ -35,7 +35,7 @@ import {
 export const TREE_STRIDE = 10
 
 /** The shapes of tree. The numbers are stored in the zone data, so never renumber them. */
-export const TREE_STYLE = { round: 0, acacia: 1, columnar: 2, palm: 3 } as const
+export const TREE_STYLE = { round: 0, acacia: 1, columnar: 2, palm: 3, jacaranda: 4 } as const
 export type TreeStyle = (typeof TREE_STYLE)[keyof typeof TREE_STYLE]
 
 /** Trunk radius at the ground, in metres, for a tree of the given height. */
@@ -58,6 +58,24 @@ export function treeStyle(seed: number): TreeStyle {
 interface Polygon {
   outer: number[]
   holes: number[][]
+}
+
+const JACARANDA_AVENUE = /uhuru highway|harambee avenue|parliament road|city hall way|kenyatta avenue|kicc/i
+
+/** Only existing mapped verge trees beside the named CBD avenues are specialised. */
+function onJacarandaAvenue(x: number, z: number, zone: ZoneFile): boolean {
+  const q = zone.q
+  for (const road of zone.roads) {
+    if (!road.n || !JACARANDA_AVENUE.test(road.n)) continue
+    for (let i = 0; i + 3 < road.p.length; i += 2) {
+      const ax = road.p[i]! / q, az = road.p[i + 1]! / q
+      const bx = road.p[i + 2]! / q, bz = road.p[i + 3]! / q
+      const verge = road.w / 2 + 2.2
+      // Existing tree points are already filtered against road-width clearance by blocked().
+      if (distToSegmentSq(x, z, ax, az, bx, bz) <= (verge + 22) ** 2) return true
+    }
+  }
+  return false
 }
 
 export function scatterTrees(zone: ZoneFile): Float32Array {
@@ -114,23 +132,29 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
     })
     return close
   }
-  const plant = (x: number, z: number, seed: number, wild: boolean) => {
-    const style = treeStyle(seed)
+  const plant = (x: number, z: number, seed: number, wild: boolean, jacaranda = false) => {
+    const style = jacaranda ? TREE_STYLE.jacaranda : treeStyle(seed)
     const height =
-      style === TREE_STYLE.palm
+      style === TREE_STYLE.jacaranda
+        ? 8 + hash01(seed, 31) * 6
+        : style === TREE_STYLE.palm
         ? 9 + hash01(seed, 31) * 7
         : style === TREE_STYLE.columnar
           ? 7 + hash01(seed, 31) * 6
           : 6 + hash01(seed, 31) * (wild ? 9 : 6)
     const radius =
-      style === TREE_STYLE.columnar
+      style === TREE_STYLE.jacaranda
+        ? height * 0.48
+        : style === TREE_STYLE.columnar
         ? height * 0.16
         : style === TREE_STYLE.palm
           ? height * 0.2
           : height * (0.34 + hash01(seed, 32) * 0.12)
     const roll = hash01(seed, 33)
     const base =
-      style === TREE_STYLE.palm
+      style === TREE_STYLE.jacaranda
+        ? pick(TREE_JACARANDA, seed, 34)
+        : style === TREE_STYLE.palm
         ? pick(TREE_GREENS, seed, 34)
         : roll < (wild ? 0.04 : 0.1)
           ? pick(TREE_JACARANDA, seed, 34)
@@ -148,7 +172,7 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
     // Mapped positions are trusted, but not blindly: OpenStreetMap has a few street trees
     // whose node sits in the middle of the carriageway next to them, and a trunk growing out
     // of a traffic lane looks like a bug in this game rather than in the map.
-    if (!tooClose(x, z) && !blocked(x, z)) plant(x, z, i + 1, false)
+    if (!tooClose(x, z) && !blocked(x, z)) plant(x, z, i + 1, false, onJacarandaAvenue(x, z, zone))
   }
 
   zone.areas.forEach((area, index) => {
@@ -531,7 +555,9 @@ export function buildTreeMesh(
     const style = trees[o + 8] as TreeStyle
     const seed = trees[o + 9]
 
-    if (style === TREE_STYLE.palm) {
+    if (style === TREE_STYLE.jacaranda) {
+      jacaranda(builder, x, z, height, radius, seed, leaf)
+    } else if (style === TREE_STYLE.palm) {
       palm(builder, x, z, height, radius, seed, leaf)
     } else if (style === TREE_STYLE.columnar) {
       columnar(builder, x, z, height, radius, seed, leaf)
@@ -613,6 +639,35 @@ function round(
       seed + i * 37,
       tint(leaf, 0.86 + hash01(seed, 130 + i) * 0.28),
     )
+  }
+}
+
+/** Purple/lavender jacaranda blossoms in three canopy tiers and a fallen-petal carpet. */
+function jacaranda(b: MeshBuilder, x: number, z: number, height: number, radius: number, seed: number, _leaf: RGB): void {
+  const purple = hexToLinear('#7652a7')
+  const lavender = hexToLinear('#b49ad8')
+  const deep = hexToLinear('#563b80')
+  // Reuse the proven tapered/forked trunk, tinting its broad canopy violet.
+  round(b, x, z, height, radius, seed, purple)
+  for (let tier = 0; tier < 3; tier++) {
+    const y = height * (0.58 + tier * 0.115)
+    const ringRadius = radius * (0.9 - tier * 0.18)
+    for (let cluster = 0; cluster < 7; cluster++) {
+      const angle = (cluster / 7) * Math.PI * 2 + tier * 0.27 + hash01(seed, 211 + tier) * 0.2
+      const reach = ringRadius * (0.52 + hash01(seed, 220 + cluster + tier * 8) * 0.24)
+      const colour = (cluster + tier) % 3 === 0 ? lavender : (cluster + tier) % 3 === 1 ? purple : deep
+      b.blob(
+        [x + Math.cos(angle) * reach, y + (hash01(seed, 260 + cluster + tier * 9) - 0.5) * radius * 0.16, z + Math.sin(angle) * reach],
+        [radius * 0.27, radius * 0.19, radius * 0.27], seed + 300 + cluster + tier * 11, colour, 0.18,
+      )
+    }
+  }
+  // Flattened blossom disc follows the safe, already road-cleared mapped tree location.
+  b.blob([x, 0.035, z], [radius * 0.72, 0.035, radius * 0.72], seed + 701, hexToLinear('#8c65b5'), 0.06)
+  for (let petal = 0; petal < 12; petal++) {
+    const angle = petal * Math.PI / 6 + hash01(seed, 730 + petal) * 0.18
+    const r = radius * (0.62 + hash01(seed, 750 + petal) * 0.24)
+    b.blob([x + Math.cos(angle) * r, 0.045, z + Math.sin(angle) * r], [0.22, 0.025, 0.12], seed + 770 + petal, petal % 2 ? lavender : purple, 0.12)
   }
 }
 

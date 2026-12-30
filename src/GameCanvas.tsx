@@ -35,6 +35,7 @@ import { Environment } from './world/environment/Environment'
 import { StepClock } from './world/physics/StepClock'
 import { GamepadPump } from './input/gamepadPump'
 import { CitySound } from './game/CitySound'
+import { useCarEngineVoices } from './audio/useCarEngineVoices'
 import { Pedestrians } from './world/pedestrians/Pedestrians'
 import { StreetFurniture } from './world/furniture/StreetFurniture'
 import type { LoadedZone } from './world/zone/loadZone'
@@ -52,6 +53,8 @@ const SLOW_FPS = 30
 const FPS_WINDOW_SECONDS = 2
 
 export function GameCanvas({ zone }: { zone: LoadedZone }) {
+  const carVoice = useGame((state) => state.carVoice)
+  useCarEngineVoices(carVoice)
   const quality = useQuality()
   const paused = useGame((state) => state.phase === 'paused')
   // Antialiasing can only be chosen when the WebGL context is created.

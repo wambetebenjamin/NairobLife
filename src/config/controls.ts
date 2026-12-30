@@ -14,6 +14,7 @@ export type HeldAction = 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'cro
 export type TapAction =
   | 'teleport'
   | 'camera'
+  | 'engineVoice'
   | 'hud'
   | 'quality'
   | 'haze'
@@ -52,7 +53,8 @@ export type MenuAction = 'pause'
 export const TAP_KEYS: Record<string, TapAction> = {
   KeyT: 'teleport',
   KeyM: 'nganyaMusic',
-  KeyV: 'camera',
+  KeyB: 'camera',
+  KeyV: 'engineVoice',
   KeyH: 'hud',
   KeyG: 'nganyaRide',
   KeyO: 'quality',
@@ -84,7 +86,8 @@ export const CONTROLS_HELP: readonly ControlsRow[] = [
   { keys: ['F'], label: 'Drive / get out' },
   { keys: ['C'], label: 'Crouch' },
   { keys: ['T'], label: 'Teleport / map' },
-  { keys: ['V'], label: 'Camera' },
+  { keys: ['V'], label: 'Cycle car engine voice' },
+  { keys: ['B'], label: 'Camera' },
   { keys: ['[', ']'], label: 'Time of day' },
   { keys: ['L'], label: 'Haze' },
   { keys: ['N'], label: 'Toggle day / night' },
@@ -106,6 +109,7 @@ export const DRIVING_HELP: readonly ControlsRow[] = [
   { keys: ['Space'], label: 'Handbrake' },
   { keys: ['F'], label: 'Get out' },
   { keys: ['Mouse'], label: 'Look around' },
-  { keys: ['V'], label: 'Camera' },
-  { keys: ['T'], label: 'Teleport / map' },
+  { keys: ['V'], label: 'Cycle car engine voice' },
+  { keys: ['B'], label: 'Camera' },
+  { keys: ['T'], label: 'Teleport / map' }
 ]

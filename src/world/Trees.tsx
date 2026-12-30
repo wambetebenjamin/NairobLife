@@ -17,7 +17,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three'
 import { useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
-import { TREE_STRIDE, trunkRadius, type TreeChunk, type TreeMesh } from './geometry/trees'
+import { TREE_STRIDE, TREE_STYLE, buildTreeMesh, packTrees, trunkRadius, type TreeChunk, type TreeMesh } from './geometry/trees'
 import { createFoliageMaterial, foliageUniforms } from './materials/foliageMaterial'
 import { useStaticColliders } from './physics/useStaticColliders'
 
@@ -69,7 +69,8 @@ export function Trees({ trees, chunks }: { trees: Float32Array; chunks: TreeChun
       const o = i * TREE_STRIDE
       position.set(trees[o], 0, trees[o + 1])
       // Some sites get one of the uploaded trees instead; DriveScatter swaps them by distance.
-      scale.setScalar(trees[o + 2] / sourceHeight)
+      const jacaranda = trees[o + 8] === TREE_STYLE.jacaranda
+      scale.setScalar(jacaranda ? 0 : trees[o + 2] / sourceHeight)
       rotation.setFromAxisAngle(new Vector3(0, 1, 0), trees[o + 7])
       matrix.compose(position, rotation, scale)
       mesh.setMatrixAt(i, matrix)
@@ -79,6 +80,13 @@ export function Trees({ trees, chunks }: { trees: Float32Array; chunks: TreeChun
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
   }, [trees, count, sourceHeight])
+
+  const jacaranda = useMemo(() => {
+    const indices: number[] = []
+    for (let i = 0; i < count; i++) if (trees[i * TREE_STRIDE + 8] === TREE_STYLE.jacaranda) indices.push(i)
+    const geometry = buildTreeMesh(packTrees(trees, indices))
+    return { wood: toGeometry(geometry.wood), leaves: toGeometry(geometry.leaves) }
+  }, [trees, count])
 
   const assets = useMemo(
     () => ({
@@ -92,6 +100,8 @@ export function Trees({ trees, chunks }: { trees: Float32Array; chunks: TreeChun
     }),
     [chunks],
   )
+
+  useEffect(() => () => { jacaranda.wood.dispose(); jacaranda.leaves.dispose() }, [jacaranda])
 
   useEffect(
     () => () => {
@@ -132,6 +142,8 @@ export function Trees({ trees, chunks }: { trees: Float32Array; chunks: TreeChun
   if (count === 0) return null
   return (
     <group name="trees">
+      <mesh geometry={jacaranda.wood} material={assets.bark} castShadow receiveShadow name="jacaranda-verge-trunks" />
+      <mesh geometry={jacaranda.leaves} material={assets.foliage} castShadow receiveShadow name="jacaranda-blossoms-and-petal-carpets" />
       <DriveTrees trees={trees} base={sourceRef} baseHeight={sourceHeight} />
       <instancedMesh
         ref={sourceRef}

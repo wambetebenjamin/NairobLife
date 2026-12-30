@@ -51,6 +51,7 @@ export function endDriving(): void {
   runtime.driving = -1
   input.consumeJump()
   useGame.getState().setDriving(null)
+  useGame.getState().setCarVoice('OFF')
 }
 
 /** The F key: into the nearest vehicle within reach, or out of the one being driven. */

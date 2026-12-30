@@ -5,6 +5,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Language } from '../config/strings'
+import type { CarVoiceMode } from '../audio/useCarEngineVoices'
 import type { VehicleKind } from '../config/vehicles'
 import type { LoadedZone } from '../world/zone/loadZone'
 
@@ -104,6 +105,7 @@ interface GameState {
   /** Procedural bass synth for the active Nganya ride. */
   nganyaMusic: boolean
   droneTourActive: boolean
+  carVoice: CarVoiceMode
   /** Load progress, 0..1, and what is being loaded, for the loading screen. */
   progress: { value: number; label: string }
   toasts: Toast[]
@@ -127,6 +129,7 @@ interface GameState {
   setRide: (ride: { from: string; to: string } | null) => void
   setNganyaMusic: (playing: boolean) => void
   setDroneTourActive: (active: boolean) => void
+  setCarVoice: (voice: CarVoiceMode) => void
   setProgress: (value: number, label: string) => void
   updateSettings: (patch: Partial<Settings>) => void
   setAutoQuality: (quality: Exclude<Quality, 'auto'>) => void
@@ -162,6 +165,7 @@ export const useGame = create<GameState>()(
       ride: null,
       nganyaMusic: false,
       droneTourActive: false,
+      carVoice: 'OFF',
       progress: { value: 0, label: '' },
       toasts: [],
       autoQuality: guessQuality(),
@@ -189,6 +193,7 @@ export const useGame = create<GameState>()(
       setRide: (ride) => set({ ride, nearVehicle: null }),
       setNganyaMusic: (nganyaMusic) => set({ nganyaMusic }),
       setDroneTourActive: (droneTourActive) => set({ droneTourActive }),
+      setCarVoice: (carVoice) => set({ carVoice }),
       setProgress: (value, label) => set({ progress: { value, label } }),
       updateSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch } })),
       setAutoQuality: (autoQuality) => set({ autoQuality }),

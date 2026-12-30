@@ -4,6 +4,7 @@
  * each action behaves the same wherever it is triggered from.
  */
 import type { TapAction } from '../config/controls'
+import type { CarVoiceMode } from '../audio/useCarEngineVoices'
 import { TIME } from '../config/game'
 import { getLandmark, type Landmark } from '../config/landmarks'
 import { translate, type StringKey } from '../config/strings'
@@ -255,6 +256,14 @@ export function enterOrExitVehicle(): void {
   if (game().phase === 'playing' && !runtime.ride) runtime.enterExit = true
 }
 
+const CAR_VOICES: readonly CarVoiceMode[] = ['OFF', 'SUBARU_BOXER', 'POLICE_V8']
+export function cycleCarEngineVoice(): void {
+  const state = game()
+  const next = CAR_VOICES[(CAR_VOICES.indexOf(state.carVoice) + 1) % CAR_VOICES.length]
+  state.setCarVoice(next)
+  state.toast(`Car voice: ${next === 'OFF' ? 'Off' : next.replace('_', ' ')}`)
+}
+
 export function toggleFullscreen(): void {
   if (document.fullscreenElement) void document.exitFullscreen()
   else void document.documentElement.requestFullscreen?.().catch(() => {})
@@ -273,6 +282,8 @@ function onTap(action: TapAction): void {
       return openTeleport()
     case 'camera':
       return toggleCamera()
+    case 'engineVoice':
+      return cycleCarEngineVoice()
     case 'hud':
       return toggleHud()
     case 'quality':
