@@ -197,6 +197,42 @@ function Lobby() {
   )
 }
 
+function PhotoVisitors() {
+  const flashes = useRef<PointLight[]>([])
+  const visitors = [
+    // Rooftop deck: near the perimeter, safely outside the helipad and lift shaft.
+    { x: -8, y: ROOF_Y, z: 3, yaw: 0.8, roof: true },
+    { x: 9, y: ROOF_Y, z: -2, yaw: -0.7, roof: true },
+    // Courtyard photo spots around the statue plinth and the fountain basin.
+    { x: -49, y: 0, z: 11, yaw: 0.2, roof: false },
+    { x: -35, y: 0, z: 17, yaw: Math.PI, roof: false },
+    { x: -49, y: 0, z: -34, yaw: -0.4, roof: false },
+    { x: -24, y: 0, z: -34, yaw: 2.8, roof: false },
+  ]
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    flashes.current.forEach((light, i) => {
+      if (!light) return
+      const phase = (t + i * 1.13) % 6.2
+      light.intensity = phase > 5.92 ? 42 * Math.sin(((phase - 5.92) / 0.28) * Math.PI) : 0
+    })
+  })
+  return <group name="kicc-photo-visitors">
+    {visitors.map((visitor, i) => <group key={i} position={[visitor.x, visitor.y, visitor.z]} rotation-y={visitor.yaw}>
+      <mesh position={[0, 0.92, 0]} castShadow><capsuleGeometry args={[0.24, 0.72, 4, 8]} /><meshStandardMaterial color={i % 2 ? '#1d4ed8' : '#a33a32'} roughness={0.82} /></mesh>
+      <mesh position={[0, 1.58, 0]} castShadow><sphereGeometry args={[0.18, 12, 10]} /><meshStandardMaterial color="#70482f" roughness={0.75} /></mesh>
+      <mesh position={[0.28, 1.16, 0.2]} rotation={[0.35, 0, -0.4]}><cylinderGeometry args={[0.055, 0.07, 0.52, 8]} /><meshStandardMaterial color="#70482f" /></mesh>
+      <group position={[0.42, 1.38, 0.43]}>
+        <mesh><boxGeometry args={[0.12, 0.2, 0.035]} /><meshStandardMaterial color="#111827" /></mesh>
+        <mesh position={[0, 0, 0.02]}><planeGeometry args={[0.075, 0.13]} /><meshStandardMaterial color="#67e8f9" emissive="#22d3ee" emissiveIntensity={3.2} /></mesh>
+        <pointLight ref={(light) => { if (light) flashes.current[i] = light }} position={[0, 0, 0.12]} color="#dff7ff" intensity={0} distance={visitor.roof ? 11 : 6} />
+      </group>
+      <mesh position={[-0.19, 0.48, 0]} rotation={[0.08, 0, -0.08]}><cylinderGeometry args={[0.1, 0.12, 0.85, 8]} /><meshStandardMaterial color="#202b42" /></mesh>
+      <mesh position={[0.19, 0.48, 0]} rotation={[-0.08, 0, 0.08]}><cylinderGeometry args={[0.1, 0.12, 0.85, 8]} /><meshStandardMaterial color="#202b42" /></mesh>
+    </group>)}
+  </group>
+}
+
 function Roof() {
   return (
     <group position={[1, ROOF_Y, 6]}>
@@ -244,6 +280,7 @@ export function KiccVisit() {
     <group name="kicc-visit">
       <Courtyard />
       <CourtyardFountain />
+      <PhotoVisitors />
       <Lobby />
       <Roof />
     </group>

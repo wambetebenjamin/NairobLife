@@ -129,13 +129,13 @@ export function PlayerModel() {
 
   /** Animation state, smoothed between frames. */
   const anim = useRef({ phase: 0, crouch: 0, air: 0, move: 0, run: 0, ride: 0, time: 0 }).current
-  const combat = useRef<{ move: 'punch' | 'kick' | null; elapsed: number }>({ move: null, elapsed: 0 })
+  const combat = useRef<{ move: 'punch' | 'kick' | null; elapsed: number; hitSent: boolean }>({ move: null, elapsed: 0, hitSent: false })
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || useGame.getState().phase !== 'playing' || runtime.driving >= 0 || runtime.ride || runtime.flight) return
-      if (event.code === 'KeyJ') combat.current = { move: 'punch', elapsed: 0 }
-      if (event.code === 'KeyK') combat.current = { move: 'kick', elapsed: 0 }
+      if (event.code === 'KeyJ') combat.current = { move: 'punch', elapsed: 0, hitSent: false }
+      if (event.code === 'KeyK') combat.current = { move: 'kick', elapsed: 0, hitSent: false }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -261,8 +261,19 @@ export function PlayerModel() {
     const duration = attack.move === 'kick' ? 0.62 : 0.42
     const attackPower = attack.move ? Math.sin(Math.PI * clamp(attack.elapsed / duration, 0, 1)) : 0
     if (attack.move) {
+      if (!attack.hitSent && attack.elapsed >= (attack.move === 'kick' ? 0.16 : 0.11)) {
+        runtime.strike = {
+          id: runtime.strike.id + 1,
+          kind: attack.move,
+          x: p.x,
+          z: p.z,
+          yaw: p.yaw,
+          expiresAt: performance.now() + 180,
+        }
+        attack.hitSent = true
+      }
       attack.elapsed += dt
-      if (attack.elapsed >= duration) combat.current = { move: null, elapsed: 0 }
+      if (attack.elapsed >= duration) combat.current = { move: null, elapsed: 0, hitSent: false }
       torso.current.rotation.y += (attack.move === 'punch' ? -0.22 : -0.12) * attackPower
       if (attack.move === 'punch') {
         armR.current!.rotation.x = lerp(armR.current!.rotation.x, -1.75, attackPower)

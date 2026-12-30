@@ -5,6 +5,7 @@ import {
   Color,
   LinearFilter,
   MeshLambertMaterial,
+  MeshStandardMaterial,
   RepeatWrapping,
   ShaderChunk,
   SRGBColorSpace,
@@ -12,6 +13,7 @@ import {
   Vector4,
 } from 'three'
 import { GROUND } from '../geometry/palette'
+import { createNairobiPBRTextures } from '../nairobiPBRTextures'
 
 /** The line in three.js's lighting code where a spot light's contribution is worked out. */
 export const SPOT_LIGHT_LINE = 'getSpotLightInfo( spotLight, geometryPosition, directLight );'
@@ -159,38 +161,45 @@ float knNoise(vec2 p) {
  * means overlapping layers cannot z-fight: they paint over each other in the order the
  * mesh lists them. The polygon offset wins the depth test against the ground beneath.
  */
-export function createDecalMaterial(): MeshLambertMaterial {
-  // A real tile from the supplied Unity road bundle. It is sampled only on sidewalk
-  // and footway vertex colours; asphalt, crossings, parks and water keep their own paint.
+export function createDecalMaterial(): MeshStandardMaterial {
+  const textures = createNairobiPBRTextures()
   const paving = new Texture()
   paving.colorSpace = SRGBColorSpace
   paving.wrapS = RepeatWrapping
   paving.wrapT = RepeatWrapping
   paving.magFilter = LinearFilter
   paving.minFilter = LinearFilter
-  const material = new MeshLambertMaterial({
+  const material = new MeshStandardMaterial({
     vertexColors: true,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -8,
+    roughness: 0.88,
+    roughnessMap: textures.roughnessMap,
+    bumpMap: textures.roughnessMap,
+    bumpScale: 0.018,
   })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWetness = wetUniforms.uWetness
     shader.uniforms.uSky = wetUniforms.uSky
     shader.uniforms.uDrivePaving = { value: paving }
+    shader.uniforms.uPbrAsphalt = { value: textures.asphaltMap }
+    shader.uniforms.uPbrRoughness = { value: textures.roughnessMap }
+    shader.uniforms.uPbrCabro = { value: textures.cabroMap }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${WET_VERTEX_PARS}\nvarying vec2 vDrivePavingUv;`)
+      .replace('#include <common>', `#include <common>\n${WET_VERTEX_PARS}\nvarying vec2 vDrivePavingUv;\nvarying vec2 vPbrWorldUv;`)
       .replace(
         '#include <begin_vertex>',
         /* glsl */ `#include <begin_vertex>
   vWetView = (modelViewMatrix * vec4(transformed, 1.0)).xyz;
-  vDrivePavingUv = transformed.xz * 0.22;`,
+  vDrivePavingUv = transformed.xz * 0.22;
+  vPbrWorldUv = transformed.xz * 0.055;`,
       )
     shader.fragmentShader = catchHeadlights(shader.fragmentShader)
       .replace(
         '#include <common>',
-        `#include <common>\n${WET_PARS}\nvarying vec2 vDrivePavingUv;\nuniform sampler2D uDrivePaving;`,
+        `#include <common>\n${WET_PARS}\nvarying vec2 vDrivePavingUv;\nvarying vec2 vPbrWorldUv;\nfloat vRoadMask;\nfloat vSidewalkMask;\nuniform sampler2D uDrivePaving;\nuniform sampler2D uPbrAsphalt;\nuniform sampler2D uPbrRoughness;\nuniform sampler2D uPbrCabro;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -200,15 +209,33 @@ export function createDecalMaterial(): MeshLambertMaterial {
       min(distance(diffuseColor.rgb, vec3(0.46, 0.42, 0.36)),
           distance(diffuseColor.rgb, vec3(0.48, 0.40, 0.28))),
       distance(diffuseColor.rgb, vec3(0.50, 0.43, 0.32)));
-    float tileMask = 1.0 - smoothstep(0.045, 0.12, sidewalk);
-    vec3 tile = texture2D(uDrivePaving, vDrivePavingUv).rgb;
-    diffuseColor.rgb = mix(diffuseColor.rgb, tile * 0.72, tileMask * 0.82);
+    vSidewalkMask = 1.0 - smoothstep(0.045, 0.12, sidewalk);
+    float asphalt = min(
+      min(distance(diffuseColor.rgb, vec3(0.078, 0.079, 0.084)),
+          distance(diffuseColor.rgb, vec3(0.063, 0.067, 0.074))),
+      distance(diffuseColor.rgb, vec3(0.107, 0.102, 0.100)));
+    vRoadMask = 1.0 - smoothstep(0.028, 0.075, asphalt);
+    vec3 cabro = texture2D(uPbrCabro, vPbrWorldUv * 2.0).rgb;
+    vec3 asphaltGrain = texture2D(uPbrAsphalt, vPbrWorldUv).rgb;
+    vec3 paintedPaving = texture2D(uDrivePaving, vDrivePavingUv).rgb;
+    diffuseColor.rgb = mix(diffuseColor.rgb, paintedPaving * 0.72, vSidewalkMask * 0.78);
+    diffuseColor.rgb = mix(diffuseColor.rgb, cabro * 1.35, vSidewalkMask * 0.55);
+    diffuseColor.rgb = mix(diffuseColor.rgb, asphaltGrain * 2.2, vRoadMask * 0.72);
   }
   ${WET_FRAGMENT}`,
       )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `#include <roughnessmap_fragment>
+  {
+    roughnessFactor = mix(roughnessFactor, texture2D(uPbrRoughness, vPbrWorldUv).g, vRoadMask);
+    roughnessFactor = mix(roughnessFactor, 0.92, vSidewalkMask);
+  }`,
+      )
   }
-  material.customProgramCacheKey = () => 'kanairo-drive-paving-wet-decal-v2'
+  material.customProgramCacheKey = () => 'kanairo-pbr-road-and-cabro-wet-decal-v3'
   material.userData.drivePaving = paving
+  material.userData.nairobiPbrTextures = textures
   return material
 }
 

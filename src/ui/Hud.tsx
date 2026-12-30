@@ -15,6 +15,8 @@ import { compassPoint, createProjection, formatLatLon, yawToBearingDeg } from '.
 import {
   cycleHaze,
   cycleQuality,
+  cycleCarEngineVoice,
+  toggleNairobiStreetAudio,
   cycleWeather,
   boardNganya,
   toggleNganyaMusic,
@@ -83,6 +85,8 @@ export function Hud() {
   const driving = useGame((state) => state.driving)
   const ride = useGame((state) => state.ride)
   const nganyaMusic = useGame((state) => state.nganyaMusic)
+  const carVoice = useGame((state) => state.carVoice)
+  const streetAudioEnabled = useGame((state) => state.streetAudioEnabled)
   const droneTourActive = useGame((state) => state.droneTourActive)
   const nearVehicle = useGame((state) => state.nearVehicle)
   const tourActive = useCityChallenge((state) => state.active)
@@ -161,7 +165,9 @@ export function Hud() {
         />
         <ToolButton label={sample.night ? 'Day' : 'Night'} hotkey="N" onClick={toggleNight} title="Toggle day and night" />
         <ToolButton label={t('teleport')} hotkey="T" onClick={openTeleport} accent />
-        <ToolButton label="Cam" hotkey="V" onClick={toggleCamera} title="Camera" />
+        <ToolButton label={carVoice === 'OFF' ? 'Voice off' : carVoice === 'SUBARU_BOXER' ? 'Boxer' : 'Police V8'} hotkey="V" onClick={cycleCarEngineVoice} title="Cycle Subaru / Police engine sound" />
+        <ToolButton label={streetAudioEnabled ? 'Street audio on' : 'Street audio off'} hotkey="X" onClick={toggleNairobiStreetAudio} title="Toggle Nairobi street ambience and conductor calls" />
+        <ToolButton label="Cam" hotkey="B" onClick={toggleCamera} title="Camera" />
         <ToolButton label="Nganya" hotkey="G" onClick={boardNganya} title="Board or leave a Nganya ride" />
         <ToolButton label={droneTourActive ? 'Stop tour' : 'Drone'} hotkey="P" onClick={toggleDroneTour} title="Optional Nairobi drone tour" />
         {ride && <ToolButton label={nganyaMusic ? 'Bass' : 'Mute'} hotkey="M" onClick={toggleNganyaMusic} title="Toggle Nganya bass" />}

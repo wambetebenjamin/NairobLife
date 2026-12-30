@@ -81,7 +81,15 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
 
     if (runtime.enterExit) {
       runtime.enterExit = false
+      const before = runtime.driving
       pressEnterExit(fleet)
+      const entered = runtime.driving
+      if (before < 0 && entered >= 0) {
+        const model = scene.view.modelName(entered) ?? ''
+        const voice = model.startsWith('police') ? 'POLICE_V8'
+          : /wrx|forester|outback/.test(model) ? 'SUBARU_BOXER' : 'OFF'
+        useGame.getState().setCarVoice(voice)
+      }
     }
 
     const driven = runtime.driving

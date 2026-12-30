@@ -21,12 +21,20 @@ export function NearPeople({
   elapsed,
   near,
   count,
+  reactionTime,
+  recoilX,
+  recoilZ,
+  reactionYaw,
 }: {
   paths: WalkingPath[]
   bodies: Body[]
   elapsed: RefObject<number>
   near: RefObject<Set<number>>
   count: number
+  reactionTime: RefObject<Float32Array>
+  recoilX: RefObject<Float32Array>
+  recoilZ: RefObject<Float32Array>
+  reactionYaw: RefObject<Float32Array>
 }) {
   const sources = useCharacterSources()
   const group = useMemo(() => new Group(), [])
@@ -66,10 +74,17 @@ export function NearPeople({
         made.set(i, person)
         group.add(person.root)
       }
-      const pose = pedestrianPose(path, t)
+      const basePose = pedestrianPose(path, t)
+      const pose = {
+        ...basePose,
+        x: basePose.x + recoilX.current[i],
+        z: basePose.z + recoilZ.current[i],
+        yaw: reactionTime.current[i] > 0 ? reactionYaw.current[i] : basePose.yaw,
+      }
       const walked = (tread.get(i) ?? 0) + path.speed * Math.min(delta, 0.05)
       tread.set(i, walked)
-      const gait = pose.walking
+      const reacting = reactionTime.current[i] > 0
+      const gait = pose.walking && !reacting
         ? walkPose(walked / strideLength(path.speed), path.speed)
         : idlePose(t + path.seed * 3.1, bodies[i].stance)
       person.root.visible = true

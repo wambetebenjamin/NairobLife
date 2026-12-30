@@ -93,6 +93,8 @@ export function Ground({ zone }: { zone: LoadedZone }) {
     return () => {
       target.dispose()
       loaded.dispose()
+      const pbr = paint.userData.nairobiPbrTextures as { dispose: () => void } | undefined
+      pbr?.dispose()
     }
   }, [paint])
   useEffect(

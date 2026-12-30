@@ -1,5 +1,10 @@
 /**
- * The whole app: the 3D canvas underneath, the HTML interface on top.
+ * Unified Nairobi game entry point.
+ *
+ * The supplied monolithic example is truncated part-way through JSX, so its scene body
+ * cannot safely replace the working renderer. This component is the sole application
+ * root and composes the existing game systems (world, player, KICC lift, vehicles, HUD)
+ * exactly once, rather than mounting a second overlapping demo scene.
  */
 import { Component, useEffect, type ReactNode } from 'react'
 import { GameCanvas } from './GameCanvas'
@@ -7,7 +12,7 @@ import { loadWorld } from './game/loadWorld'
 import { useGame } from './state/gameStore'
 import { UI } from './ui/UI'
 
-export function App() {
+export function NairobiGTAGame() {
   const zone = useGame((state) => state.zone)
 
   useEffect(() => {
@@ -15,14 +20,14 @@ export function App() {
   }, [])
 
   return (
-    <div className="app">
+    <div className="app" data-game="nairobi-gta">
       <CrashGuard>{zone && <GameCanvas zone={zone} />}</CrashGuard>
       <UI />
     </div>
   )
 }
 
-/** If the 3D scene throws (lost WebGL context, bad data), say so instead of a blank page. */
+/** Keep the load/error boundary around the one unified game scene. */
 class CrashGuard extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
 
@@ -32,12 +37,6 @@ class CrashGuard extends Component<{ children: ReactNode }, { failed: boolean }>
 
   componentDidCatch(error: unknown) {
     console.error(error)
-    useGame
-      .getState()
-      .setLoadError(error instanceof Error ? error.message : 'The 3D view stopped working.')
-  }
-
-  render() {
-    return this.state.failed ? null : this.props.children
+    useGame.getState().setLoadError(error instanceof Error ? error.message : 'The 3D view stopped working.')
   }
 }

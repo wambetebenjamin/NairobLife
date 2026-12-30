@@ -5,7 +5,7 @@ import { Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three'
 import { useModels, type ModelParts } from '../assets3d/parts'
 import { useQuality } from '../state/gameStore'
 import { hash01 } from '../core/random'
-import { TREE_STRIDE } from './geometry/trees'
+import { TREE_STRIDE, TREE_STYLE } from './geometry/trees'
 import { PAVEMENT, offsetLine } from './geometry/ground'
 import type { LoadedZone } from './zone/loadZone'
 
@@ -90,8 +90,9 @@ export function DriveTrees({
   const spots = useMemo(() => {
     const list: (Spot & { site: number })[] = []
     for (let i = 0; i < trees.length / TREE_STRIDE; i++) {
-      if (hash01(i, 71) > SHARE) continue
       const o = i * TREE_STRIDE
+      // Keep mapped jacarandas on their bespoke purple multi-tier mesh.
+      if (trees[o + 8] === TREE_STYLE.jacaranda || hash01(i, 71) > SHARE) continue
       const roll = hash01(i, 72)
       const model = roll < 0.45 ? 0 : roll < 0.9 ? 1 : 2
       list.push({

@@ -26,6 +26,7 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
   Quaternion,
@@ -233,8 +234,16 @@ export class FleetView {
         const meshes = loaded.parts.map(({ geometry, material: shared }) => {
           let material = shared
           if (entry.paint && shared.name === 'paint') {
-            const painted = (shared as MeshStandardMaterial).clone()
-            painted.color.set(entry.paint)
+            const source = shared as MeshStandardMaterial
+            const painted = new MeshPhysicalMaterial({
+              color: entry.paint,
+              map: source.map,
+              roughness: source.roughness,
+              metalness: source.metalness,
+              vertexColors: source.vertexColors,
+              clearcoat: 1,
+              clearcoatRoughness: 0.08,
+            })
             this.paints.push(painted)
             material = painted
           }

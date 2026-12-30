@@ -30,6 +30,8 @@ import {
   Vector3,
 } from 'three'
 import { useGame, useQuality } from '../../state/gameStore'
+import { runtime } from '../../state/runtime'
+import { playCombatImpact } from '../../audio/combatImpact'
 import type { LoadedZone } from '../zone/loadZone'
 import {
   BUILD,
@@ -265,11 +267,22 @@ export function Pedestrians({
   const near = useRef(new Set<number>())
   const refs = useRef<(InstancedMesh | null)[]>([])
   const elapsed = useRef(0)
+  /** Crowd response envelopes shared with the close-up character rendering. */
+  const reactionTime = useRef(new Float32Array(paths.length))
+  const recoilX = useRef(new Float32Array(paths.length))
+  const recoilZ = useRef(new Float32Array(paths.length))
+  const reactionYaw = useRef(new Float32Array(paths.length))
+  const lastStrike = useRef(0)
   /** Per person: how far they have walked, so the gait keeps up with the ground. */
   const tread = useRef(new Float32Array(paths.length))
 
   useEffect(() => {
     tread.current = new Float32Array(paths.length)
+    reactionTime.current = new Float32Array(paths.length)
+    recoilX.current = new Float32Array(paths.length)
+    recoilZ.current = new Float32Array(paths.length)
+    reactionYaw.current = new Float32Array(paths.length)
+    lastStrike.current = 0
   }, [paths])
 
   const assets = useMemo(() => {
@@ -311,17 +324,65 @@ export function Pedestrians({
 
     const range = RANGES[quality] ** 2
     let count = 0
+    const strike = runtime.strike
+    if (strike.id !== lastStrike.current) {
+      lastStrike.current = strike.id
+      let landed = false
+      if (performance.now() <= strike.expiresAt) {
+        const fx = -Math.sin(strike.yaw), fz = -Math.cos(strike.yaw)
+        for (let i = 0; i < paths.length; i++) {
+          const pose = pedestrianPose(paths[i], elapsed.current)
+          const dx = pose.x - strike.x, dz = pose.z - strike.z
+          const forward = dx * fx + dz * fz
+          const lateral = Math.abs(dx * fz - dz * fx)
+          const reach = strike.kind === 'kick' ? 2.05 : 1.8
+          const distance = Math.hypot(dx, dz)
+          if (forward > 0 && forward <= reach && lateral < 0.92 && distance <= reach) {
+            reactionTime.current[i] = 0.82
+            const awayX = dx / Math.max(distance, 0.1), awayZ = dz / Math.max(distance, 0.1)
+            recoilX.current[i] = awayX * 0.9
+            recoilZ.current[i] = awayZ * 0.9
+            reactionYaw.current[i] = Math.atan2(-(strike.x - pose.x), -(strike.z - pose.z))
+            landed = true
+            // Nearby pedestrians flinch and shuffle back, then turn toward the commotion.
+            for (let j = 0; j < paths.length; j++) {
+              if (j === i) continue
+              const bystander = pedestrianPose(paths[j], elapsed.current)
+              const bx = bystander.x - pose.x, bz = bystander.z - pose.z
+              const d = Math.hypot(bx, bz)
+              if (d > 0.15 && d < 5.2) {
+                reactionTime.current[j] = Math.max(reactionTime.current[j], 0.48)
+                recoilX.current[j] = (bx / d) * 0.35
+                recoilZ.current[j] = (bz / d) * 0.35
+                reactionYaw.current[j] = Math.atan2(-(strike.x - bystander.x), -(strike.z - bystander.z))
+              }
+            }
+          }
+        }
+      }
+      if (landed) playCombatImpact()
+    }
 
+    const step = Math.min(delta, 0.05)
     for (let i = 0; i < paths.length; i++) {
+      reactionTime.current[i] = Math.max(0, reactionTime.current[i] - step)
+      recoilX.current[i] *= Math.exp(-step * 4.5)
+      recoilZ.current[i] *= Math.exp(-step * 4.5)
       if (near.current.has(i)) continue
       const path = paths[i]
       const body = bodies[i]
-      const pose = pedestrianPose(path, elapsed.current)
+      const basePose = pedestrianPose(path, elapsed.current)
+      const pose = {
+        ...basePose,
+        x: basePose.x + recoilX.current[i],
+        z: basePose.z + recoilZ.current[i],
+        yaw: reactionTime.current[i] > 0 ? reactionYaw.current[i] : basePose.yaw,
+      }
       if ((pose.x - camera.position.x) ** 2 + (pose.z - camera.position.z) ** 2 > range) continue
 
-      const step = Math.min(delta, 0.05)
       tread.current[i] += path.speed * step
-      const gait = pose.walking
+      const reacting = reactionTime.current[i] > 0
+      const gait = pose.walking && !reacting
         ? walkPose(tread.current[i] / strideLength(path.speed), path.speed)
         : idlePose(elapsed.current + path.seed * 3.1, body.stance)
 
@@ -359,6 +420,10 @@ export function Pedestrians({
         elapsed={elapsed}
         near={near}
         count={NEAR_COUNT[quality]}
+        reactionTime={reactionTime}
+        recoilX={recoilX}
+        recoilZ={recoilZ}
+        reactionYaw={reactionYaw}
       />
       {MESHES.map((entry, i) => (
         <instancedMesh
