@@ -170,6 +170,9 @@ function skeleton(body: Body, gait: WalkPose, s: number): Joint[] {
           mesh: MESH.head,
           yaw: gait.headYaw,
           children: [
+            { at: [0, 0, 0], part: 'eyes', mesh: MESH.eyes },
+            { at: [0, 0, 0], part: 'brows', mesh: MESH.brows },
+            { at: [0, 0, 0], part: 'mouth', mesh: MESH.mouth },
             ...(body.hasHair
               ? [
                   {

@@ -27,6 +27,9 @@ export const PARTS = [
   'torso',
   'neck',
   'head',
+  'eyes',
+  'brows',
+  'mouth',
   'hair',
   'upperArm',
   'forearm',
@@ -46,6 +49,9 @@ export const MESHES = [
   { part: 'torso', side: -1 },
   { part: 'neck', side: -1 },
   { part: 'head', side: -1 },
+  { part: 'eyes', side: -1 },
+  { part: 'brows', side: -1 },
+  { part: 'mouth', side: -1 },
   { part: 'hair', side: -1 },
   { part: 'upperArm', side: 0 },
   { part: 'upperArm', side: 1 },
@@ -67,20 +73,23 @@ export const MESH = {
   torso: 0,
   neck: 1,
   head: 2,
-  hair: 3,
-  upperArmL: 4,
-  upperArmR: 5,
-  forearmL: 6,
-  forearmR: 7,
-  handL: 8,
-  handR: 9,
-  thighL: 10,
-  thighR: 11,
-  shinL: 12,
-  shinR: 13,
-  footL: 14,
-  footR: 15,
-  bag: 16,
+  eyes: 3,
+  brows: 4,
+  mouth: 5,
+  hair: 6,
+  upperArmL: 7,
+  upperArmR: 8,
+  forearmL: 9,
+  forearmR: 10,
+  handL: 11,
+  handR: 12,
+  thighL: 13,
+  thighR: 14,
+  shinL: 15,
+  shinR: 16,
+  footL: 17,
+  footR: 18,
+  bag: 19,
 } as const
 
 /** How tall a reference adult is, in metres. Every proportion below is a share of this. */
@@ -206,6 +215,10 @@ export function partSize(part: PartName, body: Body): [number, number, number] {
       ]
     case 'head':
       return [BUILD.headWidth * w * s, PROPORTIONS.head * body.height, BUILD.headDepth * w * s]
+    case 'eyes':
+    case 'brows':
+    case 'mouth':
+      return [BUILD.headWidth * w * s, PROPORTIONS.head * body.height, BUILD.headDepth * w * s]
     case 'hair':
       return [
         BUILD.headWidth * 1.04 * w * s,
@@ -239,6 +252,9 @@ export function jointHeight(part: PartName, body: Body): number {
     case 'neck':
       return JOINTS.neck * s
     case 'head':
+    case 'eyes':
+    case 'brows':
+    case 'mouth':
       return JOINTS.head * s
     case 'hair':
       return (JOINTS.head + PROPORTIONS.head * 0.42) * s
@@ -310,8 +326,8 @@ export function walkPose(phase: number, speed = 1.2): WalkPose {
   // A knee bends only as its leg comes through, and most on the swing-forward half.
   const kneeOf = (t: number) => {
     const swingPhase = Math.sin(t * TAU)
-    const flex = 0.65 + Math.min(1, speed / 2) * 0.5
-    return Math.max(0.05, swingPhase * flex)
+    const bend = Math.max(0, swingPhase) * 0.9 + Math.max(0, -swingPhase) * 0.12
+    return bend * (0.55 + Math.min(1, speed / 2) * 0.5)
   }
 
   return {
