@@ -253,7 +253,8 @@ export function PlayerModel() {
     const armOut = lerp(0.06 + 0.35 * air + 1.5 * falling, RIDE.armOut, ride)
     armL.current!.rotation.z = -armOut
     armR.current!.rotation.z = armOut
-    const elbow = lerp(-0.35 * move - 0.8 * run + 0.35 * crouch, RIDE.elbow, ride)
+    // This rig's positive forearm angle flexes the elbow toward the chest.
+    const elbow = lerp(0.35 * move + 0.8 * run + 0.35 * crouch, RIDE.elbow, ride)
     foreL.current!.rotation.x = elbow + 0.25 * armSwing * Math.max(0, -sin)
     foreR.current!.rotation.x = elbow + 0.25 * armSwing * Math.max(0, sin)
 

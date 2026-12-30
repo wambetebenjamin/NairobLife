@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import { CanvasTexture, DoubleSide, Mesh, MeshStandardMaterial, PointLight, SRGBColorSpace } from 'three'
 import { runtime } from '../state/runtime'
+import { KICC_LOBBY, kiccLobbyWallAngles } from './kiccEntry'
 
 type V = [number, number, number]
 const n = (count: number) => Array.from({ length: count }, (_, i) => i)
@@ -169,13 +170,9 @@ function CourtyardFountain() {
 
 /** Walkable ground-floor foyer joined to the courtyard doors and the existing lift. */
 function Lobby() {
-  const radius = 14.5
-  const segments = 36
-  // The playable entrance is the south-facing courtyard doorway at z=+11.6.
-  // Keep the lobby ring opening aligned with that doorway, not on the west wall.
-  const entranceAngle = Math.PI / 2
-  const wallAngles = n(segments).map((i) => (i / segments) * Math.PI * 2)
-    .filter((angle) => Math.abs(Math.atan2(Math.sin(angle - entranceAngle), Math.cos(angle - entranceAngle))) > 0.48)
+  const { radius, segments } = KICC_LOBBY
+  // The wall-gap angles are shared with the automated walk-through test.
+  const wallAngles = kiccLobbyWallAngles()
   return (
     <group position={[1, 0, 6]} name="kicc-ground-floor-lobby">
       <RigidBody type="fixed" colliders={false}>

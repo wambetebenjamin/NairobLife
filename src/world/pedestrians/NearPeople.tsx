@@ -40,6 +40,7 @@ export function NearPeople({
   const group = useMemo(() => new Group(), [])
   const made = useMemo(() => new Map<number, Character>(), [])
   const tread = useMemo(() => new Map<number, number>(), [])
+  const moveBlend = useMemo(() => new Map<number, number>(), [])
 
   useEffect(() => {
     const chosen = near.current
@@ -84,10 +85,25 @@ export function NearPeople({
       const walked = (tread.get(i) ?? 0) + path.speed * Math.min(delta, 0.05)
       tread.set(i, walked)
       const reacting = reactionTime.current[i] > 0
-      const baseGait = pose.walking && !reacting
-        ? walkPose(walked / strideLength(path.speed), path.speed)
-        : idlePose(t + path.seed * 3.1, bodies[i].stance)
-      const gait = rolePose(baseGait, path.role, t + path.seed * 3.1)
+      const targetMove = pose.walking && !reacting ? 1 : 0
+      const blend = moveBlend.get(i) ?? 0
+      const eased = blend + (targetMove - blend) * (1 - Math.exp(-Math.min(delta, 0.05) / 0.18))
+      moveBlend.set(i, eased)
+      const idle = idlePose(t + path.seed * 3.1, bodies[i].stance)
+      const walking = walkPose(walked / strideLength(path.speed), path.speed)
+      const mix = (a: number, b: number) => a + (b - a) * eased
+      const mixed = {
+        thighL: mix(idle.thighL, walking.thighL), thighR: mix(idle.thighR, walking.thighR),
+        kneeL: mix(idle.kneeL, walking.kneeL), kneeR: mix(idle.kneeR, walking.kneeR),
+        armL: mix(idle.armL, walking.armL), armR: mix(idle.armR, walking.armR),
+        elbowL: mix(idle.elbowL, walking.elbowL), elbowR: mix(idle.elbowR, walking.elbowR),
+        bob: mix(idle.bob, walking.bob), twist: mix(idle.twist, walking.twist),
+        headYaw: idle.headYaw ?? walking.headYaw,
+        armTiltL: idle.armTiltL, armTiltR: idle.armTiltR,
+      }
+      const gait = rolePose(mixed, path.role, t + path.seed * 3.1)
+      const expressive = path.role === 'hailer' || path.role === 'vendor'
+      person.setExpression(expressive ? 'smile' : eased > 0.58 ? 'focused' : 'neutral')
       person.root.visible = true
       person.root.position.set(pose.x, 0, pose.z)
       person.root.rotation.y = pose.yaw
@@ -95,7 +111,8 @@ export function NearPeople({
         {
           ...STAND,
           twist: gait.twist,
-          headYaw: gait.headYaw,
+          head: Math.sin(t * 0.9 + path.seed) * 0.025 + (eased > 0.58 ? 0.025 : 0),
+          headYaw: gait.headYaw ?? Math.sin(t * 0.55 + path.seed * 2) * 0.09,
           armTiltL: gait.armTiltL,
           armTiltR: gait.armTiltR,
           armL: gait.armL,

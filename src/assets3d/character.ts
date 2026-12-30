@@ -5,7 +5,18 @@
  */
 import { useGLTF } from '@react-three/drei'
 import { useMemo } from 'react'
-import { Box3, Group, Matrix4, Mesh, Quaternion, Vector3, type Object3D } from 'three'
+import {
+  Box3,
+  BoxGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Quaternion,
+  SphereGeometry,
+  Vector3,
+  type Object3D,
+} from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { LITE } from './parts'
 
@@ -46,6 +57,19 @@ const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
 const Z = new Vector3(0, 0, 1)
 const DOWN = new Vector3(0, -1, 0)
+
+// Shared facial geometry/materials: close-up characters get expressive features without
+// allocating a fresh set of meshes' geometry for every pedestrian.
+const EYE_WHITE = new SphereGeometry(0.008, 12, 8)
+const IRIS = new SphereGeometry(0.0045, 10, 8)
+const NOSE = new SphereGeometry(0.007, 10, 8)
+const BROW = new BoxGeometry(0.026, 0.004, 0.004)
+const MOUTH = new BoxGeometry(0.012, 0.003, 0.003)
+const WHITE_MAT = new MeshStandardMaterial({ color: '#f4e8d7', roughness: 0.78 })
+const IRIS_MAT = new MeshStandardMaterial({ color: '#21150f', roughness: 0.62 })
+const BROW_MAT = new MeshStandardMaterial({ color: '#251811', roughness: 0.9 })
+const SKIN_FEATURE_MAT = new MeshStandardMaterial({ color: '#70462f', roughness: 0.72 })
+const MOUTH_MAT = new MeshStandardMaterial({ color: '#522b24', roughness: 0.8 })
 const swing = new Quaternion()
 const delta = new Quaternion()
 const parentWorld = new Quaternion()
@@ -57,9 +81,12 @@ interface Joint {
   hang: Quaternion
 }
 
+export type FaceExpression = 'neutral' | 'smile' | 'focused'
+
 export interface Character {
   root: Group
   head: Object3D | undefined
+  setExpression: (expression: FaceExpression) => void
   /** `height` of the hips above standing, in metres; then the limb angles. */
   pose: (limbs: Limbs, lift: number) => void
 }
@@ -121,6 +148,48 @@ export function createCharacter(source: Object3D, height: number): Character {
     legR: joint('RightUpLeg', 'RightLeg'),
     shinR: joint('RightLeg', 'RightFoot'),
   }
+  const face = new Group()
+  face.name = 'expressive-face'
+  face.position.set(0, 0.055, 0.085)
+  const browL = new Mesh(BROW, BROW_MAT)
+  const browR = new Mesh(BROW, BROW_MAT)
+  browL.position.set(-0.026, 0.025, 0.012)
+  browR.position.set(0.026, 0.025, 0.012)
+  const mouthSmile = new Group()
+  const smileParts = [
+    [-0.012, -0.018, -0.12],
+    [0, -0.022, 0],
+    [0.012, -0.018, 0.12],
+  ] as const
+  for (const [x, y, tilt] of smileParts) {
+    const mark = new Mesh(MOUTH, MOUTH_MAT)
+    mark.position.set(x, y, 0.012)
+    mark.rotation.z = tilt
+    mark.scale.x = 1.15
+    mouthSmile.add(mark)
+  }
+  const mouthFocused = new Mesh(new BoxGeometry(0.025, 0.0035, 0.003), MOUTH_MAT)
+  mouthFocused.position.set(0, -0.02, 0.012)
+  mouthFocused.visible = false
+  for (const side of [-1, 1]) {
+    const eye = new Mesh(EYE_WHITE, WHITE_MAT)
+    eye.position.set(side * 0.026, 0.006, 0.012)
+    const iris = new Mesh(IRIS, IRIS_MAT)
+    iris.position.set(side * 0.026, 0.006, 0.019)
+    face.add(eye, iris)
+  }
+  const nose = new Mesh(NOSE, SKIN_FEATURE_MAT)
+  nose.position.set(0, -0.003, 0.02)
+  face.add(browL, browR, nose, mouthSmile, mouthFocused)
+  head?.bone.add(face)
+  const setExpression = (expression: FaceExpression) => {
+    const focused = expression === 'focused'
+    browL.rotation.z = focused ? -0.22 : expression === 'smile' ? 0.06 : 0
+    browR.rotation.z = focused ? 0.22 : expression === 'smile' ? -0.06 : 0
+    mouthSmile.visible = expression === 'smile' || expression === 'neutral'
+    mouthFocused.visible = focused
+  }
+  setExpression('neutral')
   const hipsRest = hips?.bone.position.clone()
   const hipsUp = hips
     ? new Vector3(0, 1, 0)
@@ -141,6 +210,7 @@ export function createCharacter(source: Object3D, height: number): Character {
   return {
     root,
     head: head?.bone,
+    setExpression,
     pose(a, lift) {
       // Solve in the root's frame, then put the root back where it was.
       const position = root.position.clone()

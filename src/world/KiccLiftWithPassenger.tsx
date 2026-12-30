@@ -242,7 +242,7 @@ export function KiccLiftWithPassenger({
 
     const onFloor = active === 'AT_GROUND_OUTSIDE' ? groundY : topY
     const px = position[0]
-    const pz = position[2] + 3.2
+    const pz = position[2]
     const player = runtime.player
     const close = outside && runtime.driving < 0 && !runtime.ride && !runtime.flight &&
       Math.hypot(player.x - px, player.z - pz) < 3.2 && Math.abs(player.y - onFloor) < 2.4
@@ -319,7 +319,7 @@ export function KiccLiftWithPassenger({
       </group>
 
       {near && <Html position={[0, groundY + (phase === 'AT_TOP_OUTSIDE' ? topY - groundY : 0) + 2.4, 3.2]} center>
-        <button type="button" onClick={(event) => { event.stopPropagation(); triggerRide() }} style={{ whiteSpace: 'nowrap', border: 0, borderRadius: 8, padding: '9px 13px', color: 'white', background: 'rgba(12,18,24,.82)', font: '600 14px system-ui', cursor: 'pointer' }}>E · Ride KICC lift</button>
+        <button type="button" onClick={(event) => { event.stopPropagation(); triggerRide() }} style={{ whiteSpace: 'nowrap', border: 0, borderRadius: 8, padding: '9px 13px', color: 'white', background: 'rgba(12,18,24,.82)', font: '600 14px system-ui', cursor: 'pointer' }}>Press E to Ride KICC Lift to Helipad</button>
       </Html>}
     </group>
   )
