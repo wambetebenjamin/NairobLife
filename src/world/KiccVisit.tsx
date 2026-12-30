@@ -139,8 +139,11 @@ function CourtyardFountain() {
 function Lobby() {
   const radius = 14.5
   const segments = 36
+  // The playable entrance is the south-facing courtyard doorway at z=+11.6.
+  // Keep the lobby ring opening aligned with that doorway, not on the west wall.
+  const entranceAngle = Math.PI / 2
   const wallAngles = n(segments).map((i) => (i / segments) * Math.PI * 2)
-    .filter((angle) => Math.abs(Math.atan2(Math.sin(angle - Math.PI), Math.cos(angle - Math.PI))) > 0.48)
+    .filter((angle) => Math.abs(Math.atan2(Math.sin(angle - entranceAngle), Math.cos(angle - entranceAngle))) > 0.48)
   return (
     <group position={[1, 0, 6]} name="kicc-ground-floor-lobby">
       <RigidBody type="fixed" colliders={false}>
@@ -149,16 +152,16 @@ function Lobby() {
           <CuboidCollider key={angle} args={[0.16, 4.8, (2 * Math.PI * radius / segments) * 0.58]}
             position={[Math.cos(angle) * radius, 4.8, Math.sin(angle) * radius]} rotation={[0, -angle, 0]} />
         ))}
-        {/* Entry corridor joins the doors at x=-17.2 to the open west side of the foyer. */}
-        <CuboidCollider args={[4.2, 0.04, 3.2]} position={[-18.2, 0.04, 0]} />
-        {[-3.2, 3.2].map((z) => <CuboidCollider key={z} args={[4.2, 1.8, 0.16]} position={[-18.2, 1.8, z]} />)}
+        {/* Walkable south entrance continues from the courtyard doors through the open wall. */}
+        <CuboidCollider args={[3.2, 0.04, 4.2]} position={[0, 0.04, 18.2]} />
+        {[-3.2, 3.2].map((x) => <CuboidCollider key={x} args={[0.16, 1.8, 4.2]} position={[x, 1.8, 18.2]} />)}
       </RigidBody>
       <mesh position={[0, 0.04, 0]}>
         <cylinderGeometry args={[radius, radius, 0.08, 48]} />
         <meshStandardMaterial color="#d2c7b4" roughness={0.78} />
       </mesh>
-      <mesh position={[-18.2, 0.04, 0]}>
-        <boxGeometry args={[8.4, 0.08, 6.4]} />
+      <mesh position={[0, 0.04, 18.2]}>
+        <boxGeometry args={[6.4, 0.08, 8.4]} />
         <meshStandardMaterial color="#c5b59d" roughness={0.78} />
       </mesh>
       {wallAngles.map((angle) => (

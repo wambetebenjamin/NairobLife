@@ -46,6 +46,9 @@ function chunkBuildings(
   const chunks = new Map<string, { cx: number; cz: number; list: ZoneBuilding[] }>()
   const size = CHUNK_SIZE * file.q
   for (const building of file.buildings) {
+    // KICC is rebuilt as a walkable custom landmark in World.tsx. Keeping its mapped
+    // closed prism here seals the lobby and roof behind an invisible trimesh collider.
+    if (building.n?.includes('Kenyatta International Convention Centre')) continue
     // A building belongs to the chunk its first corner is in. Near enough, and stable.
     const cx = Math.floor(building.p[0] / size)
     const cz = Math.floor(building.p[1] / size)
