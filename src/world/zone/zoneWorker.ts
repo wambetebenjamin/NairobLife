@@ -18,26 +18,41 @@ function post(message: WorkerMessage, transfer: Transferable[] = []): void {
 
 /** Fetch as text, reporting progress as bytes arrive. */
 async function download(url: string, onProgress: (fraction: number) => void): Promise<string> {
-  const response = await fetch(url)
-  if (!response.ok)
-    throw new Error(`Could not download the map (${response.status} ${response.statusText})`)
-  const reader = response.body?.getReader()
-  if (!reader) return response.text()
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 45_000)
+  try {
+    const response = await fetch(url, { signal: controller.signal })
+    if (!response.ok) {
+      throw new Error(`Could not download the map (${response.status} ${response.statusText})`)
+    }
+    const reader = response.body?.getReader()
+    if (!reader) return await response.text()
 
-  // Content-Length is the compressed size when the server gzips, so it is only a rough
-  // guide; fall back to a typical zone size and never report more than "nearly there".
-  const expected = Number(response.headers.get('Content-Length')) || 600_000
-  const decoder = new TextDecoder()
-  let received = 0
-  let text = ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    received += value.byteLength
-    text += decoder.decode(value, { stream: true })
-    onProgress(Math.min(0.95, received / expected))
+    // Content-Length is the compressed size when the server gzips, so it is only a rough
+    // guide; fall back to a typical zone size and never report more than "nearly there".
+    const expected = Number(response.headers.get('Content-Length')) || 600_000
+    const decoder = new TextDecoder()
+    let received = 0
+    let text = ''
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      received += value.byteLength
+      text += decoder.decode(value, { stream: true })
+      onProgress(Math.min(0.95, received / expected))
+    }
+    return text + decoder.decode()
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(
+        'The Nairobi map download timed out after 45 seconds. Check your connection and try again.',
+        { cause: error },
+      )
+    }
+    throw error
+  } finally {
+    clearTimeout(timeout)
   }
-  return text + decoder.decode()
 }
 
 function chunkBuildings(
