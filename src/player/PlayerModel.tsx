@@ -159,8 +159,10 @@ export function PlayerModel() {
       anim.ride = 0
       return
     }
+    // This player root is positioned in world space, never parented under the vehicle.
+    // Copy position/orientation only so a visual vehicle fit can never scale the rider.
+    root.current.scale.set(1, 1, 1)
     if (vehicle) {
-      // Sit square on the bike: turn, tip and lean with it.
       root.current.position.set(vehicle.x, vehicle.y, vehicle.z)
       root.current.rotation.set(vehicle.pitch, vehicle.yaw, vehicle.roll, 'YXZ')
     } else {
@@ -310,6 +312,7 @@ export function PlayerModel() {
       },
       hips.current.position.y - HIP_HEIGHT,
     )
+    root.current.updateMatrixWorld(true)
   })
 
   return (

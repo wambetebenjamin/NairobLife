@@ -29,6 +29,7 @@ import { Fleet, type Pose } from './fleet'
 import type { Placement } from './placement'
 import type { DriveInput } from './sim/vehicleSim'
 import { FleetView, type DrawRanges } from './view/fleetView'
+import { lockVehicleRootScale } from './view/vehicleFit'
 
 /** How far out vehicles are drawn in full, and at all, in metres from the camera. */
 const RANGES: Record<Exclude<Quality, 'auto'>, DrawRanges> = {
@@ -56,8 +57,10 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
 
   useEffect(() => {
     const parent = root.current
+    if (parent) lockVehicleRootScale(parent)
     const fleet = new Fleet(world, rapier, placements)
     const view = new FleetView(fleet, models)
+    lockVehicleRootScale(view.group)
     parent?.add(view.group)
     live.current = { fleet, view }
     expose('fleet', fleet)

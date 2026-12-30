@@ -34,6 +34,7 @@ import {
   type Material,
 } from 'three'
 import { VEHICLE_KINDS, type VehicleKind } from '../../config/vehicles'
+import { lockVehicleRootScale, vehicleFitMatrix } from './vehicleFit'
 import { clamp, damp } from '../../core/math'
 import type { Fleet, Pose, Vehicle } from '../fleet'
 import { buildVehicleModel, buildWheelGeometry, type VehicleModel } from '../models/vehicleModels'
@@ -160,6 +161,7 @@ export class FleetView {
   constructor(fleet: Fleet, uploaded: readonly ModelParts[] = []) {
     this.fleet = fleet
     this.group.name = 'vehicles'
+    lockVehicleRootScale(this.group)
     const total = fleet.vehicles.length
     this.tier = new Uint8Array(total)
     this.slot = new Int32Array(total)
@@ -230,7 +232,6 @@ export class FleetView {
         if (entry.kind !== kind || !loaded) return
         const { spec } = fleet.vehicles.find((v) => v.kind === kind) ?? {}
         if (!spec) return
-        const size = Math.min(spec.length / loaded.size.z, (spec.width * 1.3) / loaded.size.x)
         const meshes = loaded.parts.map(({ geometry, material: shared }) => {
           let material: Material = shared
           if (shared instanceof MeshStandardMaterial) {
@@ -259,7 +260,7 @@ export class FleetView {
           return mesh
         })
         // Models face +z; vehicles drive towards -z.
-        const fit = new Matrix4().makeRotationY(Math.PI).scale(new Vector3(size, size, size).multiplyScalar(entry.scale ?? 1))
+        const fit = vehicleFitMatrix(spec.length, spec.width, loaded.size.x, loaded.size.z, entry.scale ?? 1)
         const item = { model: entry, meshes, fit, count: 0 }
         rack.push(item)
         for (let w = 0; w < entry.weight; w++) turns.push(item)
