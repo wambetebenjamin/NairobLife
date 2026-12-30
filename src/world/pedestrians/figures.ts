@@ -206,6 +206,8 @@ export function partGeometry(part: PartName): PartMesh {
   // applies and fixed where the part is always that material.
   const WHITE: readonly [number, number, number] = [1, 1, 1]
   const SOLE: readonly [number, number, number] = [0.05, 0.05, 0.05]
+  const EYE: readonly [number, number, number] = [1, 1, 1]
+  const DARK: readonly [number, number, number] = [0.035, 0.018, 0.012]
 
   switch (part) {
     // ---- torso: chest to waist, tapering in, with shoulders on top. Unit height, so
@@ -236,6 +238,23 @@ export function partGeometry(part: PartName): PartMesh {
       }
       break
     }
+    case 'eyes':
+      for (const side of [-1, 1]) {
+        b.box([0.2, 0.13, 0.11], EYE, { centre: [side * 0.23, 0.16, 0.57], round: 0.45 })
+        b.box([0.075, 0.09, 0.055], DARK, { centre: [side * 0.23, 0.155, 0.625], round: 0.45 })
+      }
+      break
+    case 'brows':
+      for (const side of [-1, 1]) {
+        b.box([0.21, 0.055, 0.06], DARK, { centre: [side * 0.23, 0.27, 0.56], bevel: 0.35 })
+      }
+      break
+    case 'mouth':
+      // Five short marks form a subtle upturned smile instead of a blank face plane.
+      for (const [x, y] of [[-0.16, -0.18], [-0.08, -0.23], [0, -0.245], [0.08, -0.23], [0.16, -0.18]]) {
+        b.box([0.09, 0.035, 0.035], DARK, { centre: [x, y, 0.575], bevel: 0.35 })
+      }
+      break
     case 'hair': {
       // A cap over the crown and the back of the head.
       b.box([1, 1, 1], WHITE, { centre: [0, 0, -0.05], bevel: 0.45 })
@@ -283,6 +302,9 @@ export function allPartGeometry(): Record<PartName, PartMesh> {
     torso: partGeometry('torso'),
     neck: partGeometry('neck'),
     head: partGeometry('head'),
+    eyes: partGeometry('eyes'),
+    brows: partGeometry('brows'),
+    mouth: partGeometry('mouth'),
     hair: partGeometry('hair'),
     upperArm: partGeometry('upperArm'),
     forearm: partGeometry('forearm'),

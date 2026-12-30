@@ -71,6 +71,11 @@ export function tintOf(part: PartName, body: Body): [number, number, number] {
     case 'head':
     case 'hand':
       return body.skin
+    case 'eyes':
+      return [1, 1, 1]
+    case 'brows':
+    case 'mouth':
+      return [0.035, 0.018, 0.012]
     case 'hair':
       return body.hair
     case 'thigh':

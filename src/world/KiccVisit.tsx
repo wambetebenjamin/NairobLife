@@ -105,13 +105,22 @@ function KiccEntrance() {
       {n(6).map((i) => (
         <Box key={i} at={[1, 0.06, 17 + i * 2.2]} size={[8, 0.12, 2.12]} colour={i % 2 ? '#c8b89f' : '#d5c7b2'} />
       ))}
-      {/* The open glass doors and canopy make the public entrance legible without blocking it. */}
-      <Box at={[-3.5, 2.2, 23]} size={[0.24, 4.4, 0.3]} colour="#b8aa96" />
-      <Box at={[5.5, 2.2, 23]} size={[0.24, 4.4, 0.3]} colour="#b8aa96" />
+      {/* A strong red stone portal sits directly over the walkable lobby opening. */}
+      <Box at={[-3.25, 2.2, 20.55]} size={[0.42, 4.4, 0.6]} colour="#9c2028" />
+      <Box at={[5.25, 2.2, 20.55]} size={[0.42, 4.4, 0.6]} colour="#9c2028" />
+      <Box at={[1, 4.45, 20.55]} size={[9, 0.4, 0.65]} colour="#9c2028" />
       <Box at={[1, 4.45, 23]} size={[9.2, 0.35, 4.2]} colour="#8c8173" />
-      {/* Sliding leaves are parked at the sides, leaving a clear central walk-in. */}
-      <Box at={[-2.5, 1.55, 22.9]} size={[0.12, 3.1, 0.12]} colour="#46616a" />
-      <Box at={[4.5, 1.55, 22.9]} size={[0.12, 3.1, 0.12]} colour="#46616a" />
+      {/* Both glazed leaves are swung open against the jambs; the 4 m centre gap stays clear. */}
+      <mesh position={[-1.05, 1.65, 20.62]} rotation={[0, 0.9, 0]}>
+        <boxGeometry args={[2.1, 3.3, 0.1]} />
+        <meshStandardMaterial color="#79a7b2" transparent opacity={0.48} metalness={0.22} roughness={0.18} />
+      </mesh>
+      <mesh position={[3.05, 1.65, 20.62]} rotation={[0, -0.9, 0]}>
+        <boxGeometry args={[2.1, 3.3, 0.1]} />
+        <meshStandardMaterial color="#79a7b2" transparent opacity={0.48} metalness={0.22} roughness={0.18} />
+      </mesh>
+      {/* Contrasting entry mat marks the actual clear path through the open doors. */}
+      <Box at={[1, 0.13, 21.5]} size={[3.8, 0.06, 2.1]} colour="#b8232c" />
       <mesh position={[1, 4.55, 20.82]}>
         <planeGeometry args={[8.8, 0.85]} />
         <meshStandardMaterial map={useMemo(() => words('KICC · MAIN ENTRANCE', '#8f2028', '#f4e7c8', 1024, 128), [])} />
