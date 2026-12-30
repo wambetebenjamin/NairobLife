@@ -55,13 +55,15 @@ const FPS_WINDOW_SECONDS = 2
 
 export function GameCanvas({ zone }: { zone: LoadedZone }) {
   const carVoice = useGame((state) => state.carVoice)
+  const phase = useGame((state) => state.phase)
+  const started = phase !== 'menu'
   const streetAudioEnabled = useGame((state) => state.streetAudioEnabled)
   const muted = useGame((state) => state.settings.muted)
   const volume = useGame((state) => state.settings.volume)
   const driving = useGame((state) => state.driving)
   const guidedRide = useGame((state) => state.ride)
   const [nearStage, setNearStage] = useState(false)
-  useCarEngineVoices(carVoice)
+  useCarEngineVoices(started ? carVoice : 'OFF')
   useEffect(() => {
     const stages = zone.file.pois.filter((poi) => poi.k === 'stage').map((poi) => ({ x: poi.x / zone.file.q, z: poi.z / zone.file.q }))
     const sample = () => {
@@ -73,7 +75,7 @@ export function GameCanvas({ zone }: { zone: LoadedZone }) {
     return () => window.clearInterval(timer)
   }, [zone])
   useNairobiStreetAudio({
-    enabled: streetAudioEnabled && !muted && volume > 0,
+    enabled: started && streetAudioEnabled && !muted && volume > 0,
     isNearStageOrNganya: nearStage || guidedRide !== null || driving?.kind === 'nganya',
     volume,
   })
@@ -122,7 +124,7 @@ export function GameCanvas({ zone }: { zone: LoadedZone }) {
               not wait for every vehicle, pedestrian and prop GLB to finish downloading. */}
           <Suspense fallback={null}><World zone={zone} start={start} /></Suspense>
           <Suspense fallback={null}><StreetFurniture zone={zone} /></Suspense>
-          <Suspense fallback={null}><Pedestrians zone={zone} start={start} /></Suspense>
+          {started && <Suspense fallback={null}><Pedestrians zone={zone} start={start} /></Suspense>}
           <Suspense fallback={null}><Vehicles placements={placements} /></Suspense>
           <Suspense fallback={null}><Traffic zone={zone} start={start} /></Suspense>
           <Suspense fallback={null}><Player start={start} /></Suspense>

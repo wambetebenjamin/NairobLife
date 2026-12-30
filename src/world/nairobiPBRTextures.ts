@@ -8,7 +8,10 @@ export interface NairobiPBRTextures {
 }
 
 /** Procedural surface textures shared by the mapped ground and optional street meshes. */
+let sharedPbrTextures: NairobiPBRTextures | undefined
+
 export function createNairobiPBRTextures(): NairobiPBRTextures {
+  if (sharedPbrTextures) return sharedPbrTextures
   // Unit tests and server rendering have no DOM; use tiny equivalent maps there.
   if (typeof document === 'undefined') {
     const solid = (colour: [number, number, number]) => {
@@ -22,18 +25,19 @@ export function createNairobiPBRTextures(): NairobiPBRTextures {
     const asphaltMap = solid([45, 47, 50])
     const roughnessMap = solid([190, 190, 190])
     const cabroMap = solid([139, 133, 124])
-    return { asphaltMap, roughnessMap, cabroMap, dispose: () => { asphaltMap.dispose(); roughnessMap.dispose(); cabroMap.dispose() } }
+    sharedPbrTextures = { asphaltMap, roughnessMap, cabroMap, dispose: () => undefined }
+    return sharedPbrTextures
   }
   const asphalt = document.createElement('canvas')
   const roughness = document.createElement('canvas')
   const cabro = document.createElement('canvas')
-  asphalt.width = asphalt.height = roughness.width = roughness.height = 512
+  asphalt.width = asphalt.height = roughness.width = roughness.height = 256
   cabro.width = cabro.height = 256
   const a = asphalt.getContext('2d')!
   const r = roughness.getContext('2d')!
   const c = cabro.getContext('2d')!
-  a.fillStyle = '#22252a'; a.fillRect(0, 0, 512, 512)
-  r.fillStyle = 'rgb(190,190,190)'; r.fillRect(0, 0, 512, 512)
+  a.fillStyle = '#22252a'; a.fillRect(0, 0, 256, 256)
+  r.fillStyle = 'rgb(190,190,190)'; r.fillRect(0, 0, 256, 256)
 
   let seed = 0x4e414952
   const random = () => {
@@ -42,21 +46,21 @@ export function createNairobiPBRTextures(): NairobiPBRTextures {
     value = (value ^ (value >>> 14)) >>> 0
     return value / 4294967296
   }
-  for (let i = 0; i < 15000; i++) {
-    const x = random() * 512, y = random() * 512
+  for (let i = 0; i < 4000; i++) {
+    const x = random() * 256, y = random() * 256
     const shade = 26 + Math.floor(random() * 42)
     a.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`; a.fillRect(x, y, 2, 2)
     const value = 145 + Math.floor(random() * 90)
     r.fillStyle = `rgb(${value},${value},${value})`; r.fillRect(x, y, 2, 2)
   }
-  for (const x of [110, 205, 307, 402]) {
-    a.fillStyle = 'rgba(10,12,15,0.24)'; a.fillRect(x - 22, 0, 44, 512)
-    r.fillStyle = 'rgba(120,120,120,0.35)'; r.fillRect(x - 18, 0, 36, 512)
+  for (const x of [56, 102, 154, 202]) {
+    a.fillStyle = 'rgba(10,12,15,0.24)'; a.fillRect(x - 11, 0, 22, 256)
+    r.fillStyle = 'rgba(120,120,120,0.35)'; r.fillRect(x - 9, 0, 18, 256)
   }
   a.strokeStyle = '#111317'; a.lineWidth = 2
   for (let crack = 0; crack < 10; crack++) {
     a.beginPath()
-    let x = random() * 512, y = random() * 512
+    let x = random() * 256, y = random() * 256
     a.moveTo(x, y)
     for (let segment = 0; segment < 5; segment++) {
       x += (random() - 0.5) * 50; y += random() * 45; a.lineTo(x, y)
@@ -81,10 +85,12 @@ export function createNairobiPBRTextures(): NairobiPBRTextures {
   const cabroMap = new CanvasTexture(cabro)
   cabroMap.wrapS = cabroMap.wrapT = RepeatWrapping
   cabroMap.colorSpace = SRGBColorSpace
-  return {
+  sharedPbrTextures = {
     asphaltMap,
     roughnessMap,
     cabroMap,
-    dispose: () => { asphaltMap.dispose(); roughnessMap.dispose(); cabroMap.dispose() },
+    // Shared module-lifetime textures stay valid across React StrictMode remounts.
+    dispose: () => undefined,
   }
+  return sharedPbrTextures
 }

@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import { CanvasTexture, DoubleSide, Mesh, MeshStandardMaterial, PointLight, SRGBColorSpace } from 'three'
 import { runtime } from '../state/runtime'
-import { KICC_LOBBY, kiccLobbyWallAngles } from './kiccEntry'
+import { KICC_ENTRY_APRON, KICC_LOBBY, kiccLobbyWallAngles } from './kiccEntry'
 
 type V = [number, number, number]
 const n = (count: number) => Array.from({ length: count }, (_, i) => i)
@@ -182,7 +182,11 @@ function Lobby() {
             position={[Math.cos(angle) * radius, 4.8, Math.sin(angle) * radius]} rotation={[0, -angle, 0]} />
         ))}
         {/* Walkable south entrance continues from the courtyard doors through the open wall. */}
-        <CuboidCollider args={[3.2, 0.04, 4.2]} position={[0, 0.04, 18.2]} />
+        {/* Continuous low-step apron joins the outdoor threshold to the circular lobby floor. */}
+        <CuboidCollider
+          args={[KICC_ENTRY_APRON.halfWidth, KICC_ENTRY_APRON.halfHeight, KICC_ENTRY_APRON.halfDepth]}
+          position={[0, KICC_ENTRY_APRON.centerY, KICC_ENTRY_APRON.centerZ]}
+        />
         {[-3.2, 3.2].map((x) => <CuboidCollider key={x} args={[0.16, 1.8, 4.2]} position={[x, 1.8, 18.2]} />)}
       </RigidBody>
       <mesh position={[0, 0.04, 0]}>

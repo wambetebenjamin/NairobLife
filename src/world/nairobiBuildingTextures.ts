@@ -1,4 +1,4 @@
-import { CanvasTexture, SRGBColorSpace, RepeatWrapping, type MeshPhysicalMaterial } from 'three'
+import { CanvasTexture, SRGBColorSpace, RepeatWrapping, type MeshStandardMaterial } from 'three'
 
 export interface FacadeTextureSet {
   map: CanvasTexture
@@ -6,12 +6,15 @@ export interface FacadeTextureSet {
   emissiveMap: CanvasTexture
 }
 
-function texture(draw: (ctx: CanvasRenderingContext2D) => void, size = 512, colour = true): CanvasTexture {
+function texture(draw: (ctx: CanvasRenderingContext2D) => void, size = 256, colour = true): CanvasTexture {
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
   const ctx = canvas.getContext('2d')
-  if (ctx) draw(ctx)
+  if (ctx) {
+    ctx.scale(size / 512, size / 512)
+    draw(ctx)
+  }
   const result = new CanvasTexture(canvas)
   result.wrapS = result.wrapT = RepeatWrapping
   if (colour) result.colorSpace = SRGBColorSpace
@@ -28,10 +31,13 @@ function random(seed: number) {
 }
 
 /** Reusable, tileable texture atlases for Nairobi office and commercial facades. */
+let sharedFacadeTextures: Record<'glass' | 'concrete', FacadeTextureSet> | undefined
+
 export function createNairobiFacadeTextures(): Record<'glass' | 'concrete', FacadeTextureSet> {
-  const glass = createFacade('glass')
-  const concrete = createFacade('concrete')
-  return { glass, concrete }
+  if (!sharedFacadeTextures) {
+    sharedFacadeTextures = { glass: createFacade('glass'), concrete: createFacade('concrete') }
+  }
+  return sharedFacadeTextures
 }
 
 function createFacade(kind: 'glass' | 'concrete'): FacadeTextureSet {
@@ -77,7 +83,7 @@ function createFacade(kind: 'glass' | 'concrete'): FacadeTextureSet {
     } else {
       c.fillStyle = '#626262'; for (let y = 0; y < 512; y += 64) for (let x = 0; x < 512; x += 128) c.fillRect(x + 15, y + 13, 98, 38)
     }
-  }, 512, false)
+  }, 256, false)
   const emissiveMap = texture((c) => {
     c.fillStyle = '#000'; c.fillRect(0, 0, 512, 512)
     if (kind === 'glass') {
@@ -88,12 +94,12 @@ function createFacade(kind: 'glass' | 'concrete'): FacadeTextureSet {
     } else {
       c.fillStyle = '#9b6730'; c.fillRect(8, 455, 496, 49)
     }
-  }, 512, false)
+  }, 256, false)
   return { map, roughnessMap, emissiveMap }
 }
 
 /** Use on facade materials; callers animate emissiveIntensity with the world's night level. */
-export function applyFacadeTextures(material: MeshPhysicalMaterial, set: FacadeTextureSet): void {
+export function applyFacadeTextures(material: MeshStandardMaterial, set: FacadeTextureSet): void {
   material.map = set.map
   material.roughnessMap = set.roughnessMap
   material.emissiveMap = set.emissiveMap
@@ -101,7 +107,5 @@ export function applyFacadeTextures(material: MeshPhysicalMaterial, set: FacadeT
   material.emissiveIntensity = 0
   material.roughness = 0.38
   material.metalness = 0.38
-  material.clearcoat = 0.85
-  material.clearcoatRoughness = 0.18
   material.needsUpdate = true
 }
