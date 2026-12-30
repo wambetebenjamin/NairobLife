@@ -313,6 +313,22 @@ export interface WalkPose {
 
 const TAU = Math.PI * 2
 
+/** Smoothly blend standing and walking poses; `weight` is clamped to [0, 1]. */
+export function blendWalkPose(idle: WalkPose, walking: WalkPose, weight: number): WalkPose {
+  const t = Math.max(0, Math.min(1, weight))
+  const mix = (a = 0, b = 0) => a + (b - a) * t
+  return {
+    thighL: mix(idle.thighL, walking.thighL), thighR: mix(idle.thighR, walking.thighR),
+    kneeL: mix(idle.kneeL, walking.kneeL), kneeR: mix(idle.kneeR, walking.kneeR),
+    armL: mix(idle.armL, walking.armL), armR: mix(idle.armR, walking.armR),
+    elbowL: mix(idle.elbowL, walking.elbowL), elbowR: mix(idle.elbowR, walking.elbowR),
+    bob: mix(idle.bob, walking.bob), twist: mix(idle.twist, walking.twist),
+    headYaw: idle.headYaw === undefined && walking.headYaw === undefined ? undefined : mix(idle.headYaw, walking.headYaw),
+    armTiltL: idle.armTiltL === undefined && walking.armTiltL === undefined ? undefined : mix(idle.armTiltL, walking.armTiltL),
+    armTiltR: idle.armTiltR === undefined && walking.armTiltR === undefined ? undefined : mix(idle.armTiltR, walking.armTiltR),
+  }
+}
+
 /**
  * The pose of a walking person at `phase`, in [0, 1). `speed` in m/s changes how far the
  * limbs swing: a stroll is short and lazy, a dash is long and high.
@@ -372,7 +388,7 @@ export function rolePose(pose: WalkPose, role: PedestrianRole | undefined, secon
     return {
       ...pose,
       armR: -0.2 + Math.sin(seconds * 6.2) * 0.16,
-      elbowR: -0.28,
+      elbowR: 0.28,
       armTiltR: 2.45 + Math.sin(seconds * 6.2) * 0.12,
       headYaw: Math.sin(seconds * 1.5) * 0.2,
       twist: -0.08,
@@ -384,8 +400,8 @@ export function rolePose(pose: WalkPose, role: PedestrianRole | undefined, secon
       ...pose,
       armL: -0.45 + gesture * 0.12,
       armR: -0.35 - gesture * 0.12,
-      elbowL: -0.35,
-      elbowR: -0.25,
+      elbowL: 0.35,
+      elbowR: 0.25,
       armTiltL: -0.48 + gesture * 0.15,
       armTiltR: 0.42 - gesture * 0.15,
       twist: gesture * 0.08,

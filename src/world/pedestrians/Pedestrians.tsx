@@ -35,6 +35,7 @@ import { playCombatImpact } from '../../audio/combatImpact'
 import type { LoadedZone } from '../zone/loadZone'
 import {
   BUILD,
+  blendWalkPose,
   JOINTS,
   MESH,
   MESHES,
@@ -282,9 +283,11 @@ export function Pedestrians({
   const lastStrike = useRef(0)
   /** Per person: how far they have walked, so the gait keeps up with the ground. */
   const tread = useRef(new Float32Array(paths.length))
+  const moveBlend = useRef(new Float32Array(paths.length))
 
   useEffect(() => {
     tread.current = new Float32Array(paths.length)
+    moveBlend.current = new Float32Array(paths.length)
     reactionTime.current = new Float32Array(paths.length)
     recoilX.current = new Float32Array(paths.length)
     recoilZ.current = new Float32Array(paths.length)
@@ -389,10 +392,16 @@ export function Pedestrians({
 
       tread.current[i] += path.speed * step
       const reacting = reactionTime.current[i] > 0
-      const baseGait = pose.walking && !reacting
-        ? walkPose(tread.current[i] / strideLength(path.speed), path.speed)
-        : idlePose(elapsed.current + path.seed * 3.1, body.stance)
-      const gait = rolePose(baseGait, path.role, elapsed.current + path.seed * 3.1)
+      const targetMove = pose.walking && !reacting ? 1 : 0
+      moveBlend.current[i] += (targetMove - moveBlend.current[i]) *
+        (1 - Math.exp(-step / 0.18))
+      const idle = idlePose(elapsed.current + path.seed * 3.1, body.stance)
+      const walking = walkPose(tread.current[i] / strideLength(path.speed), path.speed)
+      const gait = rolePose(
+        blendWalkPose(idle, walking, moveBlend.current[i]),
+        path.role,
+        elapsed.current + path.seed * 3.1,
+      )
 
       // The root: the person, on the ground, facing along their path.
       scratch.compose(

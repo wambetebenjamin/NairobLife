@@ -5,6 +5,8 @@
  * bump into (and what you can stand on, if you find a way up).
  */
 import { useEffect, useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { runtime } from '../state/runtime'
 import { useGLTF } from '@react-three/drei'
 import { Box3, Vector3 } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -19,7 +21,19 @@ export function Buildings({ chunks, buildings, q }: { chunks: BuildingChunk[]; b
   const geometries = useMemo(() => chunks.map((chunk) => toBufferGeometry(chunk.mesh)), [chunks])
 
   useEffect(() => () => geometries.forEach((geometry) => geometry.dispose()), [geometries])
-  useEffect(() => () => material.dispose(), [material])
+  useEffect(() => () => {
+    const sets = material.userData.facadeTextures as ReturnType<typeof import('./nairobiBuildingTextures').createNairobiFacadeTextures> | undefined
+    if (sets) for (const set of Object.values(sets)) {
+      set.map.dispose()
+      set.roughnessMap.dispose()
+      set.emissiveMap.dispose()
+    }
+    material.dispose()
+  }, [material])
+
+  useFrame(() => {
+    material.emissiveIntensity = Math.max(0, Math.min(1, runtime.night)) * 1.4
+  })
 
   useStaticColliders(
     (rapier) =>
