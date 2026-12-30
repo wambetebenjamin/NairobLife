@@ -301,7 +301,7 @@ function CityTourPanel() {
           <strong>{t('cityTour')}</strong>
         </div>
         <span className="city-tour__stamps" title={t('cityTourSaved')}>
-          ✦ {completedTours}
+          {completedTours}
         </span>
       </div>
       {active ? (

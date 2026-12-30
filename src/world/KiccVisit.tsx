@@ -96,7 +96,30 @@ function Courtyard() {
   )
 }
 
-/** An octagonal fountain in the KICC courtyard, lit and animated on the existing clock. */
+
+/** South-facing entrance aligned with the open doorway in the ground-floor lobby. */
+function KiccEntrance() {
+  return (
+    <group name="kicc-main-entrance">
+      {/* A short paved approach leads directly to the lobby opening at z=+14.5. */}
+      {n(6).map((i) => (
+        <Box key={i} at={[1, 0.06, 17 + i * 2.2]} size={[8, 0.12, 2.12]} colour={i % 2 ? '#c8b89f' : '#d5c7b2'} />
+      ))}
+      {/* The open glass doors and canopy make the public entrance legible without blocking it. */}
+      <Box at={[-3.5, 2.2, 23]} size={[0.24, 4.4, 0.3]} colour="#b8aa96" />
+      <Box at={[5.5, 2.2, 23]} size={[0.24, 4.4, 0.3]} colour="#b8aa96" />
+      <Box at={[1, 4.45, 23]} size={[9.2, 0.35, 4.2]} colour="#8c8173" />
+      {/* Sliding leaves are parked at the sides, leaving a clear central walk-in. */}
+      <Box at={[-2.5, 1.55, 22.9]} size={[0.12, 3.1, 0.12]} colour="#46616a" />
+      <Box at={[4.5, 1.55, 22.9]} size={[0.12, 3.1, 0.12]} colour="#46616a" />
+      <mesh position={[1, 4.55, 20.82]}>
+        <planeGeometry args={[8.8, 0.85]} />
+        <meshStandardMaterial map={useMemo(() => words('KICC · MAIN ENTRANCE', '#8f2028', '#f4e7c8', 1024, 128), [])} />
+      </mesh>
+    </group>
+  )
+}
+
 function CourtyardFountain() {
   const plume = useRef<Mesh>(null)
   const ripple = useRef<Mesh>(null)
@@ -279,6 +302,7 @@ export function KiccVisit() {
   return (
     <group name="kicc-visit">
       <Courtyard />
+      <KiccEntrance />
       <CourtyardFountain />
       <PhotoVisitors />
       <Lobby />
