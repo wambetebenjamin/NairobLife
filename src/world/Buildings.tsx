@@ -21,15 +21,7 @@ export function Buildings({ chunks, buildings, q }: { chunks: BuildingChunk[]; b
   const geometries = useMemo(() => chunks.map((chunk) => toBufferGeometry(chunk.mesh)), [chunks])
 
   useEffect(() => () => geometries.forEach((geometry) => geometry.dispose()), [geometries])
-  useEffect(() => () => {
-    const sets = material.userData.facadeTextures as ReturnType<typeof import('./nairobiBuildingTextures').createNairobiFacadeTextures> | undefined
-    if (sets) for (const set of Object.values(sets)) {
-      set.map.dispose()
-      set.roughnessMap.dispose()
-      set.emissiveMap.dispose()
-    }
-    material.dispose()
-  }, [material])
+  useEffect(() => () => material.dispose(), [material])
 
   useFrame(() => {
     material.emissiveIntensity = Math.max(0, Math.min(1, runtime.night)) * 1.4

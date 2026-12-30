@@ -403,9 +403,9 @@ class SubMesh {
    * A lumpy blob of leaves: an icosahedron stretched to the given radii, its corners
    * pushed in and out by a seeded jitter, and coloured a little darker underneath and
    * lighter on top. Overlapping a handful of these is what makes a canopy read as
-   * foliage rather than as a ball.
+   * foliage rather than as a ball. A restrained wobble keeps the foliage silhouette smooth.
    */
-  blob(centre: P, radii: P, seed: number, colour: RGB, jitter = 0.32): void {
+  blob(centre: P, radii: P, seed: number, colour: RGB, jitter = 0.08): void {
     const base: number[] = []
     for (let v = 0; v < ICO_VERTICES.length; v++) {
       const unit = normalise(ICO_VERTICES[v])
@@ -644,31 +644,22 @@ function round(
 
 /** Purple/lavender jacaranda blossoms in three canopy tiers and a fallen-petal carpet. */
 function jacaranda(b: MeshBuilder, x: number, z: number, height: number, radius: number, seed: number, _leaf: RGB): void {
-  const purple = hexToLinear('#7652a7')
-  const lavender = hexToLinear('#b49ad8')
-  const deep = hexToLinear('#563b80')
-  // Reuse the proven tapered/forked trunk, tinting its broad canopy violet.
-  round(b, x, z, height, radius, seed, purple)
-  for (let tier = 0; tier < 3; tier++) {
-    const y = height * (0.58 + tier * 0.115)
-    const ringRadius = radius * (0.9 - tier * 0.18)
-    for (let cluster = 0; cluster < 7; cluster++) {
-      const angle = (cluster / 7) * Math.PI * 2 + tier * 0.27 + hash01(seed, 211 + tier) * 0.2
-      const reach = ringRadius * (0.52 + hash01(seed, 220 + cluster + tier * 8) * 0.24)
-      const colour = (cluster + tier) % 3 === 0 ? lavender : (cluster + tier) % 3 === 1 ? purple : deep
-      b.blob(
-        [x + Math.cos(angle) * reach, y + (hash01(seed, 260 + cluster + tier * 9) - 0.5) * radius * 0.16, z + Math.sin(angle) * reach],
-        [radius * 0.27, radius * 0.19, radius * 0.27], seed + 300 + cluster + tier * 11, colour, 0.18,
-      )
-    }
+  const purple = hexToLinear('#7e22ce')
+  const lavender = hexToLinear('#9333ea')
+  const trunk = trunkRadius(height)
+  const forkY = height * 0.62
+  b.tube([[x, -0.3, z], [x, height * 0.34, z], [x, forkY, z]], [trunk * 1.4, trunk, trunk * 0.7], 8, BARK)
+  // Three clean upper limbs support three overlapping, softly faceted blossom masses.
+  for (let limb = 0; limb < 3; limb++) {
+    const angle = limb * (Math.PI * 2 / 3) + hash01(seed, 211 + limb) * 0.12
+    b.tube([[x, forkY, z], [x + Math.cos(angle) * radius * 0.35, height * 0.8, z + Math.sin(angle) * radius * 0.35]], [trunk * 0.55, trunk * 0.2], 6, BARK)
+    b.blob(
+      [x + Math.cos(angle) * radius * 0.38, height * 0.82, z + Math.sin(angle) * radius * 0.38],
+      [radius * 0.7, radius * 0.34, radius * 0.7], seed + limb * 37, limb === 1 ? lavender : purple, 0.04,
+    )
   }
-  // Flattened blossom disc follows the safe, already road-cleared mapped tree location.
-  b.blob([x, 0.035, z], [radius * 0.72, 0.035, radius * 0.72], seed + 701, hexToLinear('#8c65b5'), 0.06)
-  for (let petal = 0; petal < 12; petal++) {
-    const angle = petal * Math.PI / 6 + hash01(seed, 730 + petal) * 0.18
-    const r = radius * (0.62 + hash01(seed, 750 + petal) * 0.24)
-    b.blob([x + Math.cos(angle) * r, 0.045, z + Math.sin(angle) * r], [0.22, 0.025, 0.12], seed + 770 + petal, petal % 2 ? lavender : purple, 0.12)
-  }
+  // A flat petal disc follows the mapped tree location without a spiky canopy footprint.
+  b.blob([x, 0.035, z], [radius * 0.72, 0.025, radius * 0.72], seed + 701, lavender, 0.02)
 }
 
 /** An acacia: a low fork into two or three long limbs, and a flat umbrella on top. */
@@ -722,7 +713,7 @@ function acacia(
   }
 
   // The umbrella: a wide, flat disc of blobs at the very top.
-  const blobs = 7 + Math.floor(hash01(seed, 60) * 3)
+  const blobs = 3
   for (let i = 0; i < blobs; i++) {
     const angle = hash01(seed, 70 + i) * Math.PI * 2
     const reach = radius * (0.25 + hash01(seed, 80 + i) * 0.75)

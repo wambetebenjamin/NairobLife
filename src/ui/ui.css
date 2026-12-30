@@ -65,12 +65,15 @@ kbd {
 .game-canvas {
   position: absolute !important;
   inset: 0;
+  z-index: 0;
+  pointer-events: auto;
   touch-action: none;
 }
 
 .ui {
   position: absolute;
   inset: 0;
+  z-index: 50;
   pointer-events: none;
   color: var(--text);
   font-size: 14px;
@@ -220,6 +223,8 @@ kbd {
 .menu {
   position: absolute;
   inset: 0;
+  z-index: 50;
+  pointer-events: auto;
   display: flex;
   justify-content: space-between;
   gap: 24px;
@@ -635,6 +640,7 @@ kbd {
 .hud {
   position: absolute;
   inset: 0;
+  z-index: 50;
   pointer-events: none !important;
   transition: opacity 0.2s;
 }
@@ -662,7 +668,7 @@ kbd {
 }
 
 .toolbar {
-  z-index: 6; /* Above the full-screen touch surface, while the rest of the HUD stays transparent. */
+  z-index: 50; /* Above the canvas and touch surface; the rest of the HUD stays transparent. */
   top: calc(var(--pad) + var(--safe-top));
   right: calc(var(--pad) + var(--safe-right));
   display: flex;
