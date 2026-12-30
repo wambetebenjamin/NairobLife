@@ -8,7 +8,7 @@
  */
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { Color, FogExp2, Vector3, type DirectionalLight, type HemisphereLight } from 'three'
+import { Color, FogExp2, Vector3, type AmbientLight, type DirectionalLight, type HemisphereLight } from 'three'
 import { TIME } from '../../config/game'
 import { useGame, useQuality } from '../../state/gameStore'
 import { runtime } from '../../state/runtime'
@@ -54,6 +54,9 @@ export function Environment() {
   const scene = useThree((state) => state.scene)
   const sun = useRef<DirectionalLight>(null)
   const hemisphere = useRef<HemisphereLight>(null)
+  const daylightHemisphere = useRef<HemisphereLight>(null)
+  const daylightAmbient = useRef<AmbientLight>(null)
+  const daylightSun = useRef<DirectionalLight>(null)
   const sky = useMemo(() => createSkyState(), [])
   const weather = useMemo(() => createWeatherState(), [])
   const weatherSetting = useGame((state) => state.settings.weather)
@@ -102,6 +105,10 @@ export function Environment() {
     wetUniforms.uWetness.value = weather.wetness
     wetUniforms.uSky.value.setRGB(sky.horizon[0], sky.horizon[1], sky.horizon[2])
     runtime.night = sky.night
+    const daytime = 1 - sky.night
+    if (daylightHemisphere.current) daylightHemisphere.current.intensity = 1.1 * daytime
+    if (daylightAmbient.current) daylightAmbient.current.intensity = 0.75 * daytime
+    if (daylightSun.current) daylightSun.current.intensity = 1.8 * daytime
 
     fog.color.setRGB(sky.horizon[0], sky.horizon[1], sky.horizon[2])
     fog.density = sky.fogDensity
@@ -154,6 +161,9 @@ export function Environment() {
       <Sky sky={sky} clouds={quality !== 'low'} />
       <Rain intensity={weather.intensity} />
       <hemisphereLight ref={hemisphere} />
+      <hemisphereLight ref={daylightHemisphere} args={['#dbeafe', '#78716c', 0]} />
+      <ambientLight ref={daylightAmbient} intensity={0} />
+      <directionalLight ref={daylightSun} position={[80, 140, 60]} intensity={0} />
       {/* Remounted when quality changes so the shadow map is rebuilt at the new size. */}
       <directionalLight
         key={quality}
