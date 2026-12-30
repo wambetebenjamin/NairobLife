@@ -14,7 +14,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { NeutralToneMapping } from 'three'
+import { ACESFilmicToneMapping } from 'three'
 import { CAMERA, PLAYER, START_LANDMARK } from './config/game'
 import { getLandmark } from './config/landmarks'
 import { translate } from './config/strings'
@@ -100,11 +100,11 @@ export function GameCanvas({ zone }: { zone: LoadedZone }) {
   return (
     <Canvas
       className="game-canvas"
-      shadows="percentage"
+      shadows="soft"
       dpr={Math.min(window.devicePixelRatio || 1, MAX_DPR[quality])}
       // A paused game is a still picture: stop rendering and let the laptop fan rest.
       frameloop={paused ? 'demand' : 'always'}
-      gl={{ antialias, powerPreference: 'high-performance', toneMapping: NeutralToneMapping }}
+      gl={{ antialias, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
       camera={{ fov: CAMERA.fov, near: CAMERA.near, far: CAMERA.far, position: [-520, 150, 210] }}
     >
       <Bindings />

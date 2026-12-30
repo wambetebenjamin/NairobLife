@@ -6,6 +6,7 @@
  * windows. The sun's shadow covers a box that follows the player, so shadows are sharp
  * nearby without rendering the whole city into the shadow map.
  */
+import { Environment as DreiEnvironment } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { Color, FogExp2, Vector3, type AmbientLight, type DirectionalLight, type HemisphereLight } from 'three'
@@ -159,7 +160,9 @@ export function Environment() {
   return (
     <>
       <Sky sky={sky} clouds={quality !== 'low'} />
+      <DreiEnvironment preset="sunset" background={false} />
       <Rain intensity={weather.intensity} />
+      <hemisphereLight args={['#dbeafe', '#78716c', 1.0]} />
       <hemisphereLight ref={hemisphere} />
       <hemisphereLight ref={daylightHemisphere} args={['#dbeafe', '#78716c', 0]} />
       <ambientLight ref={daylightAmbient} intensity={0} />
@@ -168,9 +171,11 @@ export function Environment() {
       <directionalLight
         key={quality}
         ref={sun}
+        position={[80, 140, 60]}
+        intensity={1.6}
         castShadow={!!shadows}
         shadow-mapSize={shadows ? [shadows.mapSize, shadows.mapSize] : [512, 512]}
-        shadow-bias={-0.00012}
+        shadow-bias={-0.0005}
         shadow-normalBias={0.14}
       >
         {shadows && (
