@@ -2,7 +2,7 @@
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CanvasTexture, Group, MeshStandardMaterial, PointLight, SRGBColorSpace, Vector3 } from 'three'
+import { CanvasTexture, Group, MeshPhysicalMaterial, MeshStandardMaterial, PointLight, SRGBColorSpace, Vector3 } from 'three'
 import { input } from '../input/input'
 import { useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
@@ -57,10 +57,10 @@ export function Eurocopter5YTXM() {
 
   const decal = useMemo(makeRegistration, [])
   const mats = useMemo(() => ({
-    white: new MeshStandardMaterial({ color: '#f8fafc', roughness: 0.24, metalness: 0.12 }),
-    black: new MeshStandardMaterial({ color: '#090d14', roughness: 0.2, metalness: 0.62 }),
-    gold: new MeshStandardMaterial({ color: '#ad8b49', roughness: 0.28, metalness: 0.82 }),
-    decal: new MeshStandardMaterial({ map: decal, roughness: 0.24, metalness: 0.1 }),
+    white: new MeshPhysicalMaterial({ color: '#f8fafc', roughness: 0.24, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.08 }),
+    black: new MeshPhysicalMaterial({ color: '#090d14', roughness: 0.2, metalness: 0.62, clearcoat: 1, clearcoatRoughness: 0.08 }),
+    gold: new MeshPhysicalMaterial({ color: '#ad8b49', roughness: 0.28, metalness: 0.82, clearcoat: 1, clearcoatRoughness: 0.08 }),
+    decal: new MeshPhysicalMaterial({ map: decal, roughness: 0.24, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08 }),
     glass: new MeshStandardMaterial({ color: '#111b29', roughness: 0.1, metalness: 0.7, transparent: true, opacity: 0.84 }),
     cabin: new MeshStandardMaterial({ color: '#48505a', roughness: 0.75 }),
     exhaust: new MeshStandardMaterial({ color: '#786047', roughness: 0.34, metalness: 0.86 }),

@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { createNairobiPBRTextures } from './nairobiPBRTextures'
 
 type V3 = [number, number, number]
 
@@ -21,70 +22,14 @@ export function NairobiGTAStreet({
   nightMode = false,
   position = [0, 0, 82],
 }: NairobiGTAStreetProps) {
-  const { asphaltMap, roughnessMap, cabroMap } = useMemo(() => {
-    const asphalt = document.createElement('canvas')
-    const roughness = document.createElement('canvas')
-    const cabro = document.createElement('canvas')
-    asphalt.width = asphalt.height = roughness.width = roughness.height = 512
-    cabro.width = cabro.height = 256
-    const a = asphalt.getContext('2d')!
-    const r = roughness.getContext('2d')!
-    const c = cabro.getContext('2d')!
-    a.fillStyle = '#22252a'; a.fillRect(0, 0, 512, 512)
-    r.fillStyle = 'rgb(190,190,190)'; r.fillRect(0, 0, 512, 512)
-
-    // Fixed seed so textures stay stable across component remounts and builds.
-    let seed = 0x4e414952
-    const random = () => {
-      seed = (Math.imul(seed ^ (seed >>> 15), 1 | seed) + 0x6d2b79f5) | 0
-      let value = Math.imul(seed ^ (seed >>> 7), 61 | seed) ^ seed
-      value = (value ^ (value >>> 14)) >>> 0
-      return value / 4294967296
-    }
-    for (let i = 0; i < 15000; i++) {
-      const x = random() * 512, y = random() * 512
-      const shade = 26 + Math.floor(random() * 42)
-      a.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`; a.fillRect(x, y, 2, 2)
-      const value = 145 + Math.floor(random() * 90)
-      r.fillStyle = `rgb(${value},${value},${value})`; r.fillRect(x, y, 2, 2)
-    }
-    for (const x of [110, 205, 307, 402]) {
-      a.fillStyle = 'rgba(10,12,15,0.24)'; a.fillRect(x - 22, 0, 44, 512)
-      r.fillStyle = 'rgba(120,120,120,0.35)'; r.fillRect(x - 18, 0, 36, 512)
-    }
-    a.strokeStyle = '#111317'; a.lineWidth = 2
-    for (let crack = 0; crack < 10; crack++) {
-      a.beginPath()
-      let x = random() * 512, y = random() * 512
-      a.moveTo(x, y)
-      for (let segment = 0; segment < 5; segment++) {
-        x += (random() - 0.5) * 50; y += random() * 45; a.lineTo(x, y)
-      }
-      a.stroke()
-    }
-    a.fillStyle = '#eab308'; a.fillRect(251, 0, 4, 512); a.fillRect(257, 0, 4, 512)
-    a.fillStyle = '#f8fafc'
-    for (let y = 16; y < 512; y += 85) { a.fillRect(156, y, 4, 42); a.fillRect(352, y, 4, 42) }
-    c.fillStyle = '#8b857c'; c.fillRect(0, 0, 256, 256)
-    for (let row = 0; row < 16; row++) {
-      const offset = (row % 2) * 8
-      for (let col = -1; col < 17; col++) {
-        const tone = 122 + Math.floor(random() * 26)
-        c.fillStyle = `rgb(${tone + 8},${tone},${tone - 6})`
-        c.fillRect(col * 16 + offset + 1, row * 16 + 1, 14, 14)
-      }
-    }
-    const asphaltMap = new THREE.CanvasTexture(asphalt)
-    asphaltMap.wrapS = asphaltMap.wrapT = THREE.RepeatWrapping
-    asphaltMap.repeat.set(1, length / 24); asphaltMap.colorSpace = THREE.SRGBColorSpace
-    const roughnessMap = new THREE.CanvasTexture(roughness)
-    roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping
+  const pbr = useMemo(() => createNairobiPBRTextures(), [])
+  const { asphaltMap, roughnessMap, cabroMap } = pbr
+  useEffect(() => {
+    asphaltMap.repeat.set(1, length / 24)
     roughnessMap.repeat.set(1, length / 24)
-    const cabroMap = new THREE.CanvasTexture(cabro)
-    cabroMap.wrapS = cabroMap.wrapT = THREE.RepeatWrapping
-    cabroMap.repeat.set(4, length / 6); cabroMap.colorSpace = THREE.SRGBColorSpace
-    return { asphaltMap, roughnessMap, cabroMap }
-  }, [length])
+    cabroMap.repeat.set(4, length / 6)
+  }, [asphaltMap, roughnessMap, cabroMap, length])
+  useEffect(() => () => pbr.dispose(), [pbr])
 
   const mats = useMemo(() => ({
     road: new THREE.MeshStandardMaterial({ map: asphaltMap, roughnessMap, bumpMap: roughnessMap, bumpScale: 0.04, roughness: nightMode ? 0.42 : 0.85, metalness: nightMode ? 0.25 : 0.05 }),
@@ -98,8 +43,7 @@ export function NairobiGTAStreet({
   useEffect(() => () => {
     mats.road.dispose(); mats.cabro.dispose(); mats.curb.forEach((material) => material.dispose())
     mats.zebra.dispose(); mats.concrete.dispose(); mats.steel.dispose(); mats.lamp.dispose()
-    asphaltMap.dispose(); roughnessMap.dispose(); cabroMap.dispose()
-  }, [mats, asphaltMap, roughnessMap, cabroMap])
+  }, [mats])
 
   const curbs = useMemo(() => Array.from({ length: Math.floor(length / 4) }, (_, i) => -length / 2 + i * 4 + 2), [length])
   const piers = useMemo(() => Array.from({ length: Math.floor(length / 28) }, (_, i) => -length / 2 + 14 + i * 28), [length])
