@@ -10,7 +10,7 @@ import {
   type Character,
 } from '../../assets3d/character'
 import { useGame } from '../../state/gameStore'
-import { idlePose, strideLength, walkPose, type Body } from './body'
+import { idlePose, rolePose, strideLength, walkPose, type Body } from './body'
 import { pedestrianPose, type WalkingPath } from './paths'
 
 const NEAR_RANGE = 45
@@ -84,9 +84,10 @@ export function NearPeople({
       const walked = (tread.get(i) ?? 0) + path.speed * Math.min(delta, 0.05)
       tread.set(i, walked)
       const reacting = reactionTime.current[i] > 0
-      const gait = pose.walking && !reacting
+      const baseGait = pose.walking && !reacting
         ? walkPose(walked / strideLength(path.speed), path.speed)
         : idlePose(t + path.seed * 3.1, bodies[i].stance)
+      const gait = rolePose(baseGait, path.role, t + path.seed * 3.1)
       person.root.visible = true
       person.root.position.set(pose.x, 0, pose.z)
       person.root.rotation.y = pose.yaw
@@ -94,6 +95,9 @@ export function NearPeople({
         {
           ...STAND,
           twist: gait.twist,
+          headYaw: gait.headYaw,
+          armTiltL: gait.armTiltL,
+          armTiltR: gait.armTiltR,
           armL: gait.armL,
           armR: gait.armR,
           elbowL: gait.elbowL,

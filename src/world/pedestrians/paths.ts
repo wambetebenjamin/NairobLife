@@ -18,6 +18,8 @@ export interface WalkingPath {
   seed: number
   /** Idle briefly at the end of a walking segment. */
   pause?: number
+  /** Distinct street-life action assigned near real stages and kiosk/shop frontages. */
+  role?: 'hailer' | 'vendor' | 'pair'
 }
 
 /** Build a bounded crowd, distributed across the city, with clear paths near the start. */
@@ -158,7 +160,62 @@ export function planPedestrians(
   const score = (p: WalkingPath) =>
     hash01(p.seed, 77) / (nearHotspot(midpoint(p).x, midpoint(p).z) ? 2.5 : 1)
   const remainder = candidates.filter((p) => !used.has(p)).sort((a, b) => score(a) - score(b))
-  return [...plaza, ...nearby, ...busy, ...remainder].slice(0, Math.max(0, limit))
+  const stages = zone.pois
+    .filter((poi) => poi.k === 'stage')
+    .map((poi) => ({ x: poi.x / zone.q, z: poi.z / zone.q }))
+  const businesses = zone.buildings
+    .filter((building) => /m[- ]?pesa|kiosk|shop|market/i.test(building.n ?? '') && building.p.length >= 6)
+    .map((building) => {
+      let x = 0
+      let z = 0
+      for (let i = 0; i < building.p.length; i += 2) {
+        x += building.p[i] / zone.q
+        z += building.p[i + 1] / zone.q
+      }
+      const count = building.p.length / 2
+      return { x: x / count, z: z / count }
+    })
+  const selected = [...plaza, ...nearby, ...busy, ...remainder].slice(0, Math.max(0, limit))
+  const social: WalkingPath[] = []
+  let companionSeed = seed + 10000
+  for (const path of selected) {
+    const x = (path.ax + path.bx) / 2
+    const z = (path.az + path.bz) / 2
+    const nearStage = stages.some((stage) => Math.hypot(stage.x - x, stage.z - z) < 24)
+    const nearBusiness = businesses.some((shop) => Math.hypot(shop.x - x, shop.z - z) < 24)
+    const role: WalkingPath['role'] = nearStage && hash01(path.seed, 141) < 0.22
+      ? 'hailer'
+      : nearBusiness && hash01(path.seed, 142) < 0.28
+        ? 'vendor'
+        : hash01(path.seed, 143) < 0.08
+          ? 'pair'
+          : undefined
+    const tagged = role ? { ...path, role } : path
+    social.push(tagged)
+
+    // A synchronized, parallel route turns some walkers into visible pairs while staying
+    // inside the same clear sidewalk corridor and the existing pedestrian budget.
+    if (role !== 'pair' || social.length >= limit) continue
+    const dx = path.bx - path.ax
+    const dz = path.bz - path.az
+    const length = Math.hypot(dx, dz) || 1
+    const ox = (dz / length) * 0.72
+    const oz = (-dx / length) * 0.72
+    const partner: WalkingPath = {
+      ...path,
+      ax: path.ax + ox,
+      az: path.az + oz,
+      bx: path.bx + ox,
+      bz: path.bz + oz,
+      seed: companionSeed++,
+      role: 'pair',
+    }
+    const isClear = Array.from({ length: 5 }, (_, i) => i / 4).every((t) =>
+      clear(partner.ax + (partner.bx - partner.ax) * t, partner.az + (partner.bz - partner.az) * t),
+    )
+    if (isClear) social.push(partner)
+  }
+  return social.slice(0, Math.max(0, limit))
 }
 
 /** Mapped stage points and named market areas used to bias the pavement crowd. */
@@ -198,6 +255,14 @@ export function pedestrianPose(path: WalkingPath, seconds: number) {
           : 0
   const dx = path.bx - path.ax,
     dz = path.bz - path.az
+  if (path.role === 'hailer' || path.role === 'vendor') {
+    return {
+      x: (path.ax + path.bx) / 2,
+      z: (path.az + path.bz) / 2,
+      yaw: Math.atan2(-dx, -dz),
+      walking: false,
+    }
+  }
   return {
     x: path.ax + dx * t,
     z: path.az + dz * t,

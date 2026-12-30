@@ -14,6 +14,7 @@ import {
   legChain,
   partSize,
   phaseFor,
+  rolePose,
   sittingPose,
   strideLength,
   walkPose,
@@ -130,6 +131,16 @@ describe('the walk cycle', () => {
       if (bobs[i] > bobs[i - 1] && bobs[i] >= bobs[i + 1]) peaks++
     }
     expect(peaks).toBe(2)
+  })
+
+  it('uses the full footfall bob and can add hailing/vendor gestures', () => {
+    expect(walkPose(0.25, 1.2).bob).toBeCloseTo(0.045, 5)
+    const idle = idlePose(1, 0)
+    const hailer = rolePose(idle, 'hailer', 1)
+    expect(hailer.armTiltR).toBeGreaterThan(2.3)
+    const vendor = rolePose(idle, 'vendor', 1)
+    expect(vendor.armTiltL).toBeDefined()
+    expect(vendor.armTiltR).toBeDefined()
   })
 
   it('walks further and swings harder when it moves faster', () => {

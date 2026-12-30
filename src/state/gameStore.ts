@@ -32,7 +32,11 @@ export const WEATHER_ORDER: readonly WeatherSetting[] = [
   'off',
 ]
 
+export type PlayerCarModel = 'bugatti' | 'player_hypercar' | 'customizable_hypercar'
+
 export interface Settings {
+  /** Chosen appearance for the car the player drives. */
+  playerCarModel: PlayerCarModel
   quality: Quality
   haze: Haze
   weather: WeatherSetting
@@ -51,6 +55,7 @@ export interface Settings {
 }
 
 const DEFAULT_SETTINGS: Settings = {
+  playerCarModel: 'player_hypercar',
   quality: 'auto',
   // Nairobi's dry seasons hang a soft haze over the city; it is also kind to the frame rate.
   haze: 'hazy',

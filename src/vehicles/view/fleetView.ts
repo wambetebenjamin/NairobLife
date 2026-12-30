@@ -152,6 +152,7 @@ export class FleetView {
   private readonly dressed: Dressed[] = []
   private readonly paints: MeshStandardMaterial[] = []
   private readonly wardrobe: (Dressed | undefined)[]
+  private playerModelKey = ''
 
   private wheelCount = 0
   private shadeCount = 0
@@ -457,6 +458,17 @@ export class FleetView {
   /** Uploaded model currently assigned to a vehicle, for model-specific driving feedback. */
   modelName(id: number): string {
     return this.wardrobe[id]?.model.name ?? ''
+  }
+
+  /** Apply the player's persisted choice to the car they are currently driving. */
+  setPlayerModel(id: number, name: string): void {
+    if (id < 0 || this.fleet.vehicles[id]?.kind !== 'car') return
+    const key = `${id}:${name}`
+    if (key === this.playerModelKey) return
+    const selected = this.dressed.find((entry) => entry.model.name === name)
+    if (!selected) return
+    this.wardrobe[id] = selected
+    this.playerModelKey = key
   }
 
   /** How far the driven vehicle's bodywork is leaning, for the rider and the camera. */

@@ -195,11 +195,13 @@ export function PlayerModel() {
 
     // ---- legs: thighs swing opposite each other; a knee bends while its leg comes forward
     const swing = (0.5 + 0.38 * run) * move * (1 - 0.45 * crouch)
-    const kneeLift = (1.0 + 0.6 * run) * move
     let thighL = swing * sin
     let thighR = -swing * sin
-    let kneeL = -(0.12 * move + kneeLift * Math.max(0, cos))
-    let kneeR = -(0.12 * move + kneeLift * Math.max(0, -cos))
+    // Knees flex while each foot swings through; retain a small bend so the legs
+    // don't lock straight at the ends of the stride. Blend the bend out when stopped.
+    const kneeFlex = 0.65 + 0.5 * run
+    let kneeL = -Math.max(0.05, cos * kneeFlex) * move
+    let kneeR = -Math.max(0.05, -cos * kneeFlex) * move
 
     // ---- crouch: sit into the legs
     thighL += 1.0 * crouch
@@ -221,7 +223,7 @@ export function PlayerModel() {
     shinR.current!.rotation.x = lerp(kneeR, RIDE.knee, ride)
 
     // ---- hips: bounce twice per stride, drop when crouching; on a saddle, sit on it
-    const bounce = Math.abs(cos) * 0.035 * move
+    const bounce = Math.abs(sin) * 0.045 * move
     const breathe = Math.sin(anim.time * 1.7) * 0.004 * (1 - move)
     const standing = HIP_HEIGHT - CROUCH_DROP * crouch - THIGH * 0.04 * move + bounce + breathe
     hips.current.position.y = lerp(standing, seat ? seat[0] : standing, ride)
@@ -230,7 +232,7 @@ export function PlayerModel() {
 
     // ---- torso: lean into a run, fold in a crouch, twist against the legs
     torso.current.rotation.x = lerp(
-      -(0.05 * move + 0.2 * run + 0.5 * crouch) + 0.1 * air,
+      -(0.08 * move + 0.14 * run + 0.5 * crouch) + 0.1 * air,
       RIDE.torso,
       ride,
     )
@@ -251,7 +253,7 @@ export function PlayerModel() {
     const armOut = lerp(0.06 + 0.35 * air + 1.5 * falling, RIDE.armOut, ride)
     armL.current!.rotation.z = -armOut
     armR.current!.rotation.z = armOut
-    const elbow = lerp(0.18 + 0.45 * move + 0.75 * run + 0.5 * crouch, RIDE.elbow, ride)
+    const elbow = lerp(-0.35 * move - 0.8 * run + 0.35 * crouch, RIDE.elbow, ride)
     foreL.current!.rotation.x = elbow + 0.25 * armSwing * Math.max(0, -sin)
     foreR.current!.rotation.x = elbow + 0.25 * armSwing * Math.max(0, sin)
 

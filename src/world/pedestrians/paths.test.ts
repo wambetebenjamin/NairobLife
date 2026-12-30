@@ -19,6 +19,11 @@ describe('ambient pedestrians', () => {
       paths.filter((p) => Math.hypot(p.ax - start.x, p.az - start.z) < 120).length,
     ).toBeGreaterThan(4)
   })
+  it('includes staged hailers, kiosk/shop vendors, and walking pairs', () => {
+    expect(paths.some((path) => path.role === 'hailer')).toBe(true)
+    expect(paths.some((path) => path.role === 'vendor')).toBe(true)
+    expect(paths.some((path) => path.role === 'pair')).toBe(true)
+  })
   it('keeps sampled route points out of building footprints', () => {
     for (const p of paths)
       for (let i = 0; i <= 8; i++) {

@@ -34,6 +34,9 @@ export const FLEET_MODELS: readonly FleetModel[] = [
   { name: 'purple', kind: 'car', yaw: -RIGHT, weight: 1 },
   { name: 'orange', kind: 'car', yaw: RIGHT, weight: 1 },
   { name: 'bugatti', kind: 'car', weight: 1 },
+  // Licensed fictional hypercars imported from SummerEngine/template-3d-racing-game.
+  { name: 'player_hypercar', kind: 'car', weight: 1 },
+  { name: 'customizable_hypercar', kind: 'car', weight: 1 },
   ...colourways('prado', 2, ['#8d857a', '#eef0f2', '#16181b', '#7b1f24']),
   ...colourways('prado_classic', 1, ['#b8893f', '#4d5b45', '#3d5a78']),
   ...colourways('forester', 2, ['#e9ecef', '#c4c8cd', '#4f5d32']),
