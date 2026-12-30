@@ -105,7 +105,7 @@ export function applyFacadeTextures(material: MeshStandardMaterial, set: FacadeT
   material.emissiveMap = set.emissiveMap
   material.emissive.set('#fff1d6')
   material.emissiveIntensity = 0
-  material.roughness = 0.38
-  material.metalness = 0.38
+  material.roughness = 0.72
+  material.metalness = 0.12
   material.needsUpdate = true
 }

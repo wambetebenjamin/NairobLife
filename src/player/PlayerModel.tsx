@@ -53,9 +53,9 @@ const COLOURS = {
   hair: '#17110d',
   helmet: '#e8b714',
   // A Harambee Stars-red hoodie over dark jeans and white trainers.
-  top: '#c62828',
-  trim: '#f2f2f2',
-  legs: '#22303f',
+  top: '#ff3b30',
+  trim: '#f8fafc',
+  legs: '#28527a',
   shoes: '#eeeeee',
   sole: '#2a2a2a',
 }
@@ -119,6 +119,7 @@ export function PlayerModel() {
   // The materials are copied first, because the pedestrians share the originals.
   useEffect(() => {
     man.root.traverse((node) => {
+      if (node instanceof Mesh) node.frustumCulled = false
       if (!(node instanceof Mesh)) return
       const material = (node.userData.own ??= (node.material as Material).clone()) as Material
       node.material = material
@@ -163,7 +164,7 @@ export function PlayerModel() {
       root.current.position.set(vehicle.x, vehicle.y, vehicle.z)
       root.current.rotation.set(vehicle.pitch, vehicle.yaw, vehicle.roll, 'YXZ')
     } else {
-      root.current.position.set(p.x, p.y, p.z)
+      root.current.position.set(p.x, Math.max(0.05, p.y), p.z)
       root.current.rotation.set(0, p.yaw, 0, 'YXZ')
     }
     // Hide the figure when the third-person camera is squeezed right up against it.
