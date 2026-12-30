@@ -3,7 +3,7 @@
  *
  * TODO(map): street search and a walking route line, like a sat-nav.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { LANDMARKS, type Landmark } from '../config/landmarks'
 import { WORLD_ORIGIN, ZONES } from '../config/zones'
 import { createProjection } from '../core/geo'
@@ -15,7 +15,11 @@ import { runtime } from '../state/runtime'
 import { CloseIcon, NorthIcon } from './icons'
 import { getMapImage } from './mapImage'
 import { useT } from './useT'
-import { ScenicPreview, type ScenicKind } from './ScenicPreview'
+import type { ScenicKind } from './ScenicPreview'
+
+const ScenicPreview = lazy(() =>
+  import('./ScenicPreview').then((module) => ({ default: module.ScenicPreview })),
+)
 
 const projection = createProjection(WORLD_ORIGIN)
 const GROUPS: Landmark['group'][] = ['Downtown', 'Parks & campus', 'Up high']
@@ -202,7 +206,11 @@ export function TeleportMenu() {
             </div>
           </div>
         </div>
-        {scenic && <ScenicPreview kind={scenic} onClose={closeScenic} onChange={setScenic} />}
+        {scenic && (
+          <Suspense fallback={null}>
+            <ScenicPreview kind={scenic} onClose={closeScenic} onChange={setScenic} />
+          </Suspense>
+        )}
       </div>
     </div>
   )

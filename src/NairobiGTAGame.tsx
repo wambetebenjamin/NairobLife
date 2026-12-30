@@ -6,11 +6,14 @@
  * root and composes the existing game systems (world, player, KICC lift, vehicles, HUD)
  * exactly once, rather than mounting a second overlapping demo scene.
  */
-import { Component, useEffect, type ReactNode } from 'react'
-import { GameCanvas } from './GameCanvas'
+import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { loadWorld } from './game/loadWorld'
 import { useGame } from './state/gameStore'
 import { UI } from './ui/UI'
+
+// Keep the WebGL renderer and Rapier WASM out of the initial JS dependency graph.
+// The static loading screen and map worker can start while the 3D bundle is fetched.
+const GameCanvas = lazy(() => import('./GameCanvas').then((module) => ({ default: module.GameCanvas })))
 
 export function NairobiGTAGame() {
   const zone = useGame((state) => state.zone)
@@ -21,7 +24,13 @@ export function NairobiGTAGame() {
 
   return (
     <div className="app" data-game="nairobi-gta">
-      <CrashGuard>{zone && <GameCanvas zone={zone} />}</CrashGuard>
+      <CrashGuard>
+        {zone && (
+          <Suspense fallback={null}>
+            <GameCanvas zone={zone} />
+          </Suspense>
+        )}
+      </CrashGuard>
       <UI />
     </div>
   )
