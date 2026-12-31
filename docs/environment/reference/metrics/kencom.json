@@ -1,0 +1,41 @@
+{
+  "image": "kencom-house.jpg",
+  "frame": [
+    1200,
+    900
+  ],
+  "gradable": true,
+  "measured_bays": 23,
+  "band": [
+    0.709,
+    0.794
+  ],
+  "peak_power": 2.48,
+  "candidates": [
+    [
+      23,
+      2.48
+    ],
+    [
+      15,
+      1.81
+    ],
+    [
+      24,
+      1.71
+    ]
+  ],
+  "confidence": 2.48,
+  "palette": [
+    "#b2b9c0",
+    "#a5acb4",
+    "#979da5",
+    "#83807a",
+    "#28271f"
+  ],
+  "model": "kencom",
+  "kind": "KenCom Building",
+  "modelled_lights": 24,
+  "verdict": "matches",
+  "note": "Twelve bays of paired lights on the long elevation."
+}

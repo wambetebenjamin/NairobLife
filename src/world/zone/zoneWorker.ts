@@ -6,11 +6,17 @@
  * approaches a zone edge; unload the ones left behind.
  */
 import { buildBuildingMesh } from '../geometry/buildings'
+import { resolveLandmarkHosts } from '../geometry/landmarks'
 import { buildGroundMesh } from '../geometry/ground'
 import { buildRaisedRoads } from '../geometry/raisedRoads'
 import { buildTreeChunks, scatterTrees } from '../geometry/trees'
 import { ZONE_FORMAT_VERSION, type ZoneBuilding, type ZoneFile } from './format'
-import { CHUNK_SIZE, type BuildingChunk, type LoadRequest, type WorkerMessage } from './protocol'
+import { groupBuildingsByChunk } from './chunks'
+import type { BuildingChunk, LoadRequest, WorkerMessage } from './protocol'
+
+/** A mapped footprint that a hand-built model in World.tsx already stands on. */
+const ridesInWorld = (building: ZoneBuilding) =>
+  building.n?.includes('Kenyatta International Convention Centre') ?? false
 
 function post(message: WorkerMessage, transfer: Transferable[] = []): void {
   self.postMessage(message, { transfer })
@@ -55,26 +61,6 @@ async function download(url: string, onProgress: (fraction: number) => void): Pr
   }
 }
 
-function chunkBuildings(
-  file: ZoneFile,
-): Map<string, { cx: number; cz: number; list: ZoneBuilding[] }> {
-  const chunks = new Map<string, { cx: number; cz: number; list: ZoneBuilding[] }>()
-  const size = CHUNK_SIZE * file.q
-  for (const building of file.buildings) {
-    // KICC is rebuilt as a walkable custom landmark in World.tsx. Keeping its mapped
-    // closed prism here seals the lobby and roof behind an invisible trimesh collider.
-    if (building.n?.includes('Kenyatta International Convention Centre')) continue
-    // A building belongs to the chunk its first corner is in. Near enough, and stable.
-    const cx = Math.floor(building.p[0] / size)
-    const cz = Math.floor(building.p[1] / size)
-    const key = `${cx},${cz}`
-    const chunk = chunks.get(key)
-    if (chunk) chunk.list.push(building)
-    else chunks.set(key, { cx, cz, list: [building] })
-  }
-  return chunks
-}
-
 async function load(url: string): Promise<void> {
   const text = await download(url, (value) => post({ type: 'progress', stage: 'download', value }))
   const file = JSON.parse(text) as ZoneFile
@@ -88,10 +74,21 @@ async function load(url: string): Promise<void> {
   const started = performance.now()
   const transfer: Transferable[] = []
 
-  const groups = [...chunkBuildings(file).values()]
+  // KICC is rebuilt as a walkable custom landmark in World.tsx. Keeping its mapped closed prism
+  // here would seal the lobby and the roof behind an invisible trimesh collider, so the footprint
+  // is dropped before anything is built from it. The chunking rule itself stays in ./chunks, which
+  // the glTF export shares: which footprints a *game* chunk should hold is not the same question
+  // as how the city is carved up.
+  const groups = [...groupBuildingsByChunk(file).values()]
+    .map((group) => ({ ...group, list: group.list.filter((b) => !ridesInWorld(b)) }))
+    .filter((group) => group.list.length > 0)
   const chunks: BuildingChunk[] = []
+  // Which footprint carries which hand-built model is a question about the whole zone, not
+  // about a chunk: KICC's name, its tower and its wing are three ways that a 400 m chunk
+  // boundary is free to split. So it is settled once here and handed to every chunk.
+  const hosts = resolveLandmarkHosts(file.buildings, file.q)
   groups.forEach((group, i) => {
-    const mesh = buildBuildingMesh(group.list, file.q)
+    const mesh = buildBuildingMesh(group.list, file.q, hosts)
     chunks.push({ cx: group.cx, cz: group.cz, buildings: group.list.length, mesh })
     transfer.push(
       mesh.positions.buffer,
@@ -127,6 +124,7 @@ async function load(url: string): Promise<void> {
         mesh.positions.buffer,
         mesh.normals.buffer,
         mesh.colors.buffer,
+        mesh.sway.buffer,
         mesh.indices.buffer,
       )
     }

@@ -20,6 +20,10 @@ dist/
 .eslintcache
 coverage/
 *.log
+# the geometry toolchain is Python (Blender, Pillow), and the docs' measurement scripts import
+# each other; neither leaves bytecode or cache directories that belong in a commit
+__pycache__/
+.vitest/
 
 # editors / OS
 .DS_Store
@@ -33,3 +37,8 @@ data/osm/*.osm.json
 
 # debug map drawn by `npm run osm:preview`
 data/zones/*.preview.svg
+
+# Working scratch for image_search. Results here are overwhelmingly Adobe Stock / Getty /
+# iStock previews, which are NOT redistributable even as thumbnails. Only curated, licence-
+# checked photographs belong in docs/reference/, each with an entry in its README.
+image-search/

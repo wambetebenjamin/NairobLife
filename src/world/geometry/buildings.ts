@@ -18,7 +18,7 @@ import earcut from 'earcut'
 import { ringCentroid } from '../../core/geom2d'
 import { hash01 } from '../../core/random'
 import type { ZoneBuilding } from '../zone/format'
-import { landmarkFor } from './landmarks'
+import { landmarkFor, type LandmarkHosts } from './landmarks'
 import {
   ROOFS_FLAT,
   ROOFS_MABATI,
@@ -451,7 +451,11 @@ function addShapedRoof(
  * Build one mesh from a set of buildings. Coordinates in the zone file are integers in
  * 1/q metres; the mesh is in metres, in world space.
  */
-export function buildBuildingMesh(buildings: readonly ZoneBuilding[], q: number): BuildingMesh {
+export function buildBuildingMesh(
+  buildings: readonly ZoneBuilding[],
+  q: number,
+  hosts?: LandmarkHosts,
+): BuildingMesh {
   const w = new Writer()
   const toMetres = (ring: number[]) => ring.map((value) => value / q)
 
@@ -461,15 +465,25 @@ export function buildBuildingMesh(buildings: readonly ZoneBuilding[], q: number)
     const base = b.b ?? 0
 
     // A landmark is built by hand instead of extruded, but only if it stands on the
-    // ground: a model floating on a mapped podium would need its own base.
-    const landmark = base < 0.5 ? landmarkFor(b.n) : undefined
+    // ground: a model floating on a mapped podium would need its own base. Which footprint
+    // carries which model is settled for the whole zone at once, because the map puts a
+    // famous building's name on whatever part whoever mapped it thought was the building.
+    const name = hosts?.suppress.has(b.id) ? undefined : (hosts?.alias.get(b.id) ?? b.n)
+    const landmark = base < 0.5 ? landmarkFor(name) : undefined
     if (landmark) {
-      const [cx, cz] = ringCentroid(outer)
-      let radius = 0
-      for (let i = 0; i < outer.length; i += 2) {
-        radius = Math.max(radius, Math.hypot(outer[i] - cx, outer[i + 1] - cz))
+      const plot = hosts?.plots.get(b.id) ?? {
+        x: ringCentroid(outer)[0],
+        z: ringCentroid(outer)[1],
+        radius: 0,
+        height: b.h,
+        ring: outer,
       }
-      appendMesh(w, landmark.build({ x: cx, z: cz, radius, height: b.h }), cx, cz)
+      if (plot.radius === 0) {
+        for (let i = 0; i < outer.length; i += 2) {
+          plot.radius = Math.max(plot.radius, Math.hypot(outer[i] - plot.x, outer[i + 1] - plot.z))
+        }
+      }
+      appendMesh(w, landmark.build(plot), plot.x, plot.z)
       continue
     }
     const style = styleFor(b)

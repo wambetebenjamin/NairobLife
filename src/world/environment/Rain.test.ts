@@ -55,6 +55,21 @@ describe('rain field', () => {
     expect(dry).toBe(0)
   })
 
+  it('survives the step the environment reports it in', () => {
+    // Environment.tsx hands the field a stepped value, so a fade costs a few renders
+    // rather than one per frame. Rounding must never take weather that is raining and
+    // report it as dry, which is what rounding to nearest did to a light drizzle.
+    for (let i = 1; i <= 100; i++) {
+      const intensity = i / 100
+      const stepped = Math.ceil(intensity * 50) / 50
+      if (rainVisible(intensity)) expect(rainVisible(stepped)).toBe(true)
+      expect(stepped).toBeGreaterThanOrEqual(intensity)
+      // At most one step of over-report, and a value already on a step stays put.
+      expect(stepped - intensity).toBeLessThanOrEqual(0.02 + 1e-9)
+    }
+    expect(Math.ceil(0 * 50) / 50).toBe(0) // a dry day stays dry
+  })
+
   it('walks a tall camera up with it, without lifting rain off the ground', () => {
     const field = seeded()
     field.focus(new Vector3(0, 0, 0))

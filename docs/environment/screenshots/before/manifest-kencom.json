@@ -1,0 +1,58 @@
+{
+  "capturedAt": "2026-12-25T22:23:51.206Z",
+  "base": "http://127.0.0.1:5173",
+  "width": 960,
+  "height": 540,
+  "time": 12,
+  "settings": {
+    "quality": "high",
+    "haze": "clear",
+    "weather": "off",
+    "muted": true,
+    "showHud": false
+  },
+  "angles": [
+    {
+      "id": "kencom",
+      "file": "02-kencom-stage",
+      "title": "Kencom Stage",
+      "captureCamera": {
+        "yaw": 2.25,
+        "pitch": -0.08,
+        "distance": 8
+      },
+      "player": {
+        "x": 222.5830535888672,
+        "y": 0.020099968794733285,
+        "z": -354.9452209472656,
+        "yaw": 1.4025480101397045,
+        "speed": 0,
+        "verticalSpeed": 0,
+        "grounded": true,
+        "crouching": false,
+        "sprinting": false,
+        "landedAgo": 15.600500000000002,
+        "landingImpact": 0
+      },
+      "runtimeCamera": {
+        "yaw": 2.25,
+        "pitch": -0.08,
+        "distance": 8
+      },
+      "camera": {
+        "position": [
+          228.12639679537028,
+          0.9697983924308399,
+          -359.9989639623858
+        ],
+        "quaternion": [
+          0.017242461823690755,
+          0.9015458762605597,
+          -0.03608108034619913,
+          0.4308316215749363
+        ],
+        "fov": 58
+      }
+    }
+  ]
+}

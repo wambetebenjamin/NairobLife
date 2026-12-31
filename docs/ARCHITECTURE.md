@@ -152,7 +152,18 @@ player's input), the player (whether to walk), the camera (which rig), the HUD. 
 driving, the player's capsule rides along inside the vehicle where nothing can touch it,
 so getting out is one step to the side.
 
-Two details that are easy to trip over:
+Three details that are easy to trip over:
+
+- **Where a vehicle's transform is written.** One helper, `view/vehiclePose.ts`. A vehicle is placed
+  in four different ways — the imported hero car as a scene graph, every other vehicle as instance
+  matrices written by hand, the matatu tour as a plain group, and the rider on an open seat, which is
+  a copy of the vehicle's pose — and a convention shared by four call sites is a convention that
+  drifts. Two rules, both enforced by `vehiclePose.test.ts`. **Yaw first, then pitch, then roll**
+  (`YXZ`): three.js's default order applies pitch about the _world_ X axis, so a car facing east tips
+  sideways on a slope instead of climbing it. And **the mount carries no scale**: position and rotation
+  only, with the local scale pinned to (1, 1, 1), because the mount is what the seat, the headlight aim
+  and the chase camera are measured against. Size normalisation for an imported model belongs on a
+  _visual_ group one level down..
 
 - **Drawing between physics steps.** The physics library smooths the motion of bodies it
   manages, but keeps the in-between fraction to itself, and the fleet moves its vehicles
@@ -198,6 +209,19 @@ the game offline straight after cloning.
 license, a tiny download and instant loads. It also sets the art ceiling. The roadmap
 swaps in hand-made landmark models where they matter most.
 
+**A landmark is attached to a footprint, not to a name.** `config/landmarks.ts` and
+`player/teleport.ts` look landmarks up by name, which is right for a destination and wrong for a
+model: a model has to stand somewhere solid. The map's KICC is three ways — an unnamed 94 m drum,
+a crown 102 m above it that carries the name, and a 72 m wing with nearly the same name — so a
+name-only match found a crown (which `buildBuildingMesh` refuses to build on, being in the air)
+and a wing, and the tower was drawn as a box. `resolveLandmarkHosts` therefore reads the whole
+zone before it is cut into chunks and picks one grounded footprint per model: the tallest way that
+either carries the name or stands under a part that does, borrowing the name when it has none. The
+others are suppressed, so the model is built once, and the plot handed to the builder is the host's
+own width with the site's height — a model is allowed to be taller than the footprint it stands on
+(45 m of spire over a 34 m drum) but never wider, because width is what grows through a neighbour
+and moves a collider.
+
 **One input state.** Keyboard, mouse and touch all write into `input/input.ts`. The
 player code never asks which device is in use, so adding a gamepad is one new file.
 
@@ -242,18 +266,18 @@ exposes the store, the runtime state, the actions, the fleet and the three.js sc
 
 Search the code for `TODO(` followed by a topic:
 
-| Marker              | Where                                               | What goes there                                        |
-| ------------------- | --------------------------------------------------- | ------------------------------------------------------ |
-| `TODO(traffic)`     | `World.tsx`, `vehicles/fleet.ts`                    | A road graph, and drivers other than the player        |
-| `TODO(matatus)`     | `World.tsx`, `TeleportMenu.tsx`, `vehicleModels.ts` | Routes between stages; text on livery and route boards |
-| Pedestrians         | `world/pedestrians/`                                | Ambient walkers; interaction remains future work       |
-| Pedestrian bodies   | `world/pedestrians/body.ts`, `figures.ts`           | Proportions, gait and part geometry, checked by tests  |
-| Landmark models     | `world/geometry/landmarks.ts`                       | The five hand-built icons; add more to `LANDMARKS`     |
-| `TODO(roads)`       | `geometry/ground.ts`, `geometry/raisedRoads.ts`     | Raised kerbs                                           |
-| `TODO(multiplayer)` | `vehicles/fleet.ts`, `MainMenu.tsx`                 | What a server would send for the vehicles              |
-| `TODO(art)`         | `vehicleModels.ts`, `PlayerModel.tsx`               | Hand-made models, with the built ones as the fallback  |
-| `TODO(terrain)`     | `Ground.tsx`, `config/zones.ts`                     | Height field under the decals                          |
-| `TODO(landmarks)`   | `scripts/osm/landmarks.ts`                          | Hand-made models for the icons                         |
-| `TODO(sheng)`       | `config/strings.ts`, `Hud.tsx`                      | A native speaker's pass over the draft                 |
+| Marker              | Where                                               | What goes there                                                              |
+| ------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `TODO(traffic)`     | `World.tsx`, `vehicles/fleet.ts`                    | A road graph, and drivers other than the player                              |
+| `TODO(matatus)`     | `World.tsx`, `TeleportMenu.tsx`, `vehicleModels.ts` | Routes between stages; text on livery and route boards                       |
+| Pedestrians         | `world/pedestrians/`                                | Ambient walkers on routes that turn corners; interaction remains future work |
+| Pedestrian bodies   | `world/pedestrians/body.ts`, `figures.ts`           | Proportions, gait and part geometry, checked by tests                        |
+| Landmark models     | `world/geometry/landmarks.ts`                       | Hand-built icons, and which footprint carries each one                       |
+| `TODO(roads)`       | `geometry/ground.ts`, `geometry/raisedRoads.ts`     | Raised kerbs                                                                 |
+| `TODO(multiplayer)` | `vehicles/fleet.ts`, `MainMenu.tsx`                 | What a server would send for the vehicles                                    |
+| `TODO(art)`         | `vehicleModels.ts`, `PlayerModel.tsx`               | Hand-made models, with the built ones as the fallback                        |
+| `TODO(terrain)`     | `Ground.tsx`, `config/zones.ts`                     | Height field under the decals                                                |
+| `TODO(landmarks)`   | `scripts/osm/landmarks.ts`                          | Hand-made models for the icons                                               |
+| `TODO(sheng)`       | `config/strings.ts`, `Hud.tsx`                      | A native speaker's pass over the draft                                       |
 
 `src/assets3d/` sits just above `state`: it loads the lightweight copies of the uploaded models in `public/assets/drive/lite/` and walks the uploaded characters.

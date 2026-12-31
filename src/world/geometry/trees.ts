@@ -20,7 +20,7 @@
 import { distToSegmentSq, pointInPolygon, ringBounds } from '../../core/geom2d'
 import { hash01, seededRandom } from '../../core/random'
 import { SpatialGrid } from '../../core/spatialGrid'
-import type { AreaKind, ZoneFile } from '../zone/format'
+import { TREE_KINDS, type AreaKind, type ZoneFile } from '../zone/format'
 import {
   TREE_FLAME,
   TREE_GREENS,
@@ -31,8 +31,24 @@ import {
   type RGB,
 } from './palette'
 
-/** Floats per tree: x, z, height, canopy radius, r, g, b, yaw, style, seed. */
-export const TREE_STRIDE = 10
+/**
+ * Floats per tree: x, z, height, canopy radius, r, g, b, yaw, style, seed, size.
+ *
+ * `yaw` (7) and `size` (10) exist so that a planted avenue is not one tree stamped out
+ * repeatedly: they turn each tree to its own bearing and make it a little taller or shorter
+ * than its neighbour. Both are applied when the mesh is built (see `SubMesh.tree`), which is
+ * the only place they can go — a chunk is one merged mesh, so there is no per-tree matrix.
+ */
+export const TREE_STRIDE = 11
+
+/**
+ * When this tree starts to move in a gust, in radians.
+ *
+ * Every tree used to take its phase from its own position, but a chunk is one mesh sitting
+ * at the origin, so the position was the same for all of them and the whole city swayed
+ * together. The phase is now baked per tree, from the seed it already had.
+ */
+export const treeGust = (seed: number): number => hash01(seed, 500) * Math.PI * 2
 
 /** The shapes of tree. The numbers are stored in the zone data, so never renumber them. */
 export const TREE_STYLE = { round: 0, acacia: 1, columnar: 2, palm: 3, jacaranda: 4 } as const
@@ -45,6 +61,22 @@ export const trunkRadius = (height: number) => 0.12 + height * 0.017
 const DENSITY: Partial<Record<AreaKind, number>> = { wood: 110, park: 520, garden: 330 }
 const MAX_TREES = 2600
 const MIN_SPACING = 4
+
+/**
+ * The shape a mapped tree should be, given what OpenStreetMap actually said about it.
+ *
+ * Only 43 of the CBD's 271 mapped trees carry any classification at all -- 40 broadleaved and
+ * 3 evergreen, none of them a species -- so most still fall back to a seed. That is
+ * deliberate: inventing a species for an untagged tree would be making up data. Where the map
+ * did say something, it wins.
+ */
+export function styleOfKind(kind: number, seed: number): TreeStyle {
+  if (kind === TREE_KINDS.broadleaved) return TREE_STYLE.round
+  if (kind === TREE_KINDS.evergreen) return TREE_STYLE.acacia
+  if (kind === TREE_KINDS.palm) return TREE_STYLE.palm
+  if (kind === TREE_KINDS.conifer) return TREE_STYLE.columnar
+  return treeStyle(seed)
+}
 
 /** Which shape a tree is, from its seed. Roughly the mix you see in the CBD. */
 export function treeStyle(seed: number): TreeStyle {
@@ -60,7 +92,8 @@ interface Polygon {
   holes: number[][]
 }
 
-const JACARANDA_AVENUE = /uhuru highway|harambee avenue|parliament road|city hall way|kenyatta avenue|kicc/i
+const JACARANDA_AVENUE =
+  /uhuru highway|harambee avenue|parliament road|city hall way|kenyatta avenue|kicc/i
 
 /** Only existing mapped verge trees beside the named CBD avenues are specialised. */
 function onJacarandaAvenue(x: number, z: number, zone: ZoneFile): boolean {
@@ -68,8 +101,10 @@ function onJacarandaAvenue(x: number, z: number, zone: ZoneFile): boolean {
   for (const road of zone.roads) {
     if (!road.n || !JACARANDA_AVENUE.test(road.n)) continue
     for (let i = 0; i + 3 < road.p.length; i += 2) {
-      const ax = road.p[i]! / q, az = road.p[i + 1]! / q
-      const bx = road.p[i + 2]! / q, bz = road.p[i + 3]! / q
+      const ax = road.p[i]! / q,
+        az = road.p[i + 1]! / q
+      const bx = road.p[i + 2]! / q,
+        bz = road.p[i + 3]! / q
       const verge = road.w / 2 + 2.2
       // Existing tree points are already filtered against road-width clearance by blocked().
       if (distToSegmentSq(x, z, ax, az, bx, bz) <= (verge + 22) ** 2) return true
@@ -132,47 +167,77 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
     })
     return close
   }
-  const plant = (x: number, z: number, seed: number, wild: boolean, jacaranda = false) => {
-    const style = jacaranda ? TREE_STYLE.jacaranda : treeStyle(seed)
+  /**
+   * Plant one tree.
+   *
+   * `kind` is what OpenStreetMap classified the node as; `jacaranda` is whether it stands on one
+   * of the avenues the city is named for. The avenue wins where both speak, because the avenue
+   * is a fact about the street and the tag is a fact about a tree someone happened to map.
+   */
+  const plant = (
+    x: number,
+    z: number,
+    seed: number,
+    wild: boolean,
+    kind = 0,
+    jacaranda = false,
+  ) => {
+    const style = jacaranda ? TREE_STYLE.jacaranda : styleOfKind(kind, seed)
     const height =
       style === TREE_STYLE.jacaranda
         ? 8 + hash01(seed, 31) * 6
         : style === TREE_STYLE.palm
-        ? 9 + hash01(seed, 31) * 7
-        : style === TREE_STYLE.columnar
-          ? 7 + hash01(seed, 31) * 6
-          : 6 + hash01(seed, 31) * (wild ? 9 : 6)
+          ? 9 + hash01(seed, 31) * 7
+          : style === TREE_STYLE.columnar
+            ? 7 + hash01(seed, 31) * 6
+            : 6 + hash01(seed, 31) * (wild ? 9 : 6)
     const radius =
       style === TREE_STYLE.jacaranda
         ? height * 0.48
         : style === TREE_STYLE.columnar
-        ? height * 0.16
-        : style === TREE_STYLE.palm
-          ? height * 0.2
-          : height * (0.34 + hash01(seed, 32) * 0.12)
+          ? height * 0.16
+          : style === TREE_STYLE.palm
+            ? height * 0.2
+            : height * (0.34 + hash01(seed, 32) * 0.12)
     const roll = hash01(seed, 33)
     const base =
       style === TREE_STYLE.jacaranda
         ? pick(TREE_JACARANDA, seed, 34)
         : style === TREE_STYLE.palm
-        ? pick(TREE_GREENS, seed, 34)
-        : roll < (wild ? 0.04 : 0.1)
-          ? pick(TREE_JACARANDA, seed, 34)
-          : roll > 0.985
-            ? TREE_FLAME[0]
-            : pick(TREE_GREENS, seed, 34)
+          ? pick(TREE_GREENS, seed, 34)
+          : roll < (wild ? 0.04 : 0.1)
+            ? pick(TREE_JACARANDA, seed, 34)
+            : roll > 0.985
+              ? TREE_FLAME[0]
+              : pick(TREE_GREENS, seed, 34)
     const c = scale(base, 0.85 + hash01(seed, 35) * 0.3)
-    out.push(x, z, height, radius, c[0], c[1], c[2], hash01(seed, 36) * Math.PI * 2, style, seed)
+    out.push(
+      x,
+      z,
+      height,
+      radius,
+      c[0],
+      c[1],
+      c[2],
+      hash01(seed, 36) * Math.PI * 2,
+      style,
+      seed,
+      // Ten percent either way on the whole tree, so two trees that the map gave the same
+      // height are still not twins. Note the salt: 37 is the style roll, so this must not
+      // reuse it or a tree's size would be tied to its shape.
+      0.9 + hash01(seed, 38) * 0.2,
+    )
     planted.insert([x, z], x, z, x, z)
   }
 
-  for (let i = 0; i < zone.trees.length; i += 2) {
+  for (let i = 0, k = 0; i < zone.trees.length; i += 2, k++) {
     const x = zone.trees[i] / q
     const z = zone.trees[i + 1] / q
     // Mapped positions are trusted, but not blindly: OpenStreetMap has a few street trees
     // whose node sits in the middle of the carriageway next to them, and a trunk growing out
     // of a traffic lane looks like a bug in this game rather than in the map.
-    if (!tooClose(x, z) && !blocked(x, z)) plant(x, z, i + 1, false, onJacarandaAvenue(x, z, zone))
+    if (!tooClose(x, z) && !blocked(x, z))
+      plant(x, z, i + 1, false, zone.treeKinds?.[k] ?? 0, onJacarandaAvenue(x, z, zone))
   }
 
   zone.areas.forEach((area, index) => {
@@ -203,6 +268,11 @@ export interface TreeMesh {
   positions: Float32Array
   normals: Float32Array
   colors: Float32Array
+  /**
+   * The tree's own wind phase, one float per vertex (radians). Only the foliage material
+   * reads it; the bark mesh carries it so that both halves come out of the same builder.
+   */
+  sway: Float32Array
   indices: Uint32Array
 }
 
@@ -292,6 +362,12 @@ class MeshBuilder {
   private wood = new SubMesh()
   private leaves = new SubMesh()
 
+  /** Begin a tree: trunk and canopy share its foot, its bearing, its size and its gust. */
+  tree(x: number, z: number, yaw: number, size: number, gust: number): void {
+    this.wood.tree(x, z, yaw, size, gust)
+    this.leaves.tree(x, z, yaw, size, gust)
+  }
+
   /** A trunk or branch: into the wood mesh. */
   tube(points: readonly P[], radii: readonly number[], sides: number, colour: RGB): void {
     this.wood.tube(points, radii, sides, colour)
@@ -317,13 +393,48 @@ class SubMesh {
   private readonly positions: number[] = []
   private readonly normals: number[] = []
   private readonly colors: number[] = []
+  private readonly sway: number[] = []
   private readonly indices: number[] = []
+  // Where the tree being built stands, how it is turned, and how big it is. `MeshBuilder.tree`
+  // sets these once per tree; `vertex` applies them, so none of the shape functions below has
+  // to know that a tree is rotated at all.
+  private ox = 0
+  private oz = 0
+  private cos = 1
+  private sin = 0
+  private size = 1
+  private gust = 0
+
+  /**
+   * Start the next tree: its foot, its bearing, its size and the phase of its gust.
+   *
+   * The yaw and the size are baked into the vertices rather than left to the mesh, because
+   * a chunk is one merged mesh for hundreds of trees and has a single matrix. Both are
+   * changes that leave the normals valid — a rotation carries the normal round with it, and
+   * a uniform scale cannot change a unit vector — so no normal is recomputed here.
+   */
+  tree(x: number, z: number, yaw: number, size: number, gust: number): void {
+    this.ox = x
+    this.oz = z
+    this.cos = Math.cos(yaw)
+    this.sin = Math.sin(yaw)
+    this.size = size
+    this.gust = gust
+  }
 
   vertex(p: P, n: P, colour: RGB): number {
     const index = this.positions.length / 3
-    this.positions.push(p[0], p[1], p[2])
-    this.normals.push(n[0], n[1], n[2])
+    // Measured from the tree's own foot, so the trunk stays planted where it was put.
+    const px = p[0] - this.ox
+    const pz = p[2] - this.oz
+    this.positions.push(
+      this.ox + (px * this.cos - pz * this.sin) * this.size,
+      p[1] * this.size,
+      this.oz + (px * this.sin + pz * this.cos) * this.size,
+    )
+    this.normals.push(n[0] * this.cos - n[2] * this.sin, n[1], n[0] * this.sin + n[2] * this.cos)
     this.colors.push(colour[0], colour[1], colour[2])
+    this.sway.push(this.gust)
     return index
   }
 
@@ -467,6 +578,7 @@ class SubMesh {
       positions: new Float32Array(this.positions),
       normals: new Float32Array(this.normals),
       colors: new Float32Array(this.colors),
+      sway: new Float32Array(this.sway),
       indices: new Uint32Array(this.indices),
     }
   }
@@ -552,8 +664,14 @@ export function buildTreeMesh(
     const height = trees[o + 2]
     const radius = trees[o + 3]
     const leaf: RGB = [trees[o + 4], trees[o + 5], trees[o + 6]]
+    const yaw = trees[o + 7]
     const style = trees[o + 8] as TreeStyle
     const seed = trees[o + 9]
+    const size = trees[o + 10]
+
+    // Baked here rather than left to the mesh: every tree in a chunk shares one matrix, so a
+    // per-tree bearing, size and gust phase only exists if it goes into the vertices.
+    builder.tree(x, z, yaw, size, treeGust(seed))
 
     if (style === TREE_STYLE.jacaranda) {
       jacaranda(builder, x, z, height, radius, seed, leaf)
@@ -623,18 +741,20 @@ function round(
     )
   }
 
-  const blobs = 6 + Math.floor(hash01(seed, 60) * 3)
-  const canopyY = height - radius * 0.55
+  const blobs = 8 + Math.floor(hash01(seed, 60) * 3)
+  const canopyY = height - radius * 0.42
   for (let i = 0; i < blobs; i++) {
     const angle = hash01(seed, 70 + i) * Math.PI * 2
     const reach = hash01(seed, 80 + i) * radius * 0.62
     const rise = (hash01(seed, 90 + i) - 0.35) * radius * 0.75
+    // Wider than tall. The first version used 0.45/0.36/0.45 radii, which is nearly a sphere
+    // and is why every broadleaf tree in the city read as a green ball on a stick.
     b.blob(
       [x + Math.cos(angle) * reach, canopyY + rise, z + Math.sin(angle) * reach],
       [
-        radius * (0.45 + hash01(seed, 100 + i) * 0.3),
-        radius * (0.36 + hash01(seed, 110 + i) * 0.22),
-        radius * (0.45 + hash01(seed, 120 + i) * 0.3),
+        radius * (0.56 + hash01(seed, 100 + i) * 0.26),
+        radius * (0.26 + hash01(seed, 110 + i) * 0.14),
+        radius * (0.56 + hash01(seed, 120 + i) * 0.26),
       ],
       seed + i * 37,
       tint(leaf, 0.86 + hash01(seed, 130 + i) * 0.28),
@@ -643,19 +763,47 @@ function round(
 }
 
 /** Purple/lavender jacaranda blossoms in three canopy tiers and a fallen-petal carpet. */
-function jacaranda(b: MeshBuilder, x: number, z: number, height: number, radius: number, seed: number, _leaf: RGB): void {
+function jacaranda(
+  b: MeshBuilder,
+  x: number,
+  z: number,
+  height: number,
+  radius: number,
+  seed: number,
+  _leaf: RGB,
+): void {
   const purple = hexToLinear('#7e22ce')
   const lavender = hexToLinear('#9333ea')
   const trunk = trunkRadius(height)
   const forkY = height * 0.62
-  b.tube([[x, -0.3, z], [x, height * 0.34, z], [x, forkY, z]], [trunk * 1.4, trunk, trunk * 0.7], 8, BARK)
+  b.tube(
+    [
+      [x, -0.3, z],
+      [x, height * 0.34, z],
+      [x, forkY, z],
+    ],
+    [trunk * 1.4, trunk, trunk * 0.7],
+    8,
+    BARK,
+  )
   // Three clean upper limbs support three overlapping, softly faceted blossom masses.
   for (let limb = 0; limb < 3; limb++) {
-    const angle = limb * (Math.PI * 2 / 3) + hash01(seed, 211 + limb) * 0.12
-    b.tube([[x, forkY, z], [x + Math.cos(angle) * radius * 0.35, height * 0.8, z + Math.sin(angle) * radius * 0.35]], [trunk * 0.55, trunk * 0.2], 6, BARK)
+    const angle = limb * ((Math.PI * 2) / 3) + hash01(seed, 211 + limb) * 0.12
+    b.tube(
+      [
+        [x, forkY, z],
+        [x + Math.cos(angle) * radius * 0.35, height * 0.8, z + Math.sin(angle) * radius * 0.35],
+      ],
+      [trunk * 0.55, trunk * 0.2],
+      6,
+      BARK,
+    )
     b.blob(
       [x + Math.cos(angle) * radius * 0.38, height * 0.82, z + Math.sin(angle) * radius * 0.38],
-      [radius * 0.7, radius * 0.34, radius * 0.7], seed + limb * 37, limb === 1 ? lavender : purple, 0.04,
+      [radius * 0.7, radius * 0.34, radius * 0.7],
+      seed + limb * 37,
+      limb === 1 ? lavender : purple,
+      0.04,
     )
   }
   // A flat petal disc follows the mapped tree location without a spiky canopy footprint.

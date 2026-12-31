@@ -22,6 +22,8 @@
  * for a real body only if these tests say so.
  */
 
+import { hash01 } from '../../core/random'
+
 /** The parts of a pedestrian, in the order they are drawn. */
 export const PARTS = [
   'torso',
@@ -305,6 +307,15 @@ export interface WalkPose {
   bob: number
   /** How much the shoulders have twisted against the hips, radians. */
   twist: number
+  /**
+   * Forward lean of the whole torso, radians.
+   *
+   * A runner leans into the run, a standing person does not, and someone whose matatu has
+   * just been cancelled leans on a post. Without it the torso only ever rotates about y
+   * (`twist`), which no amount of walking speed could turn into a lean, so a jogger is a
+   * walker with a longer stride.
+   */
+  lean: number
   /** Optional shoulder abduction for a wave or conversational gesture. */
   armTiltL?: number
   armTiltR?: number
@@ -318,48 +329,207 @@ export function blendWalkPose(idle: WalkPose, walking: WalkPose, weight: number)
   const t = Math.max(0, Math.min(1, weight))
   const mix = (a = 0, b = 0) => a + (b - a) * t
   return {
-    thighL: mix(idle.thighL, walking.thighL), thighR: mix(idle.thighR, walking.thighR),
-    kneeL: mix(idle.kneeL, walking.kneeL), kneeR: mix(idle.kneeR, walking.kneeR),
-    armL: mix(idle.armL, walking.armL), armR: mix(idle.armR, walking.armR),
-    elbowL: mix(idle.elbowL, walking.elbowL), elbowR: mix(idle.elbowR, walking.elbowR),
-    bob: mix(idle.bob, walking.bob), twist: mix(idle.twist, walking.twist),
-    headYaw: idle.headYaw === undefined && walking.headYaw === undefined ? undefined : mix(idle.headYaw, walking.headYaw),
-    armTiltL: idle.armTiltL === undefined && walking.armTiltL === undefined ? undefined : mix(idle.armTiltL, walking.armTiltL),
-    armTiltR: idle.armTiltR === undefined && walking.armTiltR === undefined ? undefined : mix(idle.armTiltR, walking.armTiltR),
+    thighL: mix(idle.thighL, walking.thighL),
+    thighR: mix(idle.thighR, walking.thighR),
+    kneeL: mix(idle.kneeL, walking.kneeL),
+    kneeR: mix(idle.kneeR, walking.kneeR),
+    armL: mix(idle.armL, walking.armL),
+    armR: mix(idle.armR, walking.armR),
+    elbowL: mix(idle.elbowL, walking.elbowL),
+    elbowR: mix(idle.elbowR, walking.elbowR),
+    bob: mix(idle.bob, walking.bob),
+    twist: mix(idle.twist, walking.twist),
+    lean: mix(idle.lean, walking.lean),
+    headYaw:
+      idle.headYaw === undefined && walking.headYaw === undefined
+        ? undefined
+        : mix(idle.headYaw, walking.headYaw),
+    armTiltL:
+      idle.armTiltL === undefined && walking.armTiltL === undefined
+        ? undefined
+        : mix(idle.armTiltL, walking.armTiltL),
+    armTiltR:
+      idle.armTiltR === undefined && walking.armTiltR === undefined
+        ? undefined
+        : mix(idle.armTiltR, walking.armTiltR),
   }
+}
+
+/** A smooth pulse in [0, 1]: 0 at both ends, 1 in the middle. */
+function pulse(t: number): number {
+  return Math.sin(Math.PI * Math.max(0, Math.min(1, t))) ** 2
+}
+
+/**
+ * How much arm swing a particular person carries, from their own seed.
+ *
+ * A crowd whose every walker swings by exactly 0.8 of their leg swing is a crowd of
+ * mannequins. Real people differ: some walk with their arms, some barely move them, and a
+ * person with a bundle under one arm swings that side less. This is the per-person factor;
+ * `walkPose` applies it.
+ */
+export function armCarry(seed: number): number {
+  return 0.78 + hash01(seed, 1009) * 0.44
+}
+
+/**
+ * A stride is not symmetric, so neither is the clock it is measured in.
+ *
+ * A foot is on the ground for about three fifths of a stride and in the air for two fifths:
+ * it sweeps backwards slowly while it holds the weight, then whips forward once it has left
+ * the ground. A plain sine sweeps both ways at the same rate, and that is what makes a walk
+ * cycle read as a metronome. `strideTime` stretches the stance and compresses the swing, and
+ * the second term leans the stretch forward a little so the leg leaves the ground briskly and
+ * reaches its bend soon after toe-off, then straightens more slowly into heel strike.
+ *
+ * The warp is periodic -- q(p+1) = q(p)+1, and the peak of the term sits at p=0 -- so the
+ * cycle still wraps and the two legs stay exactly half a stride apart. Its slope is
+ * `1 + STANCE*cos + KICK*sin`, which never drops below `1 - hypot(STANCE, KICK)`: keep both
+ * under 1 together and no leg ever walks backwards in time.
+ */
+const STANCE = 0.34
+const KICK = -0.26
+
+/** The warped phase: where in the stride you are, once the stance has stretched. */
+function strideTime(p: number): number {
+  const angle = p * TAU
+  return p + (STANCE * Math.sin(angle) + KICK * (1 - Math.cos(angle))) / TAU
 }
 
 /**
  * The pose of a walking person at `phase`, in [0, 1). `speed` in m/s changes how far the
- * limbs swing: a stroll is short and lazy, a dash is long and high.
+ * limbs swing: a stroll is short and lazy, a dash is long and high. `carry` is how much of
+ * that swing the arms take (see `armCarry`), and is one for a figure nobody personalised.
  */
-export function walkPose(phase: number, speed = 1.2): WalkPose {
+export function walkPose(phase: number, speed = 1.2, carry = 1): WalkPose {
   const p = ((phase % 1) + 1) % 1
+  const q = strideTime(p)
   const swing = Math.min(0.72, 0.3 + speed * 0.22)
-  const left = Math.sin(p * TAU)
-  const right = Math.sin(p * TAU + Math.PI)
+  const left = Math.sin(q * TAU)
+  const right = Math.sin(q * TAU + Math.PI)
 
   // A knee bends only as its leg comes through, and most on the swing-forward half.
   const kneeOf = (t: number) => {
     const swingPhase = Math.sin(t * TAU)
-    const bend = Math.max(0, swingPhase) * 0.9 + Math.max(0, -swingPhase) * 0.12
+    // The lift is not a smooth arc either: a knee bends briskly as the foot leaves the
+    // ground, holds that bend while the leg passes under the body, and straightens as the
+    // leg reaches. `** 0.8` fills the first half of the swing out and softens the top.
+    const bend = Math.max(0, swingPhase) ** 0.8 * 0.9 + Math.max(0, -swingPhase) * 0.12
     return bend * (0.55 + Math.min(1, speed / 2) * 0.5)
   }
 
+  // An arm reaches further forward than it trails behind -- the shoulder only extends about
+  // 45 degrees against 135 of flexion -- so the two halves of its swing are not the same
+  // size. Scaling each half by a positive factor keeps the arm opposite its own leg, which
+  // is the invariant the tests hold it to.
+  const armOf = (swingPhase: number) =>
+    (swingPhase > 0 ? swingPhase : swingPhase * 0.6) * swing * 0.8 * carry
+
+  return {
+    thighL: left * swing,
+    thighR: right * swing,
+    kneeL: kneeOf(q + 0.25),
+    kneeR: kneeOf(q + 0.75),
+    // Arms swing opposite their own side's leg.
+    armL: armOf(-left),
+    armR: armOf(-right),
+    elbowL: 0.25 + Math.max(0, -left) * 0.45,
+    elbowR: 0.25 + Math.max(0, -right) * 0.45,
+    // Two rises per stride, over each planted leg. Left on the unwarped phase on purpose: the
+    // footfall the body rises over is a quarter of a stride, and the warp moves the limbs
+    // within that, not the beat itself.
+    bob: Math.abs(Math.sin(p * TAU)) * 0.045,
+    // The shoulder line twists against the hip/leg drive instead of rotating as a block.
+    twist: -left * 0.12,
+    // Lean grows with speed but saturates: a 3 m/s jog is not a sprint start.
+    lean: Math.min(0.22, speed * 0.045),
+  }
+}
+
+/**
+ * The pose of someone jogging at `phase`: the walk, exaggerated and tipped forward.
+ *
+ * A jog is not a fast walk. The difference that reads from across the street is that the
+ * runner leaves the ground: both feet are off it together twice a stride, the arms are
+ * bent at 90 degrees and driven, and the torso leans. So this is a separate pose rather
+ * than `walkPose` with a number turned up.
+ */
+export function jogPose(phase: number, speed = 2.9): WalkPose {
+  const p = ((phase % 1) + 1) % 1
+  const swing = Math.min(0.95, 0.5 + speed * 0.14)
+  const left = Math.sin(p * TAU)
+  const right = Math.sin(p * TAU + Math.PI)
+  const kneeOf = (t: number) => {
+    const s = Math.sin(t * TAU)
+    // The trailing leg folds hard: a runner's heel comes up to the buttock.
+    return Math.max(0, s) * 1.55 + Math.max(0, -s) * 0.5
+  }
   return {
     thighL: left * swing,
     thighR: right * swing,
     kneeL: kneeOf(p + 0.25),
     kneeR: kneeOf(p + 0.75),
-    // Arms swing opposite their own side's leg.
-    armL: -left * swing * 0.8,
-    armR: -right * swing * 0.8,
-    elbowL: 0.25 + Math.max(0, -left) * 0.45,
-    elbowR: 0.25 + Math.max(0, -right) * 0.45,
-    // Two rises per stride, over each planted leg.
-    bob: Math.abs(Math.sin(p * TAU)) * 0.045,
-    // The shoulder line twists against the hip/leg drive instead of rotating as a block.
-    twist: -left * 0.12,
+    armL: -left * swing * 0.95,
+    armR: -right * swing * 0.95,
+    // Both arms held bent, and driven rather than hanging.
+    elbowL: 1.25 + Math.max(0, -left) * 0.35,
+    elbowR: 1.25 + Math.max(0, -right) * 0.35,
+    // Flight: the body is highest over the planted leg and lowest between strides, and
+    // the whole body rises higher than in a walk.
+    bob: (pulse((((p * 2) % 1) + 1) % 1) - 0.4) * 0.075,
+    twist: left * 0.2,
+    lean: 0.16 + Math.min(0.1, speed * 0.02),
+  }
+}
+
+/**
+ * Someone waiting at a stage: weight on one hip, one arm across the body, shifting now
+ * and then. `seconds` drives the shift so a row of waiting people does not move together.
+ */
+export function waitPose(seconds: number, stance: number): WalkPose {
+  // A slow weight shift: about one shift every four seconds, offset by the person.
+  const shift = Math.sin(seconds * 1.6) * 0.5 + 0.5
+  // At most a hand's width of sway at the hip, which is what standing on one leg looks like.
+  const leanSide = (shift - 0.5) * 0.3
+  return {
+    // The loaded hip takes the weight, so that leg straightens and the other bends. The
+    // shift is added to one thigh and subtracted from the other: added to both, it cancels
+    // out of the difference between the legs and the pose is a statue.
+    thighL: stance + leanSide,
+    thighR: -stance - leanSide,
+    kneeL: 0.1 + shift * 0.12,
+    kneeR: 0.02 + (1 - shift) * 0.12,
+    // One arm down, one folded across the chest -- the posture of a long wait.
+    armL: 0.1 + Math.sin(seconds * 0.9) * 0.03,
+    armR: 0.42,
+    elbowL: 0.2,
+    elbowR: 1.05 + Math.sin(seconds * 1.1 + 1.7) * 0.08,
+    bob: -0.004 - Math.abs(leanSide) * 0.02,
+    twist: Math.sin(seconds * 0.57) * 0.08,
+    lean: Math.sin(seconds * 0.43) * 0.03,
+  }
+}
+
+/**
+ * A loose queue: people stand closer together and face the same way, and the front of the
+ * queue looks at the road. The difference from `waitPose` is the attention -- head and
+ * shoulders turned to the front rather than idly shifting.
+ */
+export function queuePose(seconds: number, stance: number): WalkPose {
+  const shuffle = Math.max(0, Math.sin(seconds * 0.8)) * 0.04
+  return {
+    thighL: stance * 0.6,
+    thighR: -stance * 0.6,
+    kneeL: 0.08 + shuffle,
+    kneeR: 0.05,
+    armL: 0.08,
+    // Hands clasped in front, or a phone: both arms forward and low.
+    armR: 0.16,
+    elbowL: 0.55,
+    elbowR: 0.62,
+    bob: Math.sin(seconds * 1.4) * 0.003,
+    twist: 0.06 + Math.sin(seconds * 0.5) * 0.04,
+    lean: 0.02,
   }
 }
 
@@ -377,13 +547,18 @@ export function idlePose(seconds: number, stance: number): WalkPose {
     elbowR: 0.18,
     bob: Math.sin(seconds * 1.3) * 0.004,
     twist: sway * 2,
+    lean: 0,
   }
 }
 
 export type PedestrianRole = 'hailer' | 'vendor' | 'pair'
 
 /** Deterministic social poses layered on the same lightweight instanced skeleton. */
-export function rolePose(pose: WalkPose, role: PedestrianRole | undefined, seconds: number): WalkPose {
+export function rolePose(
+  pose: WalkPose,
+  role: PedestrianRole | undefined,
+  seconds: number,
+): WalkPose {
   if (role === 'hailer') {
     return {
       ...pose,
@@ -423,6 +598,7 @@ export function sittingPose(): WalkPose {
     elbowR: 0.5,
     bob: -0.42,
     twist: 0,
+    lean: 0,
   }
 }
 

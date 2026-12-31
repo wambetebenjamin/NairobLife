@@ -1004,6 +1004,19 @@ kbd {
   animation: toast-in 0.18s ease-out;
 }
 
+/* The lift's offer, stacked above the vehicle's so both read at a doorway by a kerb. */
+.hud__prompt--lift {
+  bottom: calc(var(--pad) + var(--safe-bottom) + 118px);
+}
+
+.hud__prompt-floor {
+  padding-left: 2px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
 .hud__prompt kbd {
   min-width: 2em;
   border-color: transparent;

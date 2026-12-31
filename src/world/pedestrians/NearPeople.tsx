@@ -10,7 +10,7 @@ import {
   type Character,
 } from '../../assets3d/character'
 import { useGame } from '../../state/gameStore'
-import { idlePose, rolePose, strideLength, walkPose, type Body } from './body'
+import { armCarry, idlePose, rolePose, strideLength, walkPose, type Body } from './body'
 import { pedestrianPose, type WalkingPath } from './paths'
 
 const NEAR_RANGE = 45
@@ -82,7 +82,10 @@ export function NearPeople({
         z: basePose.z + recoilZ.current[i],
         yaw: reactionTime.current[i] > 0 ? reactionYaw.current[i] : basePose.yaw,
       }
-      const walked = (tread.get(i) ?? 0) + path.speed * Math.min(delta, 0.05)
+      // The pose's speed, not the path's: a route that turns a corner is walked slower through
+      // the corner, and the stride the character takes has to slow with it or the feet run on
+      // the spot while the body eases.
+      const walked = (tread.get(i) ?? 0) + pose.speed * Math.min(delta, 0.05)
       tread.set(i, walked)
       const reacting = reactionTime.current[i] > 0
       const targetMove = pose.walking && !reacting ? 1 : 0
@@ -90,16 +93,23 @@ export function NearPeople({
       const eased = blend + (targetMove - blend) * (1 - Math.exp(-Math.min(delta, 0.05) / 0.18))
       moveBlend.set(i, eased)
       const idle = idlePose(t + path.seed * 3.1, bodies[i].stance)
-      const walking = walkPose(walked / strideLength(path.speed), path.speed)
+      const walking = walkPose(walked / strideLength(pose.speed), pose.speed, armCarry(path.seed))
       const mix = (a: number, b: number) => a + (b - a) * eased
       const mixed = {
-        thighL: mix(idle.thighL, walking.thighL), thighR: mix(idle.thighR, walking.thighR),
-        kneeL: mix(idle.kneeL, walking.kneeL), kneeR: mix(idle.kneeR, walking.kneeR),
-        armL: mix(idle.armL, walking.armL), armR: mix(idle.armR, walking.armR),
-        elbowL: mix(idle.elbowL, walking.elbowL), elbowR: mix(idle.elbowR, walking.elbowR),
-        bob: mix(idle.bob, walking.bob), twist: mix(idle.twist, walking.twist),
+        thighL: mix(idle.thighL, walking.thighL),
+        thighR: mix(idle.thighR, walking.thighR),
+        kneeL: mix(idle.kneeL, walking.kneeL),
+        kneeR: mix(idle.kneeR, walking.kneeR),
+        armL: mix(idle.armL, walking.armL),
+        armR: mix(idle.armR, walking.armR),
+        elbowL: mix(idle.elbowL, walking.elbowL),
+        elbowR: mix(idle.elbowR, walking.elbowR),
+        bob: mix(idle.bob, walking.bob),
+        twist: mix(idle.twist, walking.twist),
+        lean: mix(idle.lean, walking.lean),
         headYaw: idle.headYaw ?? walking.headYaw,
-        armTiltL: idle.armTiltL, armTiltR: idle.armTiltR,
+        armTiltL: idle.armTiltL,
+        armTiltR: idle.armTiltR,
       }
       const gait = rolePose(mixed, path.role, t + path.seed * 3.1)
       const expressive = path.role === 'hailer' || path.role === 'vendor'
@@ -110,6 +120,9 @@ export function NearPeople({
       person.pose(
         {
           ...STAND,
+          // The lean is what tells a jogger from a fast walker, and the rig has always had a
+          // bone for it; the figure was simply never told to use it.
+          lean: gait.lean,
           twist: gait.twist,
           head: Math.sin(t * 0.9 + path.seed) * 0.025 + (eased > 0.58 ? 0.025 : 0),
           headYaw: gait.headYaw ?? Math.sin(t * 0.55 + path.seed * 2) * 0.09,

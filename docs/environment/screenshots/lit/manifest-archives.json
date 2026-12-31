@@ -1,0 +1,58 @@
+{
+  "capturedAt": "2026-12-26T10:49:03.693Z",
+  "base": "http://127.0.0.1:5173",
+  "width": 960,
+  "height": 540,
+  "time": 12,
+  "settings": {
+    "quality": "high",
+    "haze": "clear",
+    "weather": "off",
+    "muted": true,
+    "showHud": false
+  },
+  "angles": [
+    {
+      "id": "archives",
+      "file": "04-moi-avenue-archives",
+      "title": "Moi Avenue / Archives",
+      "captureCamera": {
+        "yaw": 1.65,
+        "pitch": -0.04,
+        "distance": 8
+      },
+      "player": {
+        "x": 351.68121337890625,
+        "y": 0.020099958065897226,
+        "z": -409.12689208984375,
+        "yaw": 1.5707963267948966,
+        "speed": 0,
+        "verticalSpeed": 0,
+        "grounded": true,
+        "crouching": false,
+        "sprinting": false,
+        "landedAgo": 16.947800000000743,
+        "landingImpact": 0
+      },
+      "runtimeCamera": {
+        "yaw": 1.6500000000000004,
+        "pitch": -0.04,
+        "distance": 8
+      },
+      "camera": {
+        "position": [
+          358.2572655264223,
+          1.3046604117391327,
+          -410.1002466193489
+        ],
+        "quaternion": [
+          0.013570234587950637,
+          0.7344008775870495,
+          -0.01468997626747633,
+          0.6784212587543675
+        ],
+        "fov": 58
+      }
+    }
+  ]
+}

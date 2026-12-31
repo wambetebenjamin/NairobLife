@@ -24,6 +24,9 @@ import { Player } from './player/Player'
 import { resolveLandmark } from './player/teleport'
 import { expose } from './state/debugHandle'
 import { useGame, useQuality, type Quality } from './state/gameStore'
+import { postfxDisabled } from './world/render/chain'
+import { PostFX } from './world/render/PostFX'
+import { drawFrame } from './world/render/frameRenderer'
 import { runtime, type TeleportRequest } from './state/runtime'
 import { Vehicles } from './vehicles/Vehicles'
 import { Traffic } from './vehicles/traffic/Traffic'
@@ -135,6 +138,10 @@ export function GameCanvas({ zone }: { zone: LoadedZone }) {
         </Physics>
       </Suspense>
       <FrameRateWatch />
+      {/* The cinematic pass takes rendering over from react-three-fiber, so it is only mounted
+          when there is headroom to pay for it: on low the canvas draws straight to screen, exactly
+          as it did before, and the frame-rate watchdog can still step the game down into that. */}
+      {quality !== 'low' && !postfxDisabled() && <PostFX level={quality} />}
     </Canvas>
   )
 }
@@ -145,6 +152,16 @@ function Bindings() {
   const get = useThree((state) => state.get)
   useEffect(() => attachGame(canvas), [canvas])
   useEffect(() => expose('three', get()), [get])
+  // One canonical way to draw a single frame, for the capture tools. It asks the post chain first:
+  // a tool that called `gl.render(scene, camera)` itself would photograph the world without bloom
+  // or grade, and then report that bloom and grade do nothing.
+  useEffect(() => {
+    expose('frame', () => {
+      if (drawFrame()) return
+      const { gl, scene, camera } = get()
+      gl.render(scene, camera)
+    })
+  }, [get])
   return null
 }
 

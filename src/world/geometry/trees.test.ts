@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadBakedZone } from '../../testing/zoneFixture'
 import { ZoneIndex } from '../zone/zoneIndex'
-import { DRIVABLE } from '../zone/format'
+import { DRIVABLE, TREE_KINDS } from '../zone/format'
 import {
   TREE_CHUNK,
   TREE_STRIDE,
@@ -10,6 +10,8 @@ import {
   buildTreeMesh,
   packTrees,
   scatterTrees,
+  styleOfKind,
+  treeGust,
   treeStyle,
   trunkRadius,
 } from './trees'
@@ -27,6 +29,8 @@ function one(style: number, height = 12, radius = 5) {
     0,
     style,
     1234,
+    // A size of 1 for both, so a test that changes one thing changes only that thing.
+    1,
     // A second tree, so `first`/`last` slicing has something to exclude.
     100,
     100,
@@ -38,7 +42,28 @@ function one(style: number, height = 12, radius = 5) {
     0,
     style,
     9999,
+    1,
   ])
+}
+
+/** `one`, with one packed field replaced: for comparing two otherwise identical trees. */
+function field(values: Float32Array, index: number, value: number): Float32Array {
+  const copy = values.slice()
+  copy[index] = value
+  return copy
+}
+
+/** The highest point of a mesh's leaves, and how far they spread from the tree's own axis. */
+function extent(positions: Float32Array): { top: number; spread: number } {
+  let top = 0
+  let spread = 0
+  for (let i = 0; i < positions.length; i += 3) {
+    // Only the first tree: the second one in `one` sits at x, z = 100.
+    if (positions[i] > 50) continue
+    top = Math.max(top, positions[i + 1])
+    spread = Math.max(spread, Math.hypot(positions[i], positions[i + 2]))
+  }
+  return { top, spread }
 }
 
 describe('tree layout', () => {
@@ -46,7 +71,7 @@ describe('tree layout', () => {
   const trees = scatterTrees(zone)
   const count = trees.length / TREE_STRIDE
 
-  it('packs ten floats per tree, and plants the whole CBD', () => {
+  it('packs eleven floats per tree, and plants the whole CBD', () => {
     expect(trees.length % TREE_STRIDE).toBe(0)
     expect(count).toBeGreaterThan(500)
   })
@@ -61,6 +86,32 @@ describe('tree layout', () => {
     // Avenue trees are mostly broad and round, not palms.
     expect(styles.get(TREE_STYLE.round)!).toBeGreaterThan(styles.get(TREE_STYLE.palm)!)
     expect(styles.get(TREE_STYLE.palm)!).toBeGreaterThan(20)
+  })
+
+  it('keeps one baked kind per tree, so the map can name a species', () => {
+    // The bake used to keep only x/z and silently drop every tag. A tree without a kind is
+    // `unknown`, which is honest, but the array must stay parallel or the two drift apart.
+    if (!zone.treeKinds) return
+    // One kind per *mapped* tree (a flat [x, z] pair), not per scattered tree: parks are
+    // filled in at load time and have no OSM node behind them.
+    expect(zone.treeKinds.length).toBe(zone.trees.length / 2)
+    for (const kind of zone.treeKinds) expect(Object.values(TREE_KINDS)).toContain(kind)
+    // This extract has almost no species tags, so most mapped trees must stay unknown
+    // rather than being guessed at from a hash.
+    const known = zone.treeKinds.filter((k) => k !== TREE_KINDS.unknown).length
+    expect(known).toBeGreaterThan(0)
+    expect(known).toBeLessThan(zone.treeKinds.length * 0.5)
+  })
+
+  it('maps a real map tag to a shape, and falls back to the seed when unrecorded', () => {
+    expect(styleOfKind(TREE_KINDS.broadleaved, 1)).toBe(TREE_STYLE.round)
+    expect(styleOfKind(TREE_KINDS.evergreen, 1)).toBe(TREE_STYLE.acacia)
+    expect(styleOfKind(TREE_KINDS.palm, 1)).toBe(TREE_STYLE.palm)
+    expect(styleOfKind(TREE_KINDS.conifer, 1)).toBe(TREE_STYLE.columnar)
+    // Unknown must not be invented: it is exactly the hash the trees already used.
+    for (const seed of [1, 77, 4096, 123456]) {
+      expect(styleOfKind(TREE_KINDS.unknown, seed)).toBe(treeStyle(seed))
+    }
   })
 
   it('gives each tree a real height, canopy and seed', () => {
@@ -86,6 +137,42 @@ describe('tree layout', () => {
 
   it('gives a taller tree a thicker trunk', () => {
     expect(trunkRadius(20)).toBeGreaterThan(trunkRadius(8))
+  })
+
+  it('bakes a bearing, a size and a gust phase into every tree', () => {
+    // Index 7 is the yaw and index 10 how big the tree is drawn; the phase comes from the
+    // seed at index 9. None of them is stored anywhere else, because a chunk of trees is
+    // merged into one mesh with one matrix, and that is the whole point of baking them.
+    const yaw = new Set<number>()
+    const sizes = new Set<number>()
+    for (let i = 0; i < count; i++) {
+      const o = i * TREE_STRIDE
+      yaw.add(trees[o + 7])
+      const size = trees[o + 10]
+      sizes.add(size)
+      expect(size).toBeGreaterThanOrEqual(0.9)
+      expect(size).toBeLessThanOrEqual(1.1)
+      expect(treeGust(trees[o + 9])).toBeGreaterThanOrEqual(0)
+      expect(treeGust(trees[o + 9])).toBeLessThan(Math.PI * 2)
+    }
+    // A thousand trees do not share a bearing, a size, or a moment to start moving.
+    expect(yaw.size).toBeGreaterThan(100)
+    expect(sizes.size).toBeGreaterThan(100)
+    // And the size is not secretly the shape: cypress and palm are not all the runts.
+    const columnarSizes = new Set<number>()
+    for (let i = 0; i < count; i++)
+      if (trees[i * TREE_STRIDE + 8] === TREE_STYLE.columnar)
+        columnarSizes.add(trees[i * TREE_STRIDE + 10])
+    expect(columnarSizes.size).toBeGreaterThan(100)
+  })
+
+  it('gives every tree its own moment to start moving', () => {
+    // The phase is a function of the seed alone, so it survives a reload, and two different
+    // seeds do not start a gust together.
+    expect(treeGust(7)).toBe(treeGust(7))
+    const phases = new Set<number>()
+    for (let seed = 0; seed < 500; seed++) phases.add(treeGust(seed))
+    expect(phases.size).toBe(500)
   })
 })
 
@@ -127,26 +214,28 @@ describe('tree geometry', () => {
   })
 
   it('makes the leaves lighter on top than underneath, so the canopy has volume', () => {
-    const meshes = buildTreeMesh(one(TREE_STYLE.round, 12, 5))
-    const { positions, colors } = meshes.leaves
-    let top = 0
-    let topCount = 0
-    let bottom = 0
-    let bottomCount = 0
-    for (let i = 0; i < positions.length; i += 3) {
-      if (positions[i] > 50) continue
-      const luminance = colors[i] * 0.2126 + colors[i + 1] * 0.7152 + colors[i + 2] * 0.0722
-      if (positions[i + 1] > 11) {
-        top += luminance
-        topCount++
-      } else if (positions[i + 1] < 7) {
-        bottom += luminance
-        bottomCount++
-      }
+    const { positions, colors } = buildTreeMesh(one(TREE_STYLE.round, 12, 5)).leaves
+    // Compare thirds of the canopy's own height span. Absolute y bands break the moment the
+    // canopy is lifted or flattened, which is a shape change, not a shading regression.
+    let low = Infinity
+    let high = -Infinity
+    for (let i = 1; i < positions.length; i += 3) {
+      low = Math.min(low, positions[i])
+      high = Math.max(high, positions[i])
     }
-    expect(topCount).toBeGreaterThan(0)
-    expect(bottomCount).toBeGreaterThan(0)
-    expect(top / topCount).toBeGreaterThan(bottom / bottomCount)
+    expect(high).toBeGreaterThan(low)
+    const band = [0, 0, 0]
+    const count = [0, 0, 0]
+    for (let i = 0; i < positions.length; i += 3) {
+      const third = Math.min(2, Math.floor(((positions[i + 1] - low) / (high - low)) * 3))
+      band[third] += colors[i] * 0.2126 + colors[i + 1] * 0.7152 + colors[i + 2] * 0.0722
+      count[third]++
+    }
+    expect(count[0]).toBeGreaterThan(0)
+    expect(count[2]).toBeGreaterThan(0)
+    const mean = band.map((sum, k) => sum / count[k])
+    expect(mean[2]).toBeGreaterThan(mean[0])
+    expect(mean[1]).toBeGreaterThan(mean[0])
   })
 
   it('builds each kind differently: a palm is tall and thin, an acacia is flat', () => {
@@ -191,6 +280,65 @@ describe('tree geometry', () => {
         leavesBottom = Math.min(leavesBottom, meshes.leaves.positions[i])
       expect(leavesBottom).toBeGreaterThan(2)
     }
+  })
+
+  it("bakes a tree's yaw into its vertices, since a chunk has only one matrix", () => {
+    const straight = buildTreeMesh(one(TREE_STYLE.round)).leaves.positions
+    const turned = buildTreeMesh(field(one(TREE_STYLE.round), 7, Math.PI / 2)).leaves.positions
+    expect(turned.length).toBe(straight.length)
+    // Turning the tree a quarter turn should move each vertex a quarter turn about its own
+    // foot, which is at the origin here. Undoing the turn must give the first mesh back.
+    for (let i = 0; i < straight.length; i += 3) {
+      // Only the first tree was turned; the second is a control.
+      if (straight[i] > 50) continue
+      expect(turned[i]).toBeGreaterThan(-1e3)
+      expect(straight[i]).toBeCloseTo(turned[i + 2], 3)
+      expect(straight[i + 2]).toBeCloseTo(-turned[i], 3)
+      // A yaw cannot change a height, and the trunk must stay planted where it was put.
+      expect(straight[i + 1]).toBeCloseTo(turned[i + 1], 3)
+    }
+  })
+
+  it("bakes a tree's size into its vertices, so a street is not one height", () => {
+    const full = buildTreeMesh(one(TREE_STYLE.round), 0, 1).leaves
+    const dwarf = buildTreeMesh(field(one(TREE_STYLE.round), 10, 0.82), 0, 1).leaves
+    const big = extent(full.positions)
+    const small = extent(dwarf.positions)
+    expect(small.top).toBeLessThan(big.top)
+    expect(small.spread).toBeLessThan(big.spread)
+    // Uniformly, or the tree is a different shape rather than a smaller one: the canopy
+    // shrinks by exactly the same factor as the height.
+    expect(big.top / small.top).toBeCloseTo(1 / 0.82, 2)
+    expect(big.spread / small.spread).toBeCloseTo(1 / 0.82, 2)
+    // The trunk shrinks with it, and stays rooted below the ground.
+    const wood = buildTreeMesh(one(TREE_STYLE.round), 0, 1).wood.positions
+    const woodSmall = buildTreeMesh(field(one(TREE_STYLE.round), 10, 0.82), 0, 1).wood.positions
+    expect(extent(wood).top).toBeGreaterThan(extent(woodSmall).top)
+    let lowest = Infinity
+    let lowestSmall = Infinity
+    for (let i = 1; i < wood.length; i += 3) lowest = Math.min(lowest, wood[i])
+    for (let i = 1; i < woodSmall.length; i += 3) lowestSmall = Math.min(lowestSmall, woodSmall[i])
+    expect(lowest).toBeLessThan(0)
+    expect(lowestSmall).toBeLessThan(0)
+    expect(lowestSmall).toBeGreaterThan(lowest)
+  })
+
+  it('gives each tree its own gust, so a 400 m block does not sway as one sheet', () => {
+    // One tree: every leaf vertex shares its phase, or the canopy would tear itself apart
+    // as it moved, blob by blob.
+    const single = buildTreeMesh(one(TREE_STYLE.round), 0, 1).leaves
+    expect(single.sway.length).toBe(single.positions.length / 3)
+    expect(new Set(single.sway).size).toBe(1)
+    expect(single.sway[0]).toBeCloseTo(treeGust(1234), 4)
+    // Two trees 100 m apart -- the pair packed in `one` -- and the mesh carries two phases,
+    // which is what stops the whole block moving on one beat.
+    const pair = [...new Set(buildTreeMesh(one(TREE_STYLE.round)).leaves.sway)]
+    expect(pair).toHaveLength(2)
+    // Float32 storage, so compare loosely rather than against the exact double.
+    for (const seed of [1234, 9999])
+      expect(pair.some((phase) => Math.abs(phase - treeGust(seed)) < 1e-5)).toBe(true)
+    // And the bark knows its phase too, so the same array can drive a trunk later.
+    expect(new Set(buildTreeMesh(one(TREE_STYLE.round), 0, 1).wood.sway).size).toBe(1)
   })
 
   it('builds only the trees it is asked for', () => {

@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nairobi environment — the standing angles through the post chain</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #142c2b;
+        --muted: #526965;
+        --paper: #f5f1e6;
+        --line: #d8d1bd;
+        --accent: #b65033;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #e9e4d6;
+        color: var(--ink);
+        font:
+          15px/1.55 system-ui,
+          -apple-system,
+          Segoe UI,
+          Arial,
+          sans-serif;
+      }
+      main {
+        max-width: 1120px;
+        margin: auto;
+        padding: 28px;
+      }
+      .hero {
+        padding: 30px 34px;
+        background: var(--ink);
+        color: #fff;
+        border-radius: 14px;
+      }
+      .hero h1 {
+        margin: 0 0 8px;
+        font-size: 34px;
+        line-height: 1.1;
+      }
+      .hero p {
+        margin: 6px 0;
+        color: #e4ebe1;
+      }
+      a {
+        color: #174f70;
+      }
+      .hero a {
+        color: #ffe6a3;
+        margin-right: 15px;
+      }
+      .notice {
+        background: #fff8df;
+        border-left: 5px solid var(--accent);
+        padding: 13px 16px;
+        margin: 18px 0;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .card img {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+      }
+      .card div {
+        padding: 13px 15px 16px;
+      }
+      .card h2 {
+        margin: 0 0 4px;
+        font-size: 19px;
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .card dl {
+        display: flex;
+        gap: 14px;
+        margin: 10px 0 0;
+        padding: 0;
+      }
+      .card dl div {
+        min-width: 62px;
+      }
+      .card dt {
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .card dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+        font-weight: 650;
+      }
+      footer {
+        margin: 22px 0;
+        color: var(--muted);
+      }
+      @media (max-width: 760px) {
+        main {
+          padding: 15px;
+        }
+        .hero {
+          padding: 23px;
+        }
+        .hero h1 {
+          font-size: 27px;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="hero">
+        <h1>Nairobi environment — through the chain</h1>
+        <p>
+          The same four standing angles, with the post-processing pass of
+          <a href="../../RENDERING.md">RENDERING.md</a> mounted: bloom, the Khronos PBR Neutral
+          curve, a luma-driven grade, a soft vignette, and at the top setting grain and a sub-pixel
+          lens fringe.
+        </p>
+        <p>12:00 · high quality · clear haze · weather off · muted · HUD hidden · third person</p>
+        <p>
+          <a href="../index.html">Before &amp; after</a>
+          <a href="../after/index.html">Un-graded gallery</a>
+          <a href="../grade/04-without-postfx.png">Same-frame A/B</a>
+          <a href="../../MODELLING.md">Modelling notes</a>
+          <a href="manifest.json">Camera manifest</a>
+          <a href="browser-errors.json">Browser errors</a>
+        </p>
+      </header>
+      <div class="notice">
+        <strong>Nothing here moved the world.</strong> The pass runs after the scene is drawn.
+        Geometry, OSM footprints, layout, traffic, controls and UI are identical to
+        <code>../after/</code> — which is the set the pixel-diff evidence in
+        <code>../index.html</code> is measured from, deliberately captured with
+        <code>?postfx=off</code> so that it still reports a change of <em>buildings</em> rather than
+        of colour. Statistics are box-filtered (<code>scripts/geometry/frame-stats.py</code>):
+        sampling every <em>n</em>th pixel of a window grid makes saturation depend on the stride.
+        The chain's own measurement is the same-frame pair in <code>../grade/</code>: 5.9 of 255
+        mean delta, with 0.00 for the unmounted control.
+      </div>
+      <section class="grid" aria-label="The four standing angles, graded">
+        <article class="card">
+          <a href="01-kicc-harambee.png"
+            ><img src="01-kicc-harambee.png" alt="KICC and Harambee Avenue through the post chain"
+          /></a>
+          <div>
+            <h2>01 · KICC / Harambee Avenue</h2>
+            <p>
+              The control angle for geometry, and the clearest case for the chain: the plaza was a
+              single pale value across sand, pavement and shade. It now has a cool shadow side and a
+              warm sun side, and the tower's ochre separates from the bus behind it.
+            </p>
+            <dl>
+              <div>
+                <dt>mean</dt>
+                <dd>109.3</dd>
+              </div>
+              <div>
+                <dt>spread</dt>
+                <dd>47.4</dd>
+              </div>
+              <div>
+                <dt>saturation</dt>
+                <dd>34.2 %</dd>
+              </div>
+              <div>
+                <dt>was</dt>
+                <dd>114.0 / 30.4 %</dd>
+              </div>
+            </dl>
+          </div>
+        </article>
+        <article class="card">
+          <a href="02-kencom-stage.png"
+            ><img src="02-kencom-stage.png" alt="The Kencom stage through the post chain"
+          /></a>
+          <div>
+            <h2>02 · Kencom Stage</h2>
+            <p>
+              Bloom is doing the work here: the lit band around the stage and the pale cornice bleed
+              a little, which is what makes them read as bright rather than as light-coloured paint.
+              The arched heads on the tower's crown keep their shape because bloom runs on the
+              bright end only.
+            </p>
+            <dl>
+              <div>
+                <dt>mean</dt>
+                <dd>125.0</dd>
+              </div>
+              <div>
+                <dt>spread</dt>
+                <dd>43.2</dd>
+              </div>
+              <div>
+                <dt>saturation</dt>
+                <dd>33.3 %</dd>
+              </div>
+              <div>
+                <dt>was</dt>
+                <dd>130.0 / 29.3 %</dd>
+              </div>
+            </dl>
+          </div>
+        </article>
+        <article class="card">
+          <a href="03-uhuru-park-skyline.png"
+            ><img
+              src="03-uhuru-park-skyline.png"
+              alt="The Uhuru Park skyline through the post chain"
+          /></a>
+          <div>
+            <h2>03 · Uhuru Park skyline</h2>
+            <p>
+              The distance test, and the frame that fixed the grade. The skyline used to sit at
+              roughly the value of its own haze, so depth came from size alone; the grade pushes the
+              sky down and cool while the sunlit faces stay warm, and the towers separate from the
+              layer of air between them. This is also the only angle where the pass made the picture
+              <em>worse</em> before it made it better — a saturation multiplier took the lawn from
+              49% to 62% and turned it to astroturf, so the term is now a ceiling: 54.5%, most of
+              the lift still going to the pale stone.
+            </p>
+            <dl>
+              <div>
+                <dt>mean</dt>
+                <dd>134.9</dd>
+              </div>
+              <div>
+                <dt>spread</dt>
+                <dd>45.9</dd>
+              </div>
+              <div>
+                <dt>saturation</dt>
+                <dd>54.5 %</dd>
+              </div>
+              <div>
+                <dt>was</dt>
+                <dd>139.5 / 49.0 %</dd>
+              </div>
+            </dl>
+          </div>
+        </article>
+        <article class="card">
+          <a href="04-moi-avenue-archives.png"
+            ><img
+              src="04-moi-avenue-archives.png"
+              alt="Moi Avenue and the Archives through the post chain"
+          /></a>
+          <div>
+            <h2>04 · Moi Avenue / Archives</h2>
+            <p>
+              The elevation pass four measured to twelve bays, photographed here as the pipeline's
+              own test frame: it is the pose <code>scripts/compare-grade.mjs</code> shoots, so this
+              card and the same-frame A/B are the same view. The columns read as granite, the road
+              as asphalt, and the coffered soffit under the portico finally has a light end and a
+              shade end.
+            </p>
+            <dl>
+              <div>
+                <dt>mean</dt>
+                <dd>99.3</dd>
+              </div>
+              <div>
+                <dt>spread</dt>
+                <dd>50.0</dd>
+              </div>
+              <div>
+                <dt>saturation</dt>
+                <dd>31.3 %</dd>
+              </div>
+              <div>
+                <dt>was</dt>
+                <dd>106.4 / 26.7 %</dd>
+              </div>
+            </dl>
+          </div>
+        </article>
+      </section>
+      <footer>
+        Reproduce with
+        <code>node scripts/capture-environment.mjs --output docs/environment/screenshots/lit</code>
+        against a running dev server (the tool now draws through
+        <code>window.kanairo.frame()</code>, so the chain is in the picture), then measure with
+        <code
+          >/tmp/bpyenv/bin/python scripts/geometry/frame-stats.py docs/environment/screenshots/lit
+          --against docs/environment/screenshots/after</code
+        >. The un-graded equivalents are in <a href="../after/index.html">../after/</a>.
+      </footer>
+    </main>
+  </body>
+</html>

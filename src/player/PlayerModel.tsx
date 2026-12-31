@@ -31,6 +31,7 @@ import { useGame, useQuality } from '../state/gameStore'
 import { runtime } from '../state/runtime'
 import { createCharacter, HEIGHTS, STAND, useCharacterSources } from '../assets3d/character'
 import { CROUCH_DROP } from './rig'
+import { applyVehiclePose } from '../vehicles/view/vehiclePose'
 
 const HIP_HEIGHT = 0.9
 const THIGH = 0.42
@@ -160,9 +161,11 @@ export function PlayerModel() {
       return
     }
     if (vehicle) {
-      // Sit square on the bike: turn, tip and lean with it.
-      root.current.position.set(vehicle.x, vehicle.y, vehicle.z)
-      root.current.rotation.set(vehicle.pitch, vehicle.yaw, vehicle.roll, 'YXZ')
+      // Sit square on the bike: turn, tip and lean with it. The same helper the car itself is drawn
+      // with, so the rider cannot lean on a different axis from the frame under them — and it pins
+      // the rider's root scale to (1, 1, 1), because the limbs below are scaled boxes and would
+      // inherit any squash from up here as a stretched arm or a flattened head.
+      applyVehiclePose(root.current, vehicle, vehicle.roll)
     } else {
       root.current.position.set(p.x, Math.max(0.05, p.y), p.z)
       root.current.rotation.set(0, p.yaw, 0, 'YXZ')

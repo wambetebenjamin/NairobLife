@@ -1,0 +1,178 @@
+{
+  "capturedAt": "2026-12-26T10:49:03.693Z",
+  "base": "http://127.0.0.1:5173",
+  "width": 960,
+  "height": 540,
+  "time": 12,
+  "settings": {
+    "quality": "high",
+    "haze": "clear",
+    "weather": "off",
+    "muted": true,
+    "showHud": false
+  },
+  "angles": [
+    {
+      "id": "kicc",
+      "file": "01-kicc-harambee",
+      "title": "KICC / Harambee Avenue",
+      "player": {
+        "x": -120.1948471069336,
+        "y": 0.020099960416555405,
+        "z": -109.46908569335938,
+        "yaw": -2.3128693935383513,
+        "speed": 0,
+        "verticalSpeed": 0,
+        "grounded": true,
+        "crouching": false,
+        "sprinting": false,
+        "landedAgo": 16.73710000000149,
+        "landingImpact": 0
+      },
+      "runtimeCamera": {
+        "yaw": -2.3128693935383513,
+        "pitch": -0.1,
+        "distance": 5.2
+      },
+      "camera": {
+        "position": [
+          -124.31257655551771,
+          1.050966193853049,
+          -112.63409822424717
+        ],
+        "quaternion": [
+          -0.020121896704864365,
+          0.9142295398209788,
+          -0.04574960802002445,
+          -0.40210251324473734
+        ],
+        "fov": 58
+      }
+    },
+    {
+      "id": "kencom",
+      "file": "02-kencom-stage",
+      "title": "Kencom Stage",
+      "captureCamera": {
+        "yaw": 2.25,
+        "pitch": -0.08,
+        "distance": 8
+      },
+      "player": {
+        "x": 222.5830535888672,
+        "y": 0.020099981129169473,
+        "z": -354.9452209472656,
+        "yaw": 1.4025480101397045,
+        "speed": 0,
+        "verticalSpeed": 0,
+        "grounded": true,
+        "crouching": false,
+        "sprinting": false,
+        "landedAgo": 17.84840000000224,
+        "landingImpact": 0
+      },
+      "runtimeCamera": {
+        "yaw": 2.25,
+        "pitch": -0.08,
+        "distance": 8
+      },
+      "camera": {
+        "position": [
+          227.44851939539112,
+          1.03964553512568,
+          -359.4516829304598
+        ],
+        "quaternion": [
+          0.01724246182369072,
+          0.9015458762605599,
+          -0.03608108034619908,
+          0.430831621574936
+        ],
+        "fov": 58
+      }
+    },
+    {
+      "id": "uhuru-park",
+      "file": "03-uhuru-park-skyline",
+      "title": "Uhuru Park skyline",
+      "captureCamera": {
+        "pitch": -0.08,
+        "distance": 8
+      },
+      "player": {
+        "x": -663.2974853515625,
+        "y": 0.02009998384490609,
+        "z": 141.53579711914062,
+        "yaw": -1.3591926624245723,
+        "speed": 0,
+        "verticalSpeed": 0,
+        "grounded": true,
+        "crouching": false,
+        "sprinting": false,
+        "landedAgo": 16.329800000000745,
+        "landingImpact": 0
+      },
+      "runtimeCamera": {
+        "yaw": -1.3591926624245723,
+        "pitch": -0.08,
+        "distance": 8
+      },
+      "camera": {
+        "position": [
+          -670.3004988949413,
+          0.988102217823048,
+          143.50044731927818
+        ],
+        "quaternion": [
+          0.031104763028322897,
+          -0.627976374721246,
+          0.02513246039770413,
+          0.7772043012897386
+        ],
+        "fov": 58
+      }
+    },
+    {
+      "id": "archives",
+      "file": "04-moi-avenue-archives",
+      "title": "Moi Avenue / Archives",
+      "captureCamera": {
+        "yaw": 1.65,
+        "pitch": -0.04,
+        "distance": 8
+      },
+      "player": {
+        "x": 351.68121337890625,
+        "y": 0.020099958065897226,
+        "z": -409.12689208984375,
+        "yaw": 1.5707963267948966,
+        "speed": 0,
+        "verticalSpeed": 0,
+        "grounded": true,
+        "crouching": false,
+        "sprinting": false,
+        "landedAgo": 16.947800000000743,
+        "landingImpact": 0
+      },
+      "runtimeCamera": {
+        "yaw": 1.6500000000000004,
+        "pitch": -0.04,
+        "distance": 8
+      },
+      "camera": {
+        "position": [
+          358.2572655264223,
+          1.3046604117391327,
+          -410.1002466193489
+        ],
+        "quaternion": [
+          0.013570234587950637,
+          0.7344008775870495,
+          -0.01468997626747633,
+          0.6784212587543675
+        ],
+        "fov": 58
+      }
+    }
+  ]
+}

@@ -41,10 +41,15 @@ import {
   MESHES,
   PROPORTIONS,
   STANDARD_HEIGHT,
+  armCarry,
   idlePose,
+  jogPose,
+  queuePose,
   rolePose,
   partSize,
+  sittingPose,
   strideLength,
+  waitPose,
   walkPose,
   type Body,
   type PartName,
@@ -54,7 +59,7 @@ import { allPartGeometry, type PartMesh } from './figures'
 import { makeBody, tintOf } from './appearance'
 import { NearPeople } from './NearPeople'
 import { NEAR_COUNT } from './nearConfig'
-import { pedestrianPose, planPedestrians } from './paths'
+import { pedestrianPose, planPedestrians, planStageWaiters } from './paths'
 
 const RANGES = { high: 180, medium: 140, low: 100 }
 /** A BufferGeometry from one part's plain arrays. */
@@ -96,7 +101,7 @@ function skeleton(body: Body, gait: WalkPose, s: number): Joint[] {
   const arm = (side: 0 | 1): Joint => ({
     at: [side === 0 ? -shoulderX : shoulderX, PROPORTIONS.torso * body.height * 0.93, 0],
     turn: side === 0 ? gait.armL : gait.armR,
-    tilt: side === 0 ? gait.armTiltL ?? -0.05 : gait.armTiltR ?? 0.05,
+    tilt: side === 0 ? (gait.armTiltL ?? -0.05) : (gait.armTiltR ?? 0.05),
     part: 'upperArm',
     mesh: side === 0 ? MESH.upperArmL : MESH.upperArmR,
     children: [
@@ -155,7 +160,12 @@ function skeleton(body: Body, gait: WalkPose, s: number): Joint[] {
     // The hips: a pivot, and the torso that hangs from it.
     {
       at: [0, torsoY, 0],
-      turn: gait.twist,
+      // Forward lean, about x: what makes a jogger read as a runner rather
+      // than as someone walking very fast with their arms out.
+      turn: gait.lean,
+      // The shoulder line turning against the hips, about y -- not a lean, which is what
+      // applying it as `turn` did.
+      yaw: gait.twist,
       part: 'torso',
       mesh: MESH.torso,
       children: [
@@ -260,7 +270,10 @@ export function Pedestrians({
   const quality = useQuality()
   const paths = useMemo(
     () =>
-      planPedestrians(zone.file, zone.index, zone.geometry.trees, start).filter(
+      [
+        ...planPedestrians(zone.file, zone.index, zone.geometry.trees, start),
+        ...planStageWaiters(zone.file, zone.index, zone.geometry.trees, 90),
+      ].filter(
         (p) =>
           !exclusion ||
           Math.hypot((p.ax + p.bx) / 2 - exclusion.x, (p.az + p.bz) / 2 - exclusion.z) > 14,
@@ -339,17 +352,20 @@ export function Pedestrians({
       lastStrike.current = strike.id
       let landed = false
       if (performance.now() <= strike.expiresAt) {
-        const fx = -Math.sin(strike.yaw), fz = -Math.cos(strike.yaw)
+        const fx = -Math.sin(strike.yaw),
+          fz = -Math.cos(strike.yaw)
         for (let i = 0; i < paths.length; i++) {
           const pose = pedestrianPose(paths[i], elapsed.current)
-          const dx = pose.x - strike.x, dz = pose.z - strike.z
+          const dx = pose.x - strike.x,
+            dz = pose.z - strike.z
           const forward = dx * fx + dz * fz
           const lateral = Math.abs(dx * fz - dz * fx)
           const reach = strike.kind === 'kick' ? 2.05 : 1.8
           const distance = Math.hypot(dx, dz)
           if (forward > 0 && forward <= reach && lateral < 0.92 && distance <= reach) {
             reactionTime.current[i] = 0.82
-            const awayX = dx / Math.max(distance, 0.1), awayZ = dz / Math.max(distance, 0.1)
+            const awayX = dx / Math.max(distance, 0.1),
+              awayZ = dz / Math.max(distance, 0.1)
             recoilX.current[i] = awayX * 0.9
             recoilZ.current[i] = awayZ * 0.9
             reactionYaw.current[i] = Math.atan2(-(strike.x - pose.x), -(strike.z - pose.z))
@@ -358,13 +374,17 @@ export function Pedestrians({
             for (let j = 0; j < paths.length; j++) {
               if (j === i) continue
               const bystander = pedestrianPose(paths[j], elapsed.current)
-              const bx = bystander.x - pose.x, bz = bystander.z - pose.z
+              const bx = bystander.x - pose.x,
+                bz = bystander.z - pose.z
               const d = Math.hypot(bx, bz)
               if (d > 0.15 && d < 5.2) {
                 reactionTime.current[j] = Math.max(reactionTime.current[j], 0.48)
                 recoilX.current[j] = (bx / d) * 0.35
                 recoilZ.current[j] = (bz / d) * 0.35
-                reactionYaw.current[j] = Math.atan2(-(strike.x - bystander.x), -(strike.z - bystander.z))
+                reactionYaw.current[j] = Math.atan2(
+                  -(strike.x - bystander.x),
+                  -(strike.z - bystander.z),
+                )
               }
             }
           }
@@ -390,17 +410,34 @@ export function Pedestrians({
       }
       if ((pose.x - camera.position.x) ** 2 + (pose.z - camera.position.z) ** 2 > range) continue
 
-      tread.current[i] += path.speed * step
+      // The tread is fed by the pose's speed, not the path's: a route that turns a corner is
+      // walked slower through the corner, and the stride has to slow with it or the feet run on
+      // the spot while the body eases.
+      tread.current[i] += pose.speed * step
+      const clock = elapsed.current + path.seed * 3.1
       const reacting = reactionTime.current[i] > 0
       const targetMove = pose.walking && !reacting ? 1 : 0
-      moveBlend.current[i] += (targetMove - moveBlend.current[i]) *
-        (1 - Math.exp(-step / 0.18))
-      const idle = idlePose(elapsed.current + path.seed * 3.1, body.stance)
-      const walking = walkPose(tread.current[i] / strideLength(path.speed), path.speed)
+      moveBlend.current[i] += (targetMove - moveBlend.current[i]) * (1 - Math.exp(-step / 0.18))
+      const idle = idlePose(clock, body.stance)
+      // `armCarry` is the per-person amount of arm swing, from the same seed every frame, so one
+      // walker always swings the same way and the crowd is not one person drawn 480 times.
+      const walking = walkPose(
+        tread.current[i] / strideLength(pose.speed),
+        pose.speed,
+        armCarry(path.seed),
+      )
       const gait = rolePose(
-        blendWalkPose(idle, walking, moveBlend.current[i]),
+        path.activity === 'jog'
+          ? jogPose((tread.current[i] / strideLength(pose.speed)) * 1.35, pose.speed)
+          : path.activity === 'wait'
+            ? waitPose(clock, body.stance)
+            : path.activity === 'queue'
+              ? queuePose(clock, body.stance)
+              : path.activity === 'sit'
+                ? sittingPose()
+                : blendWalkPose(idle, walking, moveBlend.current[i]),
         path.role,
-        elapsed.current + path.seed * 3.1,
+        clock,
       )
 
       // The root: the person, on the ground, facing along their path.

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nairobi environment — after screenshots</title>
+    <style>
+      :root { color-scheme: light; --ink: #142c2b; --muted: #526965; --paper: #f5f1e6; --line: #d8d1bd; --accent: #b65033; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #e9e4d6; color: var(--ink); font: 15px/1.55 system-ui, -apple-system, Segoe UI, Arial, sans-serif; }
+      main { max-width: 1120px; margin: auto; padding: 28px; }
+      .hero { padding: 30px 34px; background: var(--ink); color: #fff; border-radius: 14px; }
+      .hero h1 { margin: 0 0 8px; font-size: 34px; line-height: 1.1; }
+      .hero p { margin: 6px 0; color: #e4ebe1; }
+      a { color: #174f70; }
+      .hero a { color: #ffe6a3; margin-right: 15px; }
+      .notice { background: #fff8df; border-left: 5px solid var(--accent); padding: 13px 16px; margin: 18px 0; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+      .card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+      .card div { padding: 13px 15px 16px; }
+      .card h2 { margin: 0 0 4px; font-size: 19px; }
+      .card p { margin: 0; color: var(--muted); }
+      footer { margin: 22px 0; color: var(--muted); }
+      @media (max-width: 760px) { main { padding: 15px; } .hero { padding: 23px; } .hero h1 { font-size: 27px; } .grid { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="hero">
+        <h1>Nairobi environment — after screenshots</h1>
+        <p>The same four angles, captured after the landmark modelling pass in <code>src/world/geometry/landmarks.ts</code>.</p>
+        <p>12:00 · high quality · clear haze · weather off · muted · HUD hidden · third person</p>
+        <p>
+          <a href="../index.html">Before &amp; after</a>
+          <a href="../before/index.html">Before gallery</a>
+          <a href="../../reference/index.html">Reference pack</a>
+          <a href="../../MODELLING.md">Modelling notes</a>
+          <a href="manifest.json">Camera manifest</a>
+          <a href="browser-errors.json">Browser errors</a>
+        </p>
+      </header>
+      <div class="notice">
+        <strong>Modelled, not finished.</strong> The geometry here is code-built from OpenStreetMap
+        footprints and read from cited photographs. No reference photo was used as a texture, and no
+        real signage or number plates were reproduced. Roads, traffic, controls, UI and map layout are
+        unchanged from the baseline.
+      </div>
+      <section class="grid" aria-label="After screenshots">
+        <article class="card">
+          <a href="01-kicc-harambee.png"
+            ><img src="01-kicc-harambee.png" alt="KICC tower and City Square after the modelling pass"
+          /></a>
+          <div>
+            <h2>01 · KICC / Harambee Avenue</h2>
+            <p>
+              Unchanged geometry — this tower came out of the bake — under a dry sky. The rain that the
+              baseline drew despite <code>weather: 'off'</code> is gone, which is the environment bug
+              fixed in this pass.
+            </p>
+          </div>
+        </article>
+        <article class="card">
+          <a href="02-kencom-stage.png"
+            ><img src="02-kencom-stage.png" alt="Kencom Stage after: banded slab, end towers, round Hilton drum"
+          /></a>
+          <div>
+            <h2>02 · Kencom Stage</h2>
+            <p>
+              Kencom is a piered facade — eleven bays a storey, paired lights under rounded heads, a
+              shopfront plinth under a canopy band, end pavilions above the parapet, roof plant. The
+              Hilton beside it is a banded drum on columns with a porte-cochère. 43.3 % of the frame
+              differs from the baseline, on a rig that does not freeze traffic.
+            </p>
+          </div>
+        </article>
+        <article class="card">
+          <a href="03-uhuru-park-skyline.png"
+            ><img src="03-uhuru-park-skyline.png" alt="Uhuru Park skyline after: same trees, dry sky"
+          /></a>
+          <div>
+            <h2>03 · Uhuru Park skyline</h2>
+            <p>
+              Honest gap: none of the six rebuilt models is in this view, so the frame moved 17.3 % —
+              Anniversary Towers at the limit of the skyline plus traffic, which is not frozen
+              between captures. Faceted tree canopies and
+              flat park ground are still open work.
+            </p>
+          </div>
+        </article>
+        <article class="card">
+          <a href="04-moi-avenue-archives.png"
+            ><img src="04-moi-avenue-archives.png" alt="Kenya National Archives after: six-column portico, entablature, twelve-bay window band, quoined ends"
+          /></a>
+          <div>
+            <h2>04 · Moi Avenue / Archives</h2>
+            <p>
+              The blank wall is now the building the verified front view shows: a six-column red-brown
+              portico on a plinth with steps, an entablature, a twelve-bay band of windows over a deep
+              cornice with its ochre line, quoined end bays with iron balconies, and a plain attic — on
+              both long elevations, turned to the 62° bearing of its own mapped outline and to the
+              frontage this angle stands on. 30.9 % of the frame differs.
+            </p>
+          </div>
+        </article>
+      </section>
+      <footer>
+        Reproduce with <code>scripts/capture-environment.mjs --output docs/environment/screenshots/after</code>
+        against a running dev server; see <a href="../before/README.md">the baseline notes</a> for the full
+        rig and <a href="README.md">README.md</a> for what this set claims.
+      </footer>
+    </main>
+  </body>
+</html>
