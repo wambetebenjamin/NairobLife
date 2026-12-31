@@ -23,6 +23,7 @@ import { useGame, useQuality, type Quality } from '../state/gameStore'
 import { runtime } from '../state/runtime'
 import { stepFraction } from '../world/physics/stepFraction'
 import { endDriving, pressEnterExit } from './driving'
+import { applyVehiclePose } from './view/vehiclePose'
 import { Fleet, type Pose, type Vehicle } from './fleet'
 import type { Placement } from './placement'
 import type { DriveInput } from './sim/vehicleSim'
@@ -179,7 +180,6 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
   )
 }
 
-
 /** One imported free compact car follows its real Fleet state; the procedural fallback is
  * hidden for this vehicle only, while collision, controls and headlights remain unchanged. */
 function FeaturedVehicle({
@@ -210,14 +210,31 @@ function FeaturedVehicle({
     }
     active.fleet.pose(vehicle, stepFraction(), pose)
     root.current.visible = true
-    root.current.position.set(pose.x, pose.y, pose.z)
-    // The source GLB faces +Z; kaNAIRO's heading zero faces -Z.
-    root.current.rotation.set(pose.pitch, pose.yaw + Math.PI, 0, 'YXZ')
+    // The mount carries the pose and nothing else, with its scale pinned to (1, 1, 1). Size
+    // normalisation for an imported model belongs on the visual group below, never here: this group
+    // is what the rider's seat, the headlight aim and the chase camera are measured against, and a
+    // scale on it would be inherited by all three. See view/vehiclePose.ts.
+    applyVehiclePose(root.current, pose)
   })
 
   return (
     <group ref={root} name="cc0-featured-car">
-      <primitive object={model} />
+      {/* The asset-convention group: the source GLB's nose points +Z, and kaNAIRO's heading zero
+          faces -Z, so the model is turned half a revolution *here* rather than added to the mount's
+          yaw. That placement is not cosmetic. `YXZ` applies pitch after yaw, so folding the half-turn
+          into the mount's yaw (the previous behaviour) also conjugated the pitch into the flipped
+          frame and inverted it: on a 200 mm-per-metre rise the hero car put its nose 11 degrees
+          *down* while every instanced car of the same model put its nose 11 degrees up. Parked on
+          flat ground the two agree to zero, which is why it took getting in to see it.
+          See vehiclePose.test.ts > "both vehicle paths turn the same way".
+
+          This group is also where a uniform scale={s} would go if the asset ever needed resizing to
+          match VEHICLES.car. It stays (1, 1, 1) today — the GLB is authored in metres and within 4%
+          of the spec on length and width — and vehiclePose.test.ts fails if a re-export changes that
+          without anyone noticing. */}
+      <group name="cc0-featured-car-visual" rotation-y={Math.PI}>
+        <primitive object={model} />
+      </group>
     </group>
   )
 }

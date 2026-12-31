@@ -152,7 +152,24 @@ player's input), the player (whether to walk), the camera (which rig), the HUD. 
 driving, the player's capsule rides along inside the vehicle where nothing can touch it,
 so getting out is one step to the side.
 
-Two details that are easy to trip over:
+Three details that are easy to trip over:
+
+- **Where a vehicle's transform is written.** One helper, `view/vehiclePose.ts`. A vehicle is placed
+  in four different ways — the imported hero car as a scene graph, every other vehicle as instance
+  matrices written by hand, the matatu tour as a plain group, and the rider on an open seat, which is
+  a copy of the vehicle's pose — and a convention shared by four call sites is a convention that
+  drifts. Two rules, both enforced by `vehiclePose.test.ts`. **Yaw first, then pitch, then roll**
+  (`YXZ`): three.js's default order applies pitch about the _world_ X axis, so a car facing east tips
+  sideways on a slope instead of climbing it. And **the mount carries no scale**: position and rotation
+  only, with the local scale pinned to (1, 1, 1), because the mount is what the seat, the headlight aim
+  and the chase camera are measured against. Size normalisation for an imported model belongs on a
+  _visual_ group one level down. This is not hypothetical: the hero car used to fold its facing
+  half-turn into the mount's yaw, which under `YXZ` also conjugated the pitch and inverted it, so on a
+  200 mm-per-metre rise it nosed 11 degrees _down_ while identical instanced cars nosed 11 degrees up.
+  Parked on flat ground the two agreed exactly, which is why nobody saw it until someone drove it.
+  Measured in the running game by `scripts/probe-hero-pitch.mjs`: on a +0.2 rad slope the hero car's
+  nose pointed −0.199 in y before the change and +0.199 after it, with the mount and the visual group
+  reporting a scale of (1, 1, 1) either way.
 
 - **Drawing between physics steps.** The physics library smooths the motion of bodies it
   manages, but keeps the in-between fraction to itself, and the fleet moves its vehicles

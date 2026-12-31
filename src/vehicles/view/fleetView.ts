@@ -34,6 +34,7 @@ import { VEHICLE_KINDS, type VehicleKind } from '../../config/vehicles'
 import { clamp, damp } from '../../core/math'
 import type { Fleet, Pose, Vehicle } from '../fleet'
 import { buildVehicleModel, buildWheelGeometry, type VehicleModel } from '../models/vehicleModels'
+import { composeVehicleMatrices } from './vehiclePose'
 import {
   createUnderShadowMaterial,
   createVehicleMaterial,
@@ -100,7 +101,6 @@ interface KindView {
 
 const position = new Vector3()
 const scale = new Vector3()
-const one = new Vector3(1, 1, 1)
 const quaternion = new Quaternion()
 const turn = new Quaternion()
 const euler = new Euler(0, 0, 0, 'YXZ')
@@ -410,13 +410,10 @@ export class FleetView {
     const roll = moving ? this.roll[id] : 0
     const dive = moving ? this.dive[id] : 0
 
-    // The chassis follows the road: heading and slope.
-    position.set(pose.x, pose.y, pose.z)
-    quaternion.setFromEuler(euler.set(pose.pitch, pose.yaw, 0))
-    base.compose(position, quaternion, one)
-    // The bodywork also rolls and dives on its springs.
-    quaternion.setFromEuler(euler.set(pose.pitch + dive, pose.yaw, roll))
-    body.compose(position, quaternion, one)
+    // The chassis follows the road, and the bodywork rolls and dives on its springs on top of it.
+    // Same helper the glTF hero car and the rider use, so the instanced cars and the imported one
+    // cannot lean on different axes; see view/vehiclePose.ts for why the order is YXZ.
+    composeVehicleMatrices(pose, dive, roll, base, body)
 
     body.toArray(part.mesh.instanceMatrix.array, slot * 16)
     const colours = part.mesh.instanceColor!.array

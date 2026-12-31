@@ -7,6 +7,7 @@ import { useGame } from '../../state/gameStore'
 import { runtime } from '../../state/runtime'
 import { buildVehicleModel, buildWheelGeometry } from '../models/vehicleModels'
 import { ridePose } from './routes'
+import { applyVehiclePose } from '../view/vehiclePose'
 
 export function Ride({ onArrival }: { onArrival: () => void }) {
   const ref = useRef<Group>(null)
@@ -39,8 +40,7 @@ export function Ride({ onArrival }: { onArrival: () => void }) {
         ride.distance + ride.speed * Math.min(delta, 0.05),
       )
     const p = ridePose(ride.route, ride.distance)
-    group.position.set(p.x, 0, p.z)
-    group.rotation.y = p.yaw
+    applyVehiclePose(group, { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0 })
     Object.assign(runtime.player, {
       x: p.x,
       y: 0,
