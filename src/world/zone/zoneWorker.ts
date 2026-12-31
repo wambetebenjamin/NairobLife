@@ -8,6 +8,7 @@
 import { buildBuildingMesh } from '../geometry/buildings'
 import { resolveLandmarkHosts, ridesInWorld } from '../geometry/landmarks'
 import { buildGroundMesh } from '../geometry/ground'
+import { buildKerbs } from '../geometry/kerbs'
 import { buildRaisedRoads } from '../geometry/raisedRoads'
 import { buildTreeChunks, scatterTrees } from '../geometry/trees'
 import { ZONE_FORMAT_VERSION, type ZoneFile } from './format'
@@ -101,8 +102,12 @@ async function load(url: string): Promise<void> {
   const ground = buildGroundMesh(file)
   post({ type: 'progress', stage: 'roads', value: 0.7 })
   const raised = buildRaisedRoads(file)
+  post({ type: 'progress', stage: 'roads', value: 0.9 })
+  // The stones go up after the paint they have to agree with, and before the trees that stand
+  // behind them: a trunk in a traffic lane is a kerb in the wrong place.
+  const kerbs = buildKerbs(file)
   post({ type: 'progress', stage: 'roads', value: 1 })
-  for (const mesh of [ground, raised]) {
+  for (const mesh of [ground, raised, kerbs.mesh]) {
     transfer.push(
       mesh.positions.buffer,
       mesh.normals.buffer,
@@ -132,7 +137,7 @@ async function load(url: string): Promise<void> {
     {
       type: 'done',
       file,
-      geometry: { chunks, ground, raised, trees, treeChunks },
+      geometry: { chunks, ground, raised, kerbs: kerbs.mesh, kerbRuns: kerbs.runs, trees, treeChunks },
       buildMs: performance.now() - started,
     },
     transfer,
