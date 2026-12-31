@@ -20,7 +20,9 @@
 import { distToSegmentSq, pointInPolygon, ringBounds } from '../../core/geom2d'
 import { hash01, seededRandom } from '../../core/random'
 import { SpatialGrid } from '../../core/spatialGrid'
-import { TREE_KINDS, type AreaKind, type ZoneFile } from '../zone/format'
+import { TREE_KINDS, type AreaKind, type ZoneFile, type ZoneRoad } from '../zone/format'
+import { PAVEMENT } from './ground'
+import { KICC_PERIMETER } from '../kiccPerimeter'
 import {
   TREE_FLAME,
   TREE_GREENS,
@@ -59,22 +61,42 @@ export const trunkRadius = (height: number) => 0.12 + height * 0.017
 
 /** Square metres of area per planted tree. */
 const DENSITY: Partial<Record<AreaKind, number>> = { wood: 110, park: 520, garden: 330 }
-const MAX_TREES = 2600
+const MAX_TREES = 3000
 const MIN_SPACING = 4
 
 /**
- * The shape a mapped tree should be, given what OpenStreetMap actually said about it.
+ * The city plants its own avenues, and this is the spacing it uses: a tree every 22 m at the
+ * least, with up to 6 m of jitter, measured along the street. Real CBD verges are closer than
+ * that to one another on the main avenues, and closer than this is a hedge.
+ */
+const AVENUE_SPACING = 22
+const AVENUE_JITTER = 6
+/** How many avenue trees to add, because each one is a canopy the tree meshes have to carry. */
+const MAX_AVENUE_TREES = 560
+/** A trunk has to clear the kerb stone, and a wheel has to clear the trunk. */
+const CARRIAGEWAY_CLEARANCE = 0.35
+
+/**
+ * The shape a mapped tree should be, given what OpenStreetMap said about it and where it
+ * stands.
  *
  * Only 43 of the CBD's 271 mapped trees carry any classification at all -- 40 broadleaved and
- * 3 evergreen, none of them a species -- so most still fall back to a seed. That is
- * deliberate: inventing a species for an untagged tree would be making up data. Where the map
- * did say something, it wins.
+ * 3 evergreen, none of them a species -- so most are unknown (code 0). Where the map did say
+ * something, it wins.
+ *
+ * For the unknown ones, the *street* is what speaks: a tree in the middle of a wood is one of
+ * a mixed population, and a generic dome is the honest answer. A tree standing on a paved verge
+ * beside an avenue is not: Nairobi lines those with jacarandas and fever trees, and drawing the
+ * 228 untagged ones as small round blobs is what makes the avenues look unplanted. So a verge
+ * tree of unknown species gets one of the two full crowns this file knows how to build, chosen
+ * by its own seed, and the purple majority is what the avenues are actually named for.
  */
-export function styleOfKind(kind: number, seed: number): TreeStyle {
-  if (kind === TREE_KINDS.broadleaved) return TREE_STYLE.round
+export function styleOfKind(kind: number, seed: number, verge = false): TreeStyle {
+  if (kind === TREE_KINDS.broadleaved) return verge ? TREE_STYLE.jacaranda : TREE_STYLE.round
   if (kind === TREE_KINDS.evergreen) return TREE_STYLE.acacia
   if (kind === TREE_KINDS.palm) return TREE_STYLE.palm
   if (kind === TREE_KINDS.conifer) return TREE_STYLE.columnar
+  if (verge) return hash01(seed, 39) < 0.6 ? TREE_STYLE.jacaranda : TREE_STYLE.acacia
   return treeStyle(seed)
 }
 
@@ -125,15 +147,18 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
     const box = ringBounds(outer)
     buildings.insert({ outer, holes: [] }, box.minX - 2, box.minZ - 2, box.maxX + 2, box.maxZ + 2)
   }
-  const roads = new SpatialGrid<[number, number, number, number, number]>(40)
-  const addLine = (p: number[], clearance: number) => {
+  // The last field is the road the segment belongs to, which is what lets a verge tree stand
+  // beside the street it is planted along without tripping its own carriageway test.
+  type Segment = [number, number, number, number, number, ZoneRoad | null]
+  const roads = new SpatialGrid<Segment>(40)
+  const addLine = (p: number[], clearance: number, road: Segment[5] = null) => {
     for (let i = 0; i < p.length - 2; i += 2) {
       const ax = p[i] / q
       const az = p[i + 1] / q
       const bx = p[i + 2] / q
       const bz = p[i + 3] / q
       roads.insert(
-        [ax, az, bx, bz, clearance],
+        [ax, az, bx, bz, clearance, road],
         Math.min(ax, bx) - clearance,
         Math.min(az, bz) - clearance,
         Math.max(ax, bx) + clearance,
@@ -142,7 +167,7 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
     }
   }
   for (const road of zone.roads)
-    addLine(road.p, road.w / 2 + (road.k === 'footway' || road.k === 'steps' ? 0.8 : 2))
+    addLine(road.p, road.w / 2 + (road.k === 'footway' || road.k === 'steps' ? 0.8 : 2), road)
   for (const rail of zone.rails) addLine(rail.p, 3.5)
   const water = zone.areas
     .filter((a) => a.k === 'water' || a.k === 'pitch')
@@ -154,6 +179,25 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
       if (distToSegmentSq(x, z, ax, az, bx, bz) < clearance * clearance) return true
     }
     for (const w of water) if (pointInPolygon(x, z, w.outer)) return true
+    return false
+  }
+
+  /**
+   * Whether a tree can stand on the verge beside `self`.
+   *
+   * The same obstacles as anywhere else, with one difference that has to be spelled out: the
+   * street a tree is planted along is allowed to be close, because a verge *is* close to its own
+   * carriageway. How close is the whole point of the exercise, so it is checked against the kerb
+   * line rather than waved through — a trunk in a traffic lane is the bug the mapped positions
+   * are already guarded against above.
+   */
+  const vergeBlocked = (x: number, z: number, self: ZoneRoad): boolean => {
+    for (const b of buildings.at(x, z)) if (pointInPolygon(x, z, b.outer)) return true
+    for (const w of water) if (pointInPolygon(x, z, w.outer)) return true
+    for (const [ax, az, bx, bz, clearance, road] of roads.at(x, z)) {
+      const edge = road === self ? self.w / 2 + CARRIAGEWAY_CLEARANCE : clearance
+      if (distToSegmentSq(x, z, ax, az, bx, bz) < edge * edge) return true
+    }
     return false
   }
 
@@ -170,9 +214,10 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
   /**
    * Plant one tree.
    *
-   * `kind` is what OpenStreetMap classified the node as; `jacaranda` is whether it stands on one
-   * of the avenues the city is named for. The avenue wins where both speak, because the avenue
-   * is a fact about the street and the tag is a fact about a tree someone happened to map.
+   * `kind` is what OpenStreetMap classified the node as; `verge` is whether the tree stands on a
+   * paved street verge rather than in a park. Where both speak, the verge decides the *species*
+   * (an untagged tree beside an avenue is a jacaranda or a fever tree, and nothing else) and the
+   * tag decides everything it actually recorded.
    */
   const plant = (
     x: number,
@@ -180,9 +225,9 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
     seed: number,
     wild: boolean,
     kind = 0,
-    jacaranda = false,
+    verge = false,
   ) => {
-    const style = jacaranda ? TREE_STYLE.jacaranda : styleOfKind(kind, seed)
+    const style = styleOfKind(kind, seed, verge)
     const height =
       style === TREE_STYLE.jacaranda
         ? 8 + hash01(seed, 31) * 6
@@ -239,6 +284,84 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
     if (!tooClose(x, z) && !blocked(x, z))
       plant(x, z, i + 1, false, zone.treeKinds?.[k] ?? 0, onJacarandaAvenue(x, z, zone))
   }
+
+  /**
+   * ---- the avenues the county plants itself
+   *
+   * OpenStreetMap has 271 tree nodes for the whole CBD, which is why its streets read as
+   * unplanted: Nairobi's avenues carry a tree every twenty-odd metres, and the map never
+   * recorded most of them. So the planting comes from the streets themselves — the paved primary
+   * spines, and the avenues the jacaranda regex knows by name — one point per side every
+   * 22–28 m, in the middle of the paving band `ground.ts` paints beside the kerb. Every
+   * candidate still has to pass `vergeBlocked`, which is what keeps a trunk out of a traffic
+   * lane, a wall, or a neighbour's carriageway.
+   */
+  let avenue = 0
+  const plantAvenue = (wanted: (road: ZoneRoad) => boolean, salt: number) => {
+    zone.roads.forEach((road, index) => {
+      if (avenue >= MAX_AVENUE_TREES || out.length >= MAX_TREES * TREE_STRIDE) return
+      if (!road.n || road.lk || !PAVEMENT[road.k] || !wanted(road)) return
+      // The middle of the paving band, which is where a verge tree is actually planted: close
+      // enough to shade a pedestrian, far enough to leave the kerb stone and the gutter clear.
+      const verge = road.w / 2 + (PAVEMENT[road.k] ?? 0) / 2
+      const count = road.p.length / 2
+      let travelled = 0
+      let next = AVENUE_SPACING * 0.6 + hash01(salt + index, 61) * AVENUE_JITTER
+      for (let i = 0; i + 1 < count; i++) {
+        const ax = road.p[i * 2] / q
+        const az = road.p[i * 2 + 1] / q
+        const bx = road.p[i * 2 + 2] / q
+        const bz = road.p[i * 2 + 3] / q
+        const dx = bx - ax
+        const dz = bz - az
+        const segment = Math.hypot(dx, dz)
+        if (segment < 0.1) continue
+        while (travelled + segment >= next && avenue < MAX_AVENUE_TREES) {
+          const t = (next - travelled) / segment
+          const px = ax + dx * t
+          const pz = az + dz * t
+          // The perpendicular: a verge runs alongside a carriageway, not behind it.
+          const ux = dz / segment
+          const uz = -dx / segment
+          for (const side of [-1, 1]) {
+            if (avenue >= MAX_AVENUE_TREES || out.length >= MAX_TREES * TREE_STRIDE) break
+            const x = px + ux * verge * side
+            const z = pz + uz * verge * side
+            const seed = salt + index * 9781 + Math.round(next) * 7 + (side < 0 ? 1 : 2)
+            if (vergeBlocked(x, z, road) || tooClose(x, z)) continue
+            plant(x, z, seed, false, 0, true)
+            avenue++
+          }
+          next += AVENUE_SPACING + hash01(salt + index * 31 + Math.round(next), 62) * AVENUE_JITTER
+        }
+        travelled += segment
+      }
+    })
+  }
+  // The spines first, so capping how many get planted cannot empty the important streets.
+  plantAvenue((road) => road.k === 'trunk' || road.k === 'primary', 0x1ee700)
+  plantAvenue((road) => !!road.n && JACARANDA_AVENUE.test(road.n), 0x7ac4a0)
+
+  /**
+   * ---- the KICC perimeter
+   *
+   * The tower's plaza is tens of thousands of square metres of paving with about four mapped
+   * trees on it, the emptiest ground in the CBD and the one every player stands on. Nairobi
+   * plants a jacaranda on any paving it owns, so the two rings come off the plaza's own geometry
+   * (kiccPerimeter.ts) rather than a remembered coordinate, and `blocked` still has the last say.
+   */
+  const ring = (radius: number, count: number, salt: number) => {
+    for (let i = 0; i < count; i++) {
+      if (out.length >= MAX_TREES * TREE_STRIDE) return
+      const angle = (i / count) * Math.PI * 2 + hash01(salt + i, 63) * 0.09
+      const x = KICC_PERIMETER.x + Math.cos(angle) * radius
+      const z = KICC_PERIMETER.z + Math.sin(angle) * radius
+      if (blocked(x, z) || tooClose(x, z)) continue
+      plant(x, z, salt + i, false, 0, hash01(salt + i, 64) < 0.75)
+    }
+  }
+  ring(KICC_PERIMETER.inner, 14, 0x1c60)
+  ring(KICC_PERIMETER.outer, 22, 0x1c61)
 
   zone.areas.forEach((area, index) => {
     const perTree = DENSITY[area.k]

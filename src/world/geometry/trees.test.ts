@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { loadBakedZone } from '../../testing/zoneFixture'
 import { ZoneIndex } from '../zone/zoneIndex'
 import { DRIVABLE, TREE_KINDS } from '../zone/format'
+import { KICC_PERIMETER } from '../kiccPerimeter'
+import { PAVEMENT } from './ground'
 import {
   TREE_CHUNK,
   TREE_STRIDE,
@@ -418,5 +420,109 @@ describe('trees that the map puts in the road', () => {
     }
     // Still a full avenue's worth of trees: this rejects a few, it does not clear the map.
     expect(standing).toBeGreaterThan(2200)
+  })
+})
+
+describe('the avenues the county plants itself', () => {
+  const zone = loadBakedZone()
+  const index = new ZoneIndex(zone)
+  const trees = scatterTrees(zone)
+  const count = trees.length / TREE_STRIDE
+
+  /** How far a point is from a road polyline, in metres. */
+  const along = (x: number, z: number, road: (typeof zone.roads)[number]) => {
+    let best = Infinity
+    const q = zone.q
+    for (let i = 0; i + 3 < road.p.length; i += 2) {
+      const ax = road.p[i]! / q, az = road.p[i + 1]! / q
+      const bx = road.p[i + 2]! / q, bz = road.p[i + 3]! / q
+      const dx = bx - ax, dz = bz - az
+      const lengthSq = dx * dx + dz * dz
+      const t = lengthSq ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lengthSq)) : 0
+      best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)))
+    }
+    return best
+  }
+
+  /** Trees standing in the paving band of a street wide enough to have one. */
+  const vergeTrees = () => {
+    const found: { x: number; z: number; style: number; road: (typeof zone.roads)[number] }[] = []
+    for (let i = 0; i < count; i++) {
+      const o = i * TREE_STRIDE
+      const x = trees[o]!, z = trees[o + 1]!, style = trees[o + 8]!
+      let verge: (typeof zone.roads)[number] | undefined
+      index.roadsNear(x, z, 6, ({ road }) => {
+        const paving = PAVEMENT[road.k]
+        if (!paving || road.lk || !road.n) return
+        const distance = along(x, z, road)
+        if (distance >= road.w / 2 && distance <= road.w / 2 + paving + 0.8) verge = road
+      })
+      if (verge) found.push({ x, z, style, road: verge })
+    }
+    return found
+  }
+  const onVerge = vergeTrees()
+
+  it('plants the mapped verges, where the map only had a handful of nodes', () => {
+    // OpenStreetMap tags 271 trees for the whole CBD, almost none of them on the avenues the
+    // city actually plants. Verge trees are what turns a bare paved street into a lined one, so
+    // there has to be enough of them to see: hundreds, spread over dozens of streets.
+    expect(onVerge.length).toBeGreaterThan(300)
+    expect(new Set(onVerge.map((tree) => tree.road.n)).size).toBeGreaterThan(20)
+  })
+
+  it('puts a tree roughly every twenty-odd metres down the longest avenue', () => {
+    const byRoad = new Map<string, number>()
+    for (const tree of onVerge) byRoad.set(tree.road.n!, (byRoad.get(tree.road.n!) ?? 0) + 1)
+    const busiest = [...byRoad.entries()].sort((a, b) => b[1] - a[1])[0]
+    expect(busiest, 'no avenue was planted at all').toBeTruthy()
+    const road = zone.roads.find((candidate) => candidate.n === busiest[0])!
+    const q = zone.q
+    let length = 0
+    for (let i = 0; i + 3 < road.p.length; i += 2)
+      length += Math.hypot(road.p[i + 2]! - road.p[i], road.p[i + 3]! - road.p[i + 1]) / q
+    // Both sides count, so one tree every 30 m of street is the loosest reading of "a line of
+    // trees"; the planter aims for 22–28 m per side and loses some to walls and junctions.
+    expect(busiest[1]).toBeGreaterThanOrEqual(length / 30)
+  })
+
+  it('gives an untagged verge tree a full crown, and leaves a wood alone', () => {
+    // Species code 0 means the map never said. On a verge that is not a licence for a small
+    // generic blob: Nairobi lines its streets with jacarandas and fever trees, and those are the
+    // two crowns an unknown verge tree gets. In a park, a mixed population is the honest answer.
+    for (let seed = 1; seed < 200; seed++) {
+      const onVergeStyle = styleOfKind(TREE_KINDS.unknown, seed, true)
+      expect([TREE_STYLE.jacaranda, TREE_STYLE.acacia], `verge tree ${seed}`).toContain(onVergeStyle)
+    }
+    const inParks = Array.from({ length: 200 }, (_, seed) => styleOfKind(TREE_KINDS.unknown, seed + 1))
+    expect(inParks.filter((style) => style === TREE_STYLE.round).length).toBeGreaterThan(40)
+    expect(inParks).not.toContain(TREE_STYLE.jacaranda)
+  })
+
+  it('makes the purple majority on those verges, because that is what the avenue is', () => {
+    const jacarandas = onVerge.filter((tree) => tree.style === TREE_STYLE.jacaranda).length
+    const acacias = onVerge.filter((tree) => tree.style === TREE_STYLE.acacia).length
+    // The exceptions are trees the map *did* classify — a tagged palm on a verge stays a palm.
+    expect((jacarandas + acacias) / onVerge.length).toBeGreaterThan(0.9)
+    expect(jacarandas).toBeGreaterThan(acacias)
+    // October and November is jacaranda season, and the CBD should be able to show it.
+    expect(jacarandas).toBeGreaterThan(150)
+  })
+
+  it('greens the KICC plaza, which the map left almost bare', () => {
+    let around = 0
+    for (let i = 0; i < count; i++) {
+      const o = i * TREE_STRIDE
+      const distance = Math.hypot(trees[o]! - KICC_PERIMETER.x, trees[o + 1]! - KICC_PERIMETER.z)
+      if (distance >= KICC_PERIMETER.inner - 2 && distance <= KICC_PERIMETER.outer + 2) around++
+    }
+    expect(around).toBeGreaterThan(20)
+  })
+
+  it('plants the same city every time it is asked', () => {
+    // Every candidate is hashed, never random: two loads must not disagree about where the
+    // trees are, or a screenshot and a save of the same street would not match.
+    const again = scatterTrees(zone)
+    expect(Array.from(again)).toEqual(Array.from(trees))
   })
 })
