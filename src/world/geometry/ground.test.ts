@@ -6,9 +6,13 @@ import {
   type ZoneFile,
   type ZoneRoad,
 } from '../zone/format'
+import { GROUND } from './palette'
 import { buildGroundMesh, lanesEachWay, offsetLine } from './ground'
 
 const road = (patch: Partial<ZoneRoad>): ZoneRoad => ({ k: 'secondary', p: [], w: 7, ...patch })
+
+/** Half the distance between the two yellow lines that divide an avenue. */
+const YELLOW_GAP = 0.28
 
 /** A zone with nothing in it but the roads and points of interest given. */
 function tinyZone(roads: ZoneRoad[], pois: ZoneFile['pois'] = []): ZoneFile {
@@ -139,4 +143,105 @@ describe('road paint', () => {
     const far = tinyZone([street], [{ k: 'crossing', x: 400, z: 0 }])
     expect(triangles(far)).toBe(triangles(tinyZone([street])))
   })
+})
+
+describe('crisper streets', () => {
+  interface Patch {
+    /** Middle of the paint in x, computed from the corners rather than a centroid. */
+    lane: number
+    x: [number, number]
+    z: [number, number]
+  }
+
+  /** Every quad of paint drawn in exactly one colour, and where it sits. */
+  function painted(zone: ZoneFile, colour: readonly number[]): Patch[] {
+    const mesh = buildGroundMesh(zone)
+    const patches: Patch[] = []
+    for (let t = 0; t < mesh.indices.length; t += 3) {
+      const xs: number[] = []
+      const zs: number[] = []
+      let exact = true
+      for (const k of [0, 1, 2]) {
+        const v = mesh.indices[t + k] * 3
+        exact &&=
+          Math.abs(mesh.colors[v] - colour[0]) < 1e-5 &&
+          Math.abs(mesh.colors[v + 1] - colour[1]) < 1e-5 &&
+          Math.abs(mesh.colors[v + 2] - colour[2]) < 1e-5
+        xs.push(mesh.positions[v])
+        zs.push(mesh.positions[v + 2])
+      }
+      if (!exact) continue
+      patches.push({
+        lane: (Math.min(...xs) + Math.max(...xs)) / 2,
+        x: [Math.min(...xs), Math.max(...xs)],
+        z: [Math.min(...zs), Math.max(...zs)],
+      })
+    }
+    return patches
+  }
+
+  /** The centres of the distinct longitudinal strips a paint forms. */
+  function strips(patches: Patch[]): number[] {
+    const centres: number[] = []
+    for (const patch of patches)
+      if (!centres.some((c) => Math.abs(c - patch.lane) < 0.01)) centres.push(patch.lane)
+    return centres.sort((a, b) => a - b)
+  }
+
+  function expectStrips(patches: Patch[], want: number[]): void {
+    const got = strips(patches)
+    expect(got.length).toBe(want.length)
+    got.forEach((lane, i) => expect(lane).toBeCloseTo(want[i], 2))
+  }
+
+  const avenue = road({ k: 'trunk', p: NORTHBOUND, w: 14 })
+
+  it('divides a two-way avenue with two yellow lines about the middle', () => {
+    const paint = painted(tinyZone([avenue]), GROUND.markingYellow)
+    // Two lines, not one wide bar, and symmetric about the centre of the road.
+    expectStrips(paint, [-YELLOW_GAP, YELLOW_GAP])
+    for (const patch of paint) expect(patch.x[1] - patch.x[0]).toBeCloseTo(0.16, 2)
+    // Running the whole length of the street, both directions from the middle.
+    expect(Math.max(...paint.map((patch) => patch.z[1]))).toBeGreaterThan(60)
+    expect(Math.min(...paint.map((patch) => patch.z[0]))).toBeLessThan(-60)
+  })
+
+  it('wears one tyre track per lane, at the middle of that lane', () => {
+    // A 14 m avenue is two 3.5 m lanes each way, so four wheel paths down it.
+    expectStrips(painted(tinyZone([avenue]), GROUND.tyreTrack), [-5.25, -1.75, 1.75, 5.25])
+    // A wider avenue is more lanes, so more worn ribbons down it.
+    expectStrips(painted(tinyZone([road({ k: 'trunk', p: NORTHBOUND, w: 21 })]), GROUND.tyreTrack), [
+      -8.75, -5.25, -1.75, 1.75, 5.25, 8.75,
+    ])
+    // A track is a lane wide rather than a stripe, and the wear is darker than the road.
+    for (const patch of painted(tinyZone([avenue]), GROUND.tyreTrack))
+      expect(patch.x[1] - patch.x[0]).toBeCloseTo(1.9, 1)
+    const luma = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    expect(luma(GROUND.tyreTrack)).toBeLessThan(luma(GROUND.asphalt))
+    expect(luma(GROUND.gutter)).toBeLessThan(luma(GROUND.asphalt))
+  })
+
+  it('darkens the gutter along the foot of a kerb, and only there', () => {
+    const street = road({ k: 'residential', p: NORTHBOUND, w: 6 })
+    const lane = road({ k: 'service', p: NORTHBOUND, w: 6 })
+    // The kerb face stands at +-3 m; the gutter is the half-metre of tarmac at its foot.
+    expectStrips(painted(tinyZone([street]), GROUND.gutter), [-2.775, 2.775])
+    expect(painted(tinyZone([lane]), GROUND.gutter)).toEqual([])
+  })
+
+  it('grounds a building with a contact shadow, and paints none on empty ground', () => {
+    const block = { id: 1, p: [-20, -20, 20, -20, 20, 20, -20, 20].map((v) => v * Q), h: 12 }
+    const paint = painted({ ...tinyZone([avenue]), buildings: [block] }, GROUND.contact)
+    expect(paint.length).toBeGreaterThan(0)
+    // The walls stand at +-20 m, so the skirt reaches out past them, and no further than asked.
+    const outer = Math.max(
+      ...paint.map((patch) => Math.max(Math.abs(patch.x[0]), Math.abs(patch.x[1]))),
+    )
+    expect(outer).toBeGreaterThan(20.2)
+    expect(outer).toBeLessThan(21)
+    // ... and it is a fill under the block rather than a ring, so a triangle spans the footprint.
+    expect(paint.some((patch) => patch.x[0] < -1 && patch.x[1] > 1)).toBe(true)
+    expect(painted(tinyZone([avenue]), GROUND.contact)).toEqual([])
+  })
+
 })

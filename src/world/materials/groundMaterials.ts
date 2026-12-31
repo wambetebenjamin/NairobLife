@@ -178,7 +178,7 @@ export function createDecalMaterial(): MeshStandardMaterial {
     roughness: 0.88,
     roughnessMap: textures.roughnessMap,
     bumpMap: textures.roughnessMap,
-    bumpScale: 0.018,
+    bumpScale: 0.032,
   })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWetness = wetUniforms.uWetness
@@ -220,7 +220,17 @@ export function createDecalMaterial(): MeshStandardMaterial {
     vec3 paintedPaving = texture2D(uDrivePaving, vDrivePavingUv).rgb;
     diffuseColor.rgb = mix(diffuseColor.rgb, paintedPaving * 0.72, vSidewalkMask * 0.78);
     diffuseColor.rgb = mix(diffuseColor.rgb, cabro * 1.35, vSidewalkMask * 0.55);
-    diffuseColor.rgb = mix(diffuseColor.rgb, asphaltGrain * 2.2, vRoadMask * 0.72);
+    diffuseColor.rgb = mix(diffuseColor.rgb, asphaltGrain * 2.2, vRoadMask * 0.75);
+    // A second, tighter pull of the same aggregate. One tile stretched over a whole street blurs
+    // the stones together, which is why tarmac looks like grey carpet from the kerb; sampling it
+    // again at three times the frequency puts the grit back where the eye is close enough to see
+    // it, and costs one texture read on the road pixels only.
+    vec3 grit = texture2D(uPbrAsphalt, vPbrWorldUv * 3.0).rgb;
+    diffuseColor.rgb = mix(diffuseColor.rgb, (asphaltGrain + grit) * 1.12, vRoadMask * 0.3);
+    // The wheel paths, painted by the road geometry as a darker stripe in each lane: worn
+    // bitumen, which years of tyres have polished enough to take a sheen.
+    float worn = 1.0 - smoothstep(0.014, 0.045, distance(diffuseColor.rgb, vec3(0.0395, 0.0423, 0.0467)));
+    vWornMask = clamp(worn + (1.0 - smoothstep(0.012, 0.04, distance(diffuseColor.rgb, vec3(0.0513, 0.0529, 0.0612)))) * 0.7, 0.0, 1.0) * vRoadMask;
   }
   ${WET_FRAGMENT}`,
       )
@@ -230,10 +240,13 @@ export function createDecalMaterial(): MeshStandardMaterial {
   {
     roughnessFactor = mix(roughnessFactor, texture2D(uPbrRoughness, vPbrWorldUv).g, vRoadMask);
     roughnessFactor = mix(roughnessFactor, 0.92, vSidewalkMask);
+    // ... and the tyre tracks are smoother than the road around them, so a wet street shows two
+    // dark ribbons of reflection down each lane, which is what a worn road actually looks like.
+    roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.52), vWornMask * 0.85);
   }`,
       )
   }
-  material.customProgramCacheKey = () => 'kanairo-pbr-road-and-cabro-wet-decal-v3'
+  material.customProgramCacheKey = () => 'kanairo-pbr-road-and-cabro-wet-decal-v4'
   material.userData.drivePaving = paving
   material.userData.nairobiPbrTextures = textures
   return material
