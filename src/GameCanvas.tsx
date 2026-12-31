@@ -43,6 +43,7 @@ import { useNairobiStreetAudio } from './audio/useNairobiStreetAudio'
 import { Pedestrians } from './world/pedestrians/Pedestrians'
 import { StreetFurniture } from './world/furniture/StreetFurniture'
 import type { LoadedZone } from './world/zone/loadZone'
+import { createBuildingWalls } from './world/physics/buildingWalls'
 
 /** Upper limit on device pixel ratio: the single biggest lever on GPU cost. */
 const MAX_DPR: Record<Exclude<Quality, 'auto'>, number> = { high: 2, medium: 1.5, low: 1 }
@@ -91,6 +92,9 @@ export function GameCanvas({ zone }: { zone: LoadedZone }) {
     const landmark = getLandmark(START_LANDMARK)
     return landmark ? resolveLandmark(landmark, zone) : FALLBACK_START
   }, [zone])
+  // Which side of a facade a car is on, from the map's own footprints: a vehicle that clips a
+  // corner is put back outside rather than driven clean through the building.
+  const walls = useMemo(() => createBuildingWalls(zone.index), [zone])
   const placements = useMemo(
     () =>
       planFleet(zone.file, zone.index, {
@@ -128,7 +132,7 @@ export function GameCanvas({ zone }: { zone: LoadedZone }) {
           <Suspense fallback={null}><World zone={zone} start={start} /></Suspense>
           <Suspense fallback={null}><StreetFurniture zone={zone} /></Suspense>
           {started && <Suspense fallback={null}><Pedestrians zone={zone} start={start} /></Suspense>}
-          <Suspense fallback={null}><Vehicles placements={placements} /></Suspense>
+          <Suspense fallback={null}><Vehicles placements={placements} walls={walls} /></Suspense>
           <Suspense fallback={null}><Traffic zone={zone} start={start} /></Suspense>
           <Suspense fallback={null}><Player start={start} /></Suspense>
           <CameraRig />

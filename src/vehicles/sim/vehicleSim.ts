@@ -84,7 +84,11 @@ export interface SurfacePoint {
   x: number
   y: number
   z: number
-  /** The query point is inside something solid, so there is no direction out. */
+  /**
+   * The query point is inside the thing that answered, so the surface reported is the shell
+   * that has to be crossed to get out — not an obstacle to be pushed away from. See
+   * `Surroundings.wall`, which sets it for a car that has got inside a building.
+   */
   inside: boolean
   /** Which movable thing the surface belongs to (see Surroundings.movable), or -1 for the fixed world. */
   body: number
@@ -104,6 +108,17 @@ export interface Movable {
 export interface Surroundings {
   /** Find the nearest solid surface to a point. False when there is nothing at all. */
   closest(x: number, y: number, z: number, out: SurfacePoint): boolean
+  /**
+   * Fill `out` with the nearest wall of the building a point is inside, and say so. False when
+   * the point is in the open.
+   *
+   * A facade is a shell: it has no inside, so `closest` cannot tell a car that is outside a
+   * wall from one that has crossed it. Get on the wrong side of one and pushing "away from the
+   * nearest surface" pushes the car deeper into the building and straight out the other side.
+   * The zone's footprints do know which side is out (world/physics/buildingWalls.ts) and are
+   * the very rings the walls are extruded from. Worlds with no mapped buildings leave this out.
+   */
+  wall?(x: number, y: number, z: number, out: SurfacePoint): boolean
   /**
    * Height of the first surface below a point, looking no further down than `maxDrop`.
    * Returns NO_GROUND when there is none in reach.
@@ -127,6 +142,8 @@ const CLEARANCE = 0.3
 const STEP_UP = 0.45
 /** An axle stays glued to ground that falls away by up to this much in one step. */
 const SNAP_DOWN = 0.35
+/** How far past a wall a circle that got inside one is put, so it is outside and stays there. */
+const ESCAPE_GAP = 0.05
 /** Ground is looked for from this far above the axle's last height. */
 const PROBE_UP = 0.9
 /** Steepest the body may sit with an end in the air, as a rise over the wheelbase (about 35°). */
@@ -354,7 +371,10 @@ function collide(s: VehicleState, spec: VehicleSpec, world: Surroundings): void 
       const cz = s.z + oz
       const cy = heightAlong(s, spec, along) + CLEARANCE + radius
       surface.body = -1
-      if (!world.closest(cx, cy, cz, surface) || surface.inside) continue
+      // Inside a building takes priority over whatever the nearest shell happens to be, because
+      // the way out of a building is not "away from the nearest surface".
+      const trapped = world.wall?.(cx, cy, cz, surface) ?? false
+      if (!trapped && (!world.closest(cx, cy, cz, surface) || surface.inside)) continue
 
       const dx = cx - surface.x
       const dy = cy - surface.y
@@ -363,11 +383,14 @@ function collide(s: VehicleState, spec: VehicleSpec, world: Surroundings): void 
       if (Math.abs(dy) > radius * 0.85) continue
       const flat = Math.hypot(dx, dz)
       if (flat < 1e-5) continue
-      const depth = Math.sqrt(radius * radius - dy * dy) - flat
+      // Out of a shell, crossing back is all that is needed; the overlap push below then takes
+      // the circle the rest of the way clear over the following frames, so a car that clips a
+      // corner is stopped rather than slung across the street.
+      const depth = trapped ? flat + ESCAPE_GAP : Math.sqrt(radius * radius - dy * dy) - flat
       if (depth <= 0) continue
 
-      const nx = dx / flat
-      const nz = dz / flat
+      const nx = (trapped ? -dx : dx) / flat
+      const nz = (trapped ? -dz : dz) / flat
       // Turning the body by a small angle moves this circle by angle × (oz, -ox).
       const lever = oz * nx - ox * nz
       const push = depth / (1 + (lever * lever) / inertia)

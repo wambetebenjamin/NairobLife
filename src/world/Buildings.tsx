@@ -2,7 +2,9 @@
  * Every building in the zone: one mesh per 400 m chunk, all sharing one material.
  *
  * The same triangles double as the collision shape, so what you see is exactly what you
- * bump into (and what you can stand on, if you find a way up).
+ * bump into (and what you can stand on, if you find a way up): one trimesh per chunk, from
+ * the very arrays the mesh is built from. The one model that is not map geometry, the
+ * Cooperative Bank House, is fitted to a footprint and collided with the same box.
  */
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -12,6 +14,8 @@ import { Box3, Vector3 } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { toBufferGeometry } from './geometry/toBufferGeometry'
 import { createBuildingMaterial } from './materials/buildingMaterial'
+import { cooperativeHouseCollider, cooperativeHouseSite } from './cooperativeHouse'
+import { buildingColliders } from './physics/buildingColliders'
 import { useStaticColliders } from './physics/useStaticColliders'
 import type { BuildingChunk } from './zone/protocol'
 import type { ZoneBuilding } from './zone/format'
@@ -27,13 +31,9 @@ export function Buildings({ chunks, buildings, q }: { chunks: BuildingChunk[]; b
     material.emissiveIntensity = Math.max(0, Math.min(1, runtime.night)) * 1.4
   })
 
-  useStaticColliders(
-    (rapier) =>
-      chunks
-        .filter((chunk) => chunk.mesh.indices.length > 0)
-        .map((chunk) => rapier.ColliderDesc.trimesh(chunk.mesh.positions, chunk.mesh.indices)),
-    [chunks],
-  )
+  // The triangles below and the collision shapes here are one and the same array, mounted
+  // at the same origin: see physics/buildingColliders.ts.
+  useStaticColliders((rapier) => buildingColliders(rapier, chunks), [chunks])
 
   return (
     <group name="buildings">
@@ -52,23 +52,16 @@ export function Buildings({ chunks, buildings, q }: { chunks: BuildingChunk[]; b
 }
 
 
-/** The Drive co-op model is fitted to the real Cooperative Bank House footprint in Nairobi CBD. */
+/**
+ * The Drive co-op model, fitted to the real Cooperative Bank House footprint in Nairobi CBD.
+ *
+ * The fit, the plot and the collider are all in ./cooperativeHouse.ts, so that the box a car
+ * hits is the box that was drawn — which was not true until it was mounted here.
+ */
 function DriveCooperativeHouse({ buildings, q }: { buildings: ZoneBuilding[]; q: number }) {
   const { scene: source } = useGLTF('/assets/drive/imported/building_cooperative_bank_house.glb')
-  const site = useMemo(() => {
-    const building = buildings.find((candidate) => candidate.n === 'Cooperative Bank House')
-    if (!building) return null
-    const xs = building.p.filter((_, i) => i % 2 === 0)
-    const zs = building.p.filter((_, i) => i % 2 === 1)
-    return {
-      x: (Math.min(...xs) + Math.max(...xs)) / (2 * q),
-      z: (Math.min(...zs) + Math.max(...zs)) / (2 * q),
-      width: (Math.max(...xs) - Math.min(...xs)) / q,
-      depth: (Math.max(...zs) - Math.min(...zs)) / q,
-      height: building.h,
-      base: building.b ?? 0,
-    }
-  }, [buildings, q])
+  const site = useMemo(() => cooperativeHouseSite(buildings, q), [buildings, q])
+  useStaticColliders((rapier) => cooperativeHouseCollider(rapier, site), [site])
   const model = useMemo(() => {
     const object = clone(source)
     object.updateMatrixWorld(true)

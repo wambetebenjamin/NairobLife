@@ -8,6 +8,7 @@
  */
 import type { Collider, World } from '@dimforge/rapier3d-compat'
 import { NOT_PLAYER_GROUPS } from '../../world/physics/groups'
+import type { BuildingWalls } from '../../world/physics/buildingWalls'
 import { NO_GROUND, type Surroundings, type SurfacePoint } from './vehicleSim'
 
 /** The parts of the Rapier module this file uses. Both the browser and the tests supply it. */
@@ -22,6 +23,8 @@ export interface RapierSurroundingsOptions {
   /** Which movable thing owns a collider, by collider handle. Anything not listed is fixed. */
   bodies?: ReadonlyMap<number, number>
   movable?: Surroundings['movable']
+  /** The zone's building footprints, for a vehicle that has got inside one. */
+  walls?: BuildingWalls
 }
 
 export function createRapierSurroundings(
@@ -29,9 +32,10 @@ export function createRapierSurroundings(
   rapier: RapierModule,
   options: RapierSurroundingsOptions = {},
 ): RapierSurroundings {
-  const { bodies, movable } = options
+  const { bodies, movable, walls } = options
   const flags = rapier.QueryFilterFlags.EXCLUDE_SENSORS
   const point = { x: 0, y: 0, z: 0 }
+  const wallPoint = { x: 0, z: 0 }
   const ray = new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 })
   let self: Collider | undefined
 
@@ -51,6 +55,16 @@ export function createRapierSurroundings(
       out.z = hit.point.z
       out.inside = hit.isInside
       out.body = bodies?.get(hit.collider.handle) ?? -1
+      return true
+    },
+
+    wall(x, y, z, out) {
+      if (!walls?.wall(x, y, z, wallPoint)) return false
+      out.x = wallPoint.x
+      out.y = y
+      out.z = wallPoint.z
+      out.inside = true
+      out.body = -1
       return true
     },
 

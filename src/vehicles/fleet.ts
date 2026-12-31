@@ -28,6 +28,7 @@ import { hexToLinear, type RGB } from '../world/geometry/palette'
 import { NOT_PLAYER_GROUPS, VEHICLE_GROUPS } from '../world/physics/groups'
 import type { Placement } from './placement'
 import { createRapierSurroundings, type RapierSurroundings } from './sim/rapierSurroundings'
+import type { BuildingWalls } from '../world/physics/buildingWalls'
 import {
   PARKED,
   createVehicleState,
@@ -104,7 +105,13 @@ export class Fleet {
   private readonly standing: InstanceType<RapierModule['Capsule']>
   private readonly probe: InstanceType<RapierModule['Ball']>
 
-  constructor(world: World, rapier: RapierModule, placements: readonly Placement[]) {
+  constructor(
+    world: World,
+    rapier: RapierModule,
+    placements: readonly Placement[],
+    /** The zone's building footprints: see world/physics/buildingWalls.ts. */
+    walls?: BuildingWalls,
+  ) {
     this.world = world
     this.rapier = rapier
     this.ray = new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 })
@@ -165,6 +172,7 @@ export class Fleet {
     this.surroundings = createRapierSurroundings(world, rapier, {
       bodies: owners,
       movable: (id) => this.movables[id],
+      walls,
     })
   }
 

@@ -57,8 +57,11 @@ Besides the buildings, streets and parks you can see, the baked data decides:
   each stage, cars in the mapped car parks, a few cars and bodas at each fuel station, and
   cars along the kerbs of streets wide enough to park on.
 - **Road paint** (`src/world/geometry/ground.ts`): lane lines from the `lanes` tag where a
-  road has one and from its width where it does not, a solid centre line on roads with two
-  or more lanes each way, and a zebra crossing with stop lines at each mapped crossing.
+  road has one and from its width where it does not, a **double yellow** down the middle of
+  any two-way road with two or more lanes each way, one worn tyre track per lane, a darker
+  gutter along the foot of every kerb, and a zebra crossing with stop lines at each mapped
+  crossing. Every building also gets a short skirt of darker paving at its foot, which is
+  what stops a facade looking like a card stood on the map.
 
 ### How heights are decided
 

@@ -88,15 +88,20 @@ export interface VehicleSpec {
 const deg = (degrees: number) => (degrees * Math.PI) / 180
 
 export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
-  /** The everyday Prado / patrol-SUV class. Quick, light on its feet. */
+  /** The everyday car you drive and park about the city. Quick, light on its feet. */
   car: {
     kind: 'car',
-    // Full-size mid-size SUV envelope (roughly Prado / patrol SUV): dimensions are metres.
+    // Dimensions are metres. `height` is the roof, and it is load-bearing: the collision box
+    // ends there, so it is the surface the player, a jumping pedestrian or a dropped crate
+    // lands on. The models wear it via view/modelFit.ts, which stretches a model drawn lower
+    // up to this line and leaves one drawn taller alone -- so this is the height of the cars
+    // you climb onto, the low saloons and hypercars of the menu, not of the tallest SUV in
+    // the traffic (those simply draw above the box; scripts/vehicle-roofs.mjs audits them).
     length: 4.85,
     width: 1.93,
-    height: 1.86,
+    height: 1.3,
     wheelbase: 2.85,
-    track: 1.60,
+    track: 1.6,
     wheelRadius: 0.36,
     wheelWidth: 0.21,
     mass: 8,

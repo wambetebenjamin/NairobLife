@@ -108,6 +108,14 @@ export const GROUND = {
   paving: hexToLinear('#bcb09a'),
   steps: hexToLinear('#9a958c'),
   marking: hexToLinear('#e9e6da'),
+  /** Nairobi's avenues are divided by a double yellow, faded by sun and dust. */
+  markingYellow: hexToLinear('#c99a2e'),
+  /** The wheel path in a lane: bitumen polished dark by years of tyres. */
+  tyreTrack: hexToLinear('#383a3d'),
+  /** Where the tarmac runs into the kerb: the gutter a street drains along, and its dust. */
+  gutter: hexToLinear('#404146'),
+  /** The ground in a building's shadow, at the seam where wall meets pavement. */
+  contact: hexToLinear('#7a746a'),
   /** Kerb stones, and the black blocks painted on every other one along the main streets. */
   kerb: hexToLinear('#d3cdc1'),
   kerbPaint: hexToLinear('#2c2c2e'),

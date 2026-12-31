@@ -46,12 +46,18 @@ export function createNairobiPBRTextures(): NairobiPBRTextures {
     value = (value ^ (value >>> 14)) >>> 0
     return value / 4294967296
   }
-  for (let i = 0; i < 4000; i++) {
+  // The aggregate: crushed stone in a black binder. Small, many, and wide apart in tone, because
+  // a road whose grit is blurred into one grey wash is the difference between tarmac and a
+  // flat sheet. A few flecks are quartz-light, and the binder between the stones is nearly black.
+  for (let i = 0; i < 11000; i++) {
     const x = random() * 256, y = random() * 256
-    const shade = 26 + Math.floor(random() * 42)
-    a.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`; a.fillRect(x, y, 2, 2)
-    const value = 145 + Math.floor(random() * 90)
-    r.fillStyle = `rgb(${value},${value},${value})`; r.fillRect(x, y, 2, 2)
+    const size = random() > 0.72 ? 2 : 1
+    const shade = 14 + Math.floor(random() * 64)
+    a.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`
+    a.fillRect(x, y, size, size)
+    const value = 120 + Math.floor(random() * 135)
+    r.fillStyle = `rgb(${value},${value},${value})`
+    r.fillRect(x, y, size, size)
   }
   for (const x of [56, 102, 154, 202]) {
     a.fillStyle = 'rgba(10,12,15,0.24)'; a.fillRect(x - 11, 0, 22, 256)
@@ -85,6 +91,10 @@ export function createNairobiPBRTextures(): NairobiPBRTextures {
   const cabroMap = new CanvasTexture(cabro)
   cabroMap.wrapS = cabroMap.wrapT = RepeatWrapping
   cabroMap.colorSpace = SRGBColorSpace
+  // Roads are seen at a grazing angle almost all the time, and that is exactly when a texture
+  // without anisotropic filtering turns to mush: the lane lines and the aggregate smear away
+  // tens of metres ahead of the car. Eight times the filtering is what keeps them crisp.
+  for (const map of [asphaltMap, roughnessMap, cabroMap]) map.anisotropy = 8
   sharedPbrTextures = {
     asphaltMap,
     roughnessMap,

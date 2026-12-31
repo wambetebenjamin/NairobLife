@@ -6,7 +6,8 @@
  * not write depth, so overlapping layers cannot z-fight; they simply paint over each
  * other in index order. That is why the order of the sections below matters:
  *
- *   areas -> rail -> pavements -> kerbs -> carriageways (minor first) -> markings
+ *   areas -> rail -> pavements -> kerbs -> building shadows -> carriageways (minor first)
+ *   -> gutters -> tyre wear -> markings -> crossings
  *
  * Kerbs use the map-maker's trick: every street is first painted a little too wide in
  * kerb colour, and only then are the carriageways painted. Where two streets meet, each
@@ -18,8 +19,13 @@
  *
  * TODO(roads): real raised pavements, with kerbs a wheel has to climb.
  * TODO(roads): lane lines on the flyover decks (raisedRoads.ts builds those).
+ * TODO(art): the wear in a lane is one ribbon down its middle. Worn tarmac is two darker strips
+ *   where the tyres actually run, with the polished bit between them; that needs every carriageway
+ *   to be built as a strip of lane-wide ribbons rather than one ribbon, which would also be the
+ *   moment the lane lines stop being decals and become the gaps between lanes.
  */
 import earcut from 'earcut'
+import { ringCentroid } from '../../core/geom2d'
 import { hash01 } from '../../core/random'
 import {
   DRIVABLE,
@@ -102,6 +108,14 @@ const KERB_BLOCK = 2.4
 /** A traffic lane is about this wide; used to guess lane counts the map does not give. */
 const LANE_WIDTH = 3.3
 const LINE_WIDTH = 0.16
+/** Two yellow lines, this far either side of the centre of an avenue that must not be crossed. */
+const YELLOW_GAP = 0.28
+/** How wide the worn wheel path in a lane is. A car is 1.8 m; the wear is a little wider. */
+const TRACK_WIDTH = 1.9
+/** The gutter along the foot of a kerb. */
+const GUTTER = 0.45
+/** How far a building's contact shadow reaches out from its walls. */
+const CONTACT = 0.7
 
 /** Zebra crossings: stripes this long (along the road) and this wide, with equal gaps. */
 const ZEBRA_LENGTH = 3
@@ -319,6 +333,28 @@ export function buildGroundMesh(zone: ZoneFile): FlatMesh {
     }
   }
 
+  // ---- contact: the ground in a building's shadow. A wall that meets the pavement cleanly
+  // looks pasted onto the map; a strip of darker paving at its foot is what makes a city read as
+  // standing on the ground. Drawn before the streets so tarmac is never tinted by a skirt.
+  for (const b of zone.buildings) {
+    if ((b.b ?? 0) > 0.5 || b.h < 3) continue
+    const ring = toMetres(b.p)
+    if (ring.length < 8) continue
+    const [cx, cz] = ringCentroid(ring)
+    let radius = 1
+    for (let i = 0; i < ring.length; i += 2)
+      radius = Math.max(radius, Math.hypot(ring[i] - cx, ring[i + 1] - cz))
+    // Nudge every vertex away from the middle of the block by about CONTACT metres. Cheap, and
+    // for the block shapes the map gives it is close enough to a true offset.
+    const k = CONTACT / radius
+    const skirt = new Array<number>(ring.length)
+    for (let i = 0; i < ring.length; i += 2) {
+      skirt[i] = ring[i] + (ring[i] - cx) * k
+      skirt[i + 1] = ring[i + 1] + (ring[i + 1] - cz) * k
+    }
+    w.polygon(skirt, (b.hs ?? []).map(toMetres), GROUND.contact)
+  }
+
   // ---- carriageways
   for (const kind of ROAD_ORDER) {
     for (const road of flat) {
@@ -326,21 +362,46 @@ export function buildGroundMesh(zone: ZoneFile): FlatMesh {
     }
   }
 
+  // ---- the foot of every kerb: the gutter, darker than the street it drains
+  for (const road of kerbed) {
+    const line = lines.get(road)!
+    const edge = road.w / 2 - GUTTER / 2
+    w.ribbon(offsetLine(line, edge), GUTTER, GROUND.gutter, false)
+    w.ribbon(offsetLine(line, -edge), GUTTER, GROUND.gutter, false)
+  }
+
   // ---- markings: a line down the middle of two-way streets, and between lanes
   for (const road of flat) {
     if (!DRIVABLE[road.k] || road.lk) continue
     const line = lines.get(road)!
     const lanes = lanesEachWay(road)
+    const carriageway = road.ow ? road.w : road.w / 2
+    const laneWidth = carriageway / lanes
+
     if (!road.ow && CENTRE_LINE[road.k] && road.w >= 6) {
-      // With two lanes each way, the middle line is one you do not cross.
-      if (lanes >= 2) w.ribbon(line, LINE_WIDTH * 1.4, GROUND.marking, false)
-      else w.dashes(line, 0.22, 3, 6, GROUND.marking)
+      if (lanes >= 2) {
+        // Two lanes each way means the middle is not a lane change: it is a double yellow, the
+        // pair of lines Nairobi's avenues are divided by. Two thin lines rather than one thick
+        // one, because a single wide bar reads as a mistake in the paint.
+        w.ribbon(offsetLine(line, YELLOW_GAP), LINE_WIDTH, GROUND.markingYellow, false)
+        w.ribbon(offsetLine(line, -YELLOW_GAP), LINE_WIDTH, GROUND.markingYellow, false)
+      } else {
+        w.dashes(line, 0.22, 3, 6, GROUND.marking)
+      }
+    }
+
+    // The wheel path in every lane, worn into the asphalt before the lines are painted over it.
+    if (lanes >= 1) {
+      for (let lane = 0; lane < lanes; lane++) {
+        const middle = (lane + 0.5) * laneWidth
+        const offsets = road.ow ? [middle - carriageway / 2] : [middle, -middle]
+        for (const off of offsets)
+          w.ribbon(offsetLine(line, off), TRACK_WIDTH, GROUND.tyreTrack, false)
+      }
     }
     if (lanes < 2) continue
     // Lane lines sit between the lanes of each carriageway: across the full width of a
     // one-way street, across each half of a two-way one.
-    const carriageway = road.ow ? road.w : road.w / 2
-    const laneWidth = carriageway / lanes
     for (let lane = 1; lane < lanes; lane++) {
       if (road.ow) {
         w.dashes(offsetLine(line, lane * laneWidth - road.w / 2), LINE_WIDTH, 3, 6, GROUND.marking)

@@ -24,6 +24,7 @@ import { expose } from '../state/debugHandle'
 import { useGame, useQuality, type Quality } from '../state/gameStore'
 import { runtime } from '../state/runtime'
 import { stepFraction } from '../world/physics/stepFraction'
+import type { BuildingWalls } from '../world/physics/buildingWalls'
 import { endDriving, pressEnterExit } from './driving'
 import { Fleet, type Pose } from './fleet'
 import type { Placement } from './placement'
@@ -47,7 +48,14 @@ const MIN_KNOCK = 1.5
 const MIN_LANDING = 5
 
 /** Render and simulate the planned parked fleet. */
-export function Vehicles({ placements }: { placements: Placement[] }) {
+export function Vehicles({
+  placements,
+  walls,
+}: {
+  placements: Placement[]
+  /** The zone's building footprints, so a car that clips a corner is put back outside. */
+  walls?: BuildingWalls
+}) {
   const { rapier, world } = useRapier()
   const quality = useQuality()
   const root = useRef<Group>(null)
@@ -56,7 +64,7 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
 
   useEffect(() => {
     const parent = root.current
-    const fleet = new Fleet(world, rapier, placements)
+    const fleet = new Fleet(world, rapier, placements, walls)
     const view = new FleetView(fleet, models)
     parent?.add(view.group)
     live.current = { fleet, view }
@@ -70,7 +78,7 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
       view.dispose()
       fleet.dispose()
     }
-  }, [world, rapier, placements, models])
+  }, [world, rapier, placements, models, walls])
 
   const drive = useRef<DriveInput>({ throttle: 0, steer: 0, handbrake: false }).current
 

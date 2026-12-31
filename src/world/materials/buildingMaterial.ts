@@ -86,30 +86,41 @@ const FRAGMENT_MAIN = /* glsl */ `
     float trait = fract(seed * 13.7);
     float trait2 = fract(seed * 29.3);
 
+    // Each style answers two numbers: where the glass is, and where the opening is a little
+    // larger than the glass — the reveal of masonry around it, which is what makes a facade read
+    // as framed panes rather than as one continuous sheet.
     float glass;
+    float opening;
     float average;
     if (style < 1.5) {
       // Punched windows: one opening per bay, wider or narrower from building to building.
-      float side = mix(0.14, 0.27, trait);
-      float sill = mix(0.26, 0.38, trait2);
+      float side = mix(0.16, 0.29, trait);
+      float sill = mix(0.28, 0.4, trait2);
       glass = nlBand(side, 1.0 - side, f.x, e.x) * nlBand(sill, 0.84, f.y, e.y);
+      opening = nlBand(side - 0.06, 1.06 - side, f.x, e.x) * nlBand(sill - 0.06, 0.9, f.y, e.y);
       average = (1.0 - 2.0 * side) * (0.84 - sill);
     } else if (style < 2.5) {
-      // Ribbon windows: a continuous strip of glass per floor, split by slim mullions.
-      float sill = mix(0.34, 0.46, trait);
-      glass = nlBand(0.03, 0.97, f.x, e.x) * nlBand(sill, 0.88, f.y, e.y);
-      average = 0.94 * (0.88 - sill);
+      // Ribbon windows: a strip of glass per floor, divided into panes by a mullion per bay, so
+      // it is glazing between frames and not a slot cut along the wall.
+      float sill = mix(0.36, 0.48, trait);
+      float mullion = 1.0 - smoothstep(0.05, 0.09, min(f.x, 1.0 - f.x));
+      glass = nlBand(0.05, 0.95, f.x, e.x) * nlBand(sill, 0.86, f.y, e.y) * (1.0 - mullion);
+      opening = nlBand(0.02, 0.98, f.x, e.x) * nlBand(sill - 0.05, 0.91, f.y, e.y);
+      average = 0.9 * (0.86 - sill) * 0.86;
     } else if (style < 3.5) {
-      // Curtain wall: glass from slab to slab.
-      float frame = mix(0.03, 0.06, trait);
-      glass = nlBand(frame, 1.0 - frame, f.x, e.x) * nlBand(0.07, 0.93, f.y, e.y);
-      average = (1.0 - 2.0 * frame) * 0.86;
+      // Curtain wall: panes in a concrete frame. The frame is a third of a bay, which is about
+      // what a real curtain wall spends on its mullions and spandrels.
+      float frame = mix(0.12, 0.2, trait);
+      glass = nlBand(frame, 1.0 - frame, f.x, e.x) * nlBand(0.1, 0.9, f.y, e.y);
+      opening = nlBand(frame - 0.05, 1.05 - frame, f.x, e.x) * nlBand(0.05, 0.95, f.y, e.y);
+      average = (1.0 - 2.0 * frame) * 0.8;
     } else {
       // Piers: glass in strips that run the height of the wall, with solid piers between
       // them and only a hairline at each floor.
-      float pier = mix(0.17, 0.27, trait);
-      glass = nlBand(pier, 1.0 - pier, f.x, e.x) * nlBand(0.05, 0.97, f.y, e.y);
-      average = (1.0 - 2.0 * pier) * 0.92;
+      float pier = mix(0.2, 0.3, trait);
+      glass = nlBand(pier, 1.0 - pier, f.x, e.x) * nlBand(0.06, 0.96, f.y, e.y);
+      opening = nlBand(pier - 0.05, 1.05 - pier, f.x, e.x) * nlBand(0.02, 1.0, f.y, e.y);
+      average = (1.0 - 2.0 * pier) * 0.9;
     }
 
     vec3 wall = diffuseColor.rgb;
@@ -117,14 +128,16 @@ const FRAGMENT_MAIN = /* glsl */ `
     // Glass has two parts. \`pane\` is paint: the dark room behind the window, lit by the
     // sun like any wall. \`mirror\` is the sky seen in the glass, which does not care
     // whether the wall is in sun or shade; it is added as light further down.
-    vec3 pane = vec3(0.022, 0.025, 0.03) * (0.6 + 0.8 * tone);
-    vec3 mirror = uGlass * 0.11 * (0.5 + tone);
+    vec3 pane = vec3(0.045, 0.05, 0.058) * (0.6 + 0.8 * tone);
+    vec3 mirror = uGlass * 0.05 * (0.5 + tone);
     if (style > 2.5 && style < 3.5) {
-      // Curtain wall: the vertex colour is the tint of the glass; the frame is its shadow.
+      // Curtain wall: the vertex colour is the tint of the glass, and the frame is the same
+      // wall colour a shade darker. It used to be blacked out and the glass set to mirror the
+      // sky, which is what made every tall building in the city a blue box with no surface.
       vec3 tint = wall / max(dot(wall, vec3(0.2126, 0.7152, 0.0722)), 0.04);
-      pane = wall * 0.3 * (0.8 + 0.4 * tone);
-      mirror = uGlass * mix(vec3(1.0), tint, 0.55) * 0.36 * (0.82 + 0.36 * tone);
-      wall *= 0.32;
+      pane = wall * 0.42 * (0.8 + 0.4 * tone);
+      mirror = uGlass * mix(vec3(1.0), tint, 0.6) * 0.075 * (0.82 + 0.36 * tone);
+      wall = mix(wall, vec3(0.5, 0.48, 0.44), 0.45);
     } else {
       // Now and then somebody has drawn the blinds.
       float blind = step(0.84, nlHash(cell * 1.7 + seed * 11.0)) * 0.75;
@@ -142,9 +155,10 @@ const FRAGMENT_MAIN = /* glsl */ `
       wall = mix(wall, nlSign(nlHash(vec2(shopId, 3.0))), sign * detail);
       glass = opening;
       average = 0.5;
+      opening = step(0.001, opening);
       // Shop openings are deep and shaded by their canopies: dark, with little reflection.
       pane = vec3(0.03, 0.03, 0.032);
-      mirror = uGlass * 0.05;
+      mirror = uGlass * 0.03;
       lit = step(nlHash(vec2(shopId, 9.0)), uLit * 1.9);
     } else {
       // Offices light up a floor at a time; flats light up window by window.
@@ -154,7 +168,11 @@ const FRAGMENT_MAIN = /* glsl */ `
     }
 
     float amount = mix(average, glass, detail);
+    // The ring of masonry around each opening: shaded on its top edge, catching a little light on
+    // the sill below. This is the part that says a window is set *into* a wall.
+    float reveal = clamp(mix(0.0, max(opening - glass, 0.0), detail), 0.0, 1.0);
     diffuseColor.rgb = mix(wall, pane, amount);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.72, reveal * 0.9);
     totalEmissiveRadiance += mirror * amount;
 
     // Lamp colour varies by building: warm bulbs to cool fluorescent tubes.
@@ -184,6 +202,6 @@ export function createBuildingMaterial(): MeshStandardMaterial {
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAGMENT_MAIN}`)
   }
   // Without this three would reuse the stock Lambert program and skip the patch.
-  material.customProgramCacheKey = () => 'kanairo-facade-v4'
+  material.customProgramCacheKey = () => 'kanairo-facade-v5'
   return material
 }

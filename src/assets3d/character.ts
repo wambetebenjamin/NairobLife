@@ -60,8 +60,11 @@ const DOWN = new Vector3(0, -1, 0)
 
 // Shared facial geometry/materials: close-up characters get expressive features without
 // allocating a fresh set of meshes' geometry for every pedestrian.
-const EYE_WHITE = new SphereGeometry(0.008, 12, 8)
-const IRIS = new SphereGeometry(0.0045, 10, 8)
+/** Exported with the depths below so the eye's placement can be asserted, not eyeballed. */
+export const EYE_BALL = 0.008
+export const IRIS_BALL = 0.0045
+const EYE_WHITE = new SphereGeometry(EYE_BALL, 12, 8)
+const IRIS = new SphereGeometry(IRIS_BALL, 10, 8)
 const NOSE = new SphereGeometry(0.007, 10, 8)
 const BROW = new BoxGeometry(0.026, 0.004, 0.004)
 const MOUTH = new BoxGeometry(0.012, 0.003, 0.003)
@@ -80,6 +83,37 @@ interface Joint {
   /** Turns the limb's rest direction to straight down. */
   hang: Quaternion
 }
+
+/**
+ * The plane the face is painted on, in the face group's own metres: where the brows, nose
+ * and mouth sit, so where the skin of the face is. The skull is the model's own geometry and
+ * every uploaded figure is proportioned differently, so the features are placed against this
+ * plane rather than against a guessed surface.
+ */
+export const SKIN_PLANE = 0.012
+
+/**
+ * How much of an eyeball shows, as a fraction of the ball's diameter.
+ *
+ * An eye whose whole sphere sits in front of the face plane reads as a pair of marbles glued to
+ * the forehead. Eyes look right when the socket hides the ball and only the wet front cap
+ * catches the light — a third of the diameter here, which is what a real eye shows above its
+ * lid line at this model's scale.
+ */
+export const EYE_PROUD = 0.3
+
+/**
+ * Where an eyeball's centre goes: the front of the ball is `EYE_PROUD` diameters in front of the
+ * skin, and the centre is one radius behind that front.
+ */
+export const EYE_DEPTH = SKIN_PLANE + EYE_PROUD * 2 * EYE_BALL - EYE_BALL
+
+/**
+ * The iris rides *on* the eyeball rather than in front of it, with three quarters of its
+ * sphere inside the ball. Set it any further forward and the dark centre detaches from the
+ * white and floats off the face on its own.
+ */
+export const IRIS_DEPTH = EYE_DEPTH + EYE_BALL - 0.75 * IRIS_BALL
 
 export type FaceExpression = 'neutral' | 'smile' | 'focused'
 
@@ -173,14 +207,18 @@ export function createCharacter(source: Object3D, height: number): Character {
   mouthFocused.visible = false
   for (const side of [-1, 1]) {
     const eye = new Mesh(EYE_WHITE, WHITE_MAT)
-    eye.position.set(side * 0.026, 0.006, 0.012)
+    eye.name = side < 0 ? 'EyeL' : 'EyeR'
+    eye.position.set(side * 0.026, 0.006, EYE_DEPTH)
     const iris = new Mesh(IRIS, IRIS_MAT)
-    iris.position.set(side * 0.026, 0.006, 0.019)
+    iris.name = side < 0 ? 'IrisL' : 'IrisR'
+    iris.position.set(side * 0.026, 0.006, IRIS_DEPTH)
     face.add(eye, iris)
   }
   const nose = new Mesh(NOSE, SKIN_FEATURE_MAT)
   nose.position.set(0, -0.003, 0.02)
   face.add(browL, browR, nose, mouthSmile, mouthFocused)
+  // A child of the head bone, so walk, run and the head's own yaw carry the face with them:
+  // nothing here has to be re-placed per animation, and nothing can drift off the skull.
   head?.bone.add(face)
   const setExpression = (expression: FaceExpression) => {
     const focused = expression === 'focused'
