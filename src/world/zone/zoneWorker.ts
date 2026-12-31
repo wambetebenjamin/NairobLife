@@ -98,6 +98,7 @@ async function load(url: string): Promise<void> {
         mesh.positions.buffer,
         mesh.normals.buffer,
         mesh.colors.buffer,
+        mesh.sway.buffer,
         mesh.indices.buffer,
       )
     }

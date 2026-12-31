@@ -18,7 +18,8 @@
  */
 import { ShaderChunk, ShaderLib } from 'three'
 import { describe, expect, it } from 'vitest'
-import { createFoliageMaterial } from './foliageMaterial'
+import { buildTreeMesh, TREE_STRIDE, TREE_STYLE } from '../geometry/trees'
+import { createFoliageMaterial, swayAt } from './foliageMaterial'
 import { createDecalMaterial, createStructureMaterial } from './groundMaterials'
 
 /** Read a material's patched shaders the way three's renderer would. */
@@ -30,6 +31,28 @@ function compile(material: { onBeforeCompile: unknown }) {
   }
   ;(material.onBeforeCompile as (s: typeof shader, r: unknown) => void)(shader, undefined)
   return shader
+}
+
+/**
+ * Two identical trees, 100 m apart, packed the way `scatterTrees` packs them: x, z, height,
+ * canopy, colour, yaw, style, seed, size. Enough to show that a mesh carries two gusts.
+ */
+function pair(): Float32Array {
+  const tree = (x: number, z: number, yaw: number, seed: number) => [
+    x,
+    z,
+    12,
+    5,
+    0.2,
+    0.5,
+    0.15,
+    yaw,
+    TREE_STYLE.round,
+    seed,
+    1,
+  ]
+  expect(TREE_STRIDE).toBe(11)
+  return new Float32Array([...tree(0, 0, 0.4, 1234), ...tree(100, 100, 2.1, 9999)])
 }
 
 /** The GLSL our materials inject: everything that did not come from three. */
@@ -80,9 +103,12 @@ describe('the GLSL we inject', () => {
       'uWindAngle',
       'vFoliageWorld',
       'vFoliageEye',
+      // the per-tree gust phase, baked into the mesh by geometry/trees.ts
+      'aSway',
       // our locals
       'world',
       'phase',
+      'rate',
       'height',
       'gust',
       'lean',
@@ -96,6 +122,7 @@ describe('the GLSL we inject', () => {
       'sin',
       'cos',
       'normalize',
+      'fract',
       'attribute',
       'uniform',
       'varying',
@@ -109,6 +136,46 @@ describe('the GLSL we inject', () => {
       (name) => !allowed.has(name) && !swizzles.has(name) && !/^\d/.test(name),
     )
     expect(unknown).toEqual([])
+  })
+
+  it('takes each gust from the tree it belongs to, not from the mesh', () => {
+    // The bug this catches: a chunk of trees is one merged mesh standing at the origin, so
+    // every tree in it shares a model matrix. Reading a phase out of that matrix is what made
+    // a 400 m block of forest sway in lockstep, and it is back the moment someone "restores"
+    // it as a cheaper attribute-free version.
+    const shader = compile(createFoliageMaterial())
+    expect(shader.vertexShader).toContain('attribute float aSway;')
+    expect(shader.vertexShader).toContain('float phase = aSway;')
+    expect(shader.vertexShader).not.toMatch(/float phase = modelMatrix/)
+    // Declared where three will still honour it: an `attribute` inside a block is illegal, so
+    // it has to be in the pars at the top of the shader, not in the sway itself.
+    const pars = shader.vertexShader.indexOf('attribute float aSway;')
+    const sway = shader.vertexShader.indexOf('float phase = aSway;')
+    expect(pars).toBeLessThan(sway)
+    expect(shader.vertexShader.slice(0, pars)).not.toContain('vFoliageEye =')
+  })
+
+  it('leans two trees apart once their phases differ', () => {
+    // The mirrored maths, not the GLSL: there is no GPU in CI, so this is how the sway is
+    // checked to actually produce different numbers for different trees.
+    const still = swayAt(3.2, 0.6, 2.1, 0, 8)
+    const other = swayAt(3.2, 0.6, 2.1, 2.7, 8)
+    expect(Math.abs(other.x - still.x) + Math.abs(other.z - still.z)).toBeGreaterThan(1e-4)
+    // Nothing at ground level moves, and the lean grows with height: trunks stay put.
+    expect(swayAt(3.2, 0.6, 2.1, 2.7, 0).length()).toBe(0)
+    expect(swayAt(3.2, 0.6, 2.1, 2.7, 16).length()).toBeGreaterThan(
+      swayAt(3.2, 0.6, 2.1, 2.7, 4).length(),
+    )
+    // A wind of zero is a still day: the phase makes no difference.
+    expect(swayAt(3.2, 0, 2.1, 0, 8).distanceTo(swayAt(3.2, 0, 2.1, 2.7, 8))).toBe(0)
+    // Every vertex of a chunk carries its own phase, so this is per tree rather than per mesh.
+    const mesh = buildTreeMesh(pair())
+    expect(new Set(mesh.leaves.sway).size).toBe(2)
+    const [first, second] = [...new Set(mesh.leaves.sway)]
+    const height = 9
+    const apart =
+      swayAt(1.9, 1, 2.1, first, height).distanceTo(swayAt(1.9, 1, 2.1, second, height)) > 1e-4
+    expect(apart).toBe(true)
   })
 
   it('is injected after the names it uses are declared', () => {

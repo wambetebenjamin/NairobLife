@@ -22,6 +22,8 @@
  * for a real body only if these tests say so.
  */
 
+import { hash01 } from '../../core/random'
+
 /** The parts of a pedestrian, in the order they are drawn. */
 export const PARTS = [
   'torso',
@@ -308,34 +310,82 @@ function pulse(t: number): number {
 }
 
 /**
- * The pose of a walking person at `phase`, in [0, 1). `speed` in m/s changes how far the
- * limbs swing: a stroll is short and lazy, a dash is long and high.
+ * How much arm swing a particular person carries, from their own seed.
+ *
+ * A crowd whose every walker swings by exactly 0.8 of their leg swing is a crowd of
+ * mannequins. Real people differ: some walk with their arms, some barely move them, and a
+ * person with a bundle under one arm swings that side less. This is the per-person factor;
+ * `walkPose` applies it.
  */
-export function walkPose(phase: number, speed = 1.2): WalkPose {
+export function armCarry(seed: number): number {
+  return 0.78 + hash01(seed, 1009) * 0.44
+}
+
+/**
+ * A stride is not symmetric, so neither is the clock it is measured in.
+ *
+ * A foot is on the ground for about three fifths of a stride and in the air for two fifths:
+ * it sweeps backwards slowly while it holds the weight, then whips forward once it has left
+ * the ground. A plain sine sweeps both ways at the same rate, and that is what makes a walk
+ * cycle read as a metronome. `strideTime` stretches the stance and compresses the swing, and
+ * the second term leans the stretch forward a little so the leg leaves the ground briskly and
+ * reaches its bend soon after toe-off, then straightens more slowly into heel strike.
+ *
+ * The warp is periodic -- q(p+1) = q(p)+1, and the peak of the term sits at p=0 -- so the
+ * cycle still wraps and the two legs stay exactly half a stride apart. Its slope is
+ * `1 + STANCE*cos + KICK*sin`, which never drops below `1 - hypot(STANCE, KICK)`: keep both
+ * under 1 together and no leg ever walks backwards in time.
+ */
+const STANCE = 0.34
+const KICK = -0.26
+
+/** The warped phase: where in the stride you are, once the stance has stretched. */
+function strideTime(p: number): number {
+  const angle = p * TAU
+  return p + (STANCE * Math.sin(angle) + KICK * (1 - Math.cos(angle))) / TAU
+}
+
+/**
+ * The pose of a walking person at `phase`, in [0, 1). `speed` in m/s changes how far the
+ * limbs swing: a stroll is short and lazy, a dash is long and high. `carry` is how much of
+ * that swing the arms take (see `armCarry`), and is one for a figure nobody personalised.
+ */
+export function walkPose(phase: number, speed = 1.2, carry = 1): WalkPose {
   const p = ((phase % 1) + 1) % 1
+  const q = strideTime(p)
   const swing = Math.min(0.72, 0.3 + speed * 0.22)
-  const left = Math.sin(p * TAU)
-  const right = Math.sin(p * TAU + Math.PI)
+  const left = Math.sin(q * TAU)
+  const right = Math.sin(q * TAU + Math.PI)
 
   // A knee bends only as its leg comes through, and most on the swing-forward half.
   const kneeOf = (t: number) => {
     const s = Math.sin(t * TAU)
-    const bend = Math.max(0, s) * 0.9 + Math.max(0, -s) * 0.12
+    // The lift is not a smooth arc either: a knee bends briskly as the foot leaves the
+    // ground, holds that bend while the leg passes under the body, and straightens as the
+    // leg reaches. `** 0.8` fills the first half of the swing out and softens the top.
+    const bend = Math.max(0, s) ** 0.8 * 0.9 + Math.max(0, -s) * 0.12
     return bend * (0.55 + Math.min(1, speed / 2) * 0.5)
   }
+
+  // An arm reaches further forward than it trails behind -- the shoulder only extends about
+  // 45 degrees against 135 of flexion -- so the two halves of its swing are not the same
+  // size. Scaling each half by a positive factor keeps the arm opposite its own leg, which
+  // is the invariant the tests hold it to.
+  const armOf = (lean: number) => (lean > 0 ? lean : lean * 0.6) * swing * 0.8 * carry
 
   return {
     thighL: left * swing,
     thighR: right * swing,
-    kneeL: kneeOf(p + 0.25),
-    kneeR: kneeOf(p + 0.75),
+    kneeL: kneeOf(q + 0.25),
+    kneeR: kneeOf(q + 0.75),
     // Arms swing opposite their own side's leg.
-    armL: -left * swing * 0.8,
-    armR: -right * swing * 0.8,
+    armL: armOf(-left),
+    armR: armOf(-right),
     elbowL: 0.25 + Math.max(0, -left) * 0.45,
     elbowR: 0.25 + Math.max(0, -right) * 0.45,
-    // Two rises per stride, over each planted leg.
-    bob: (pulse((((p * 2) % 1) + 1) % 1) - 0.5) * 0.035 * (0.6 + speed * 0.3),
+    // Two rises per stride, over each planted leg. Measured on the warped phase, or the
+    // body would be at its highest somewhere other than over the foot that is holding it.
+    bob: (pulse((((q * 2) % 1) + 1) % 1) - 0.5) * 0.035 * (0.6 + speed * 0.3),
     twist: left * 0.12,
     // Lean grows with speed but saturates: a 3 m/s jog is not a sprint start.
     lean: Math.min(0.22, speed * 0.045),

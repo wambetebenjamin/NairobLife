@@ -16,8 +16,9 @@
  *
  *  - a little wrap-around light, so the undersides of a canopy are not black holes: a
  *    real leaf is thin and lets light through;
- *  - a wind sway, driven by one shared uniform and the tree's own position, so a whole
- *    avenue moves together in a gust rather than every tree on its own beat;
+ *  - a wind sway, driven by one shared uniform and a phase baked into each tree, so an
+ *    avenue ripples tree by tree through a gust instead of every canopy moving on the beat
+ *    of its neighbours;
  *  - darker colour deep inside the canopy, which is what gives a tree its volume.
  *
  * The wind is a vertex-shader sway scaled by height, so trunks stay put and the tops move.
@@ -38,6 +39,7 @@ const VERTEX_PARS = /* glsl */ `
 uniform float uTime;
 uniform float uWind;
 uniform float uWindAngle;
+attribute float aSway;
 varying vec3 vFoliageWorld;
 varying vec3 vFoliageEye;
 `
@@ -54,12 +56,20 @@ const VERTEX_SWAY = /* glsl */ `
 {
   vec4 world = modelMatrix * vec4(transformed, 1.0);
   vFoliageWorld = world.xyz;
-  float phase = modelMatrix[3].x * 0.07 + modelMatrix[3].z * 0.05;
+  // Each tree's own phase, baked into its vertices when the mesh was built (see
+  // geometry/trees.ts). A chunk is one merged mesh standing at the origin, so the model
+  // matrix is identical for every tree in it and cannot tell them apart: reading the phase
+  // from modelMatrix made a 400 m block of forest gust as one sheet.
+  float phase = aSway;
   float height = max(world.y, 0.0);
-  float gust = sin(uTime * 0.9 + phase) * 0.6 + sin(uTime * 1.7 + phase * 1.3) * 0.4;
+  // A per-tree rate as well as a phase, so the difference between two trees is not just a
+  // delay: 1/(2*PI) turns the phase back into the fraction that produced it.
+  float rate = 0.86 + fract(phase * 0.1591549) * 0.3;
+  float gust = sin(uTime * 0.9 * rate + phase) * 0.6 + sin(uTime * 1.7 + phase * 1.3) * 0.4;
   float lean = uWind * gust * 0.022 * height;
-  // Every tree sits at yaw 0 with unit scale, so a world-space offset is the same offset
-  // in model space. three's own projection step follows and does the rest.
+  // The tree's own yaw and size were baked into its vertices, so the mesh it belongs to is
+  // still unrotated and unscaled: a world-space offset is the same offset in model space.
+  // three's own projection step follows and does the rest.
   transformed.x += cos(uWindAngle) * lean;
   transformed.z += sin(uWindAngle) * lean;
   // The eye-space normal, so the fragment shader can shade the canopy without needing a
@@ -92,8 +102,8 @@ const FRAGMENT_SHADE = /* glsl */ `
 `
 
 /**
- * A foliage material: Lambert for speed, with the sway and the wrap. Two trees can share
- * a material; the wind is global, so they all move in the same gust.
+ * A foliage material: Lambert for speed, with the sway and the wrap. Every tree can share
+ * one material; the wind is global, but each tree rides it on its own phase.
  */
 export function createFoliageMaterial({
   sway = true,
@@ -121,5 +131,26 @@ export function createFoliageMaterial({
 export function windAt(seconds: number, wind: number, angle: number): Vector3 {
   const gust = Math.sin(seconds * 0.9) * 0.6 + Math.sin(seconds * 1.7) * 0.4
   const lean = wind * gust * 0.022
+  return new Vector3(Math.cos(angle) * lean, 0, Math.sin(angle) * lean)
+}
+
+/**
+ * How far one tree leans at `seconds`, `height` metres up and `phase` radians into its gust.
+ *
+ * This mirrors `VERTEX_SWAY` term for term, and it exists because there is no GPU in CI: it
+ * is how a test can assert that two trees planted apart also move apart, without compiling a
+ * shader to find out. Change the sway in the shader and change this with it.
+ */
+export function swayAt(
+  seconds: number,
+  wind: number,
+  angle: number,
+  phase: number,
+  height: number,
+): Vector3 {
+  const rate = 0.86 + (phase / (Math.PI * 2)) * 0.3
+  const gust =
+    Math.sin(seconds * 0.9 * rate + phase) * 0.6 + Math.sin(seconds * 1.7 + phase * 1.3) * 0.4
+  const lean = wind * gust * 0.022 * Math.max(height, 0)
   return new Vector3(Math.cos(angle) * lean, 0, Math.sin(angle) * lean)
 }

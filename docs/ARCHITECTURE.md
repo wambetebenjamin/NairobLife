@@ -306,7 +306,7 @@ Search the code for `TODO(` followed by a topic:
 | ------------------- | --------------------------------------------------- | ------------------------------------------------------ |
 | `TODO(traffic)`     | `World.tsx`, `vehicles/fleet.ts`                    | A road graph, and drivers other than the player        |
 | `TODO(matatus)`     | `World.tsx`, `TeleportMenu.tsx`, `vehicleModels.ts` | Routes between stages; text on livery and route boards |
-| Pedestrians         | `world/pedestrians/`                                | Ambient walkers; interaction remains future work       |
+| Pedestrians         | `world/pedestrians/`                                | Ambient walkers on routes that turn corners; interaction remains future work |
 | Pedestrian bodies   | `world/pedestrians/body.ts`, `figures.ts`           | Proportions, gait and part geometry, checked by tests  |
 | Landmark models     | `world/geometry/landmarks.ts`                       | Hand-built icons, and which footprint carries each one |
 | Lifts               | `world/lifts/`                                      | Plans every car, draws the one you are at, `E` to ride |

@@ -10,6 +10,7 @@ import {
   PROPORTIONS,
   STANDARD_HEIGHT,
   ankleForward,
+  armCarry,
   idlePose,
   jogPose,
   legChain,
@@ -149,6 +150,77 @@ describe('the walk cycle', () => {
     expect(phaseFor(0, 1.3)).toBe(0)
     expect(phaseFor(stride, 1.3)).toBeCloseTo(0, 6)
     expect(phaseFor(stride / 2, 1.3)).toBeCloseTo(0.5, 6)
+  })
+
+  it('stands on each foot longer than it swings it through', () => {
+    // About sixty per cent of a stride is spent on the planted leg, and forty with the foot
+    // in the air. A plain sine is fifty-fifty, which is the metronome walk this replaces.
+    const N = 400
+    let stance = 0
+    let swing = 0
+    for (let i = 0; i < N; i++) {
+      const ahead = walkPose((i + 1) / N, 1.2).thighL
+      const now = walkPose(i / N, 1.2).thighL
+      if (ahead < now) stance++
+      else if (ahead > now) swing++
+    }
+    expect(stance + swing).toBe(N)
+    expect(stance / N).toBeGreaterThan(0.55)
+    expect(stance / N).toBeLessThan(0.65)
+  })
+
+  it('bends the knee briskly off the ground and straightens it slowly', () => {
+    const N = 1200
+    const knee = Array.from({ length: N }, (_, i) => walkPose(i / N, 1.2).kneeL)
+    const peak = Math.max(...knee)
+    const at = knee.indexOf(peak)
+    let rising = at
+    while (knee[(rising - 1 + N) % N] > peak / 2) rising--
+    let falling = at
+    while (knee[(falling + 1) % N] > peak / 2) falling++
+    const rise = (at - rising + N) % N
+    const fall = (falling - at + N) % N
+    // Toe-off flicks the knee up; the reach to heel strike takes its time unfurling.
+    expect(rise).toBeLessThan(fall)
+    // And not by a ludicrous margin, or the leg would snap rather than stride.
+    expect(rise / fall).toBeGreaterThan(0.5)
+  })
+
+  it('reaches further forward with an arm than it trails behind', () => {
+    let forward = 0
+    let behind = 0
+    let leg = 0
+    for (let i = 0; i < 400; i++) {
+      const pose = walkPose(i / 400, 1.2)
+      forward = Math.max(forward, pose.armL)
+      behind = Math.min(behind, pose.armL)
+      leg = Math.max(leg, pose.thighL)
+    }
+    expect(forward).toBeGreaterThan(-behind * 1.2)
+    // A shoulder has about 135 degrees of flexion against 45 of extension; the arm's arc
+    // leans the same way.
+    expect(behind).toBeLessThan(0)
+    // Still an arm, not a windmill: it never out-swings the leg it hangs beside.
+    expect(forward).toBeLessThan(leg)
+  })
+
+  it('carries its arms differently, one person to the next', () => {
+    const carries = new Set<number>()
+    for (let seed = 0; seed < 300; seed++) {
+      const carry = armCarry(seed)
+      expect(carry).toBeGreaterThan(0.5)
+      expect(carry).toBeLessThan(1.5)
+      carries.add(Math.round(carry * 100))
+    }
+    // Forty-odd distinct strengths across three hundred people, rather than one preset.
+    expect(carries.size).toBeGreaterThan(25)
+    const lazy = walkPose(0.2, 1.2, armCarry(3))
+    const energetic = walkPose(0.2, 1.2, armCarry(97))
+    // It scales the swing: the legs, the rhythm and the sign of each arm are untouched.
+    expect(lazy.thighL).toBeCloseTo(energetic.thighL, 12)
+    expect(lazy.bob).toBeCloseTo(energetic.bob, 12)
+    expect(Math.sign(lazy.armL)).toBe(Math.sign(energetic.armL))
+    expect(Math.abs(lazy.armL)).not.toBeCloseTo(Math.abs(energetic.armL), 6)
   })
 
   it('wraps any phase, however large, without jumping', () => {

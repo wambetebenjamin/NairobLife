@@ -57,6 +57,7 @@ import {
 import { allPartGeometry, type PartMesh } from './figures'
 import { makeBody, tintOf } from './appearance'
 import { pedestrianPose, planPedestrians, planStageWaiters, type WalkingPath } from './paths'
+import { armCarry } from './body'
 
 const RANGES = { high: 180, medium: 140, low: 100 }
 
@@ -351,11 +352,13 @@ export function Pedestrians({
       if ((pose.x - camera.position.x) ** 2 + (pose.z - camera.position.z) ** 2 > range) continue
 
       const step = Math.min(delta, 0.05)
-      tread.current[i] += path.speed * step
+      // The tread is fed by the pose's speed, not the path's, so a figure eases out of its stride
+      // as it comes into a corner instead of running on the spot while the route slows down.
+      tread.current[i] += pose.speed * step
       const clock = elapsed.current + path.seed * 3.1
       const gait =
         path.activity === 'jog'
-          ? jogPose((tread.current[i] / strideLength(path.speed)) * 1.35, path.speed)
+          ? jogPose((tread.current[i] / strideLength(pose.speed)) * 1.35, pose.speed)
           : path.activity === 'wait'
             ? waitPose(clock, body.stance)
             : path.activity === 'queue'
@@ -363,7 +366,11 @@ export function Pedestrians({
               : path.activity === 'sit'
                 ? sittingPose()
                 : pose.walking
-                  ? walkPose(tread.current[i] / strideLength(path.speed), path.speed)
+                  ? walkPose(
+                      tread.current[i] / strideLength(pose.speed),
+                      pose.speed,
+                      armCarry(path.seed),
+                    )
                   : idlePose(clock, body.stance)
 
       // The root: the person, on the ground, facing along their path.
@@ -450,7 +457,6 @@ function poseJoints(
   }
 }
 
-
 /** A single rigged CC0 model used as a static person waiting on a city pavement. */
 function DetailedPedestrian({
   path,
@@ -459,11 +465,8 @@ function DetailedPedestrian({
   path: WalkingPath
   quality: 'low' | 'medium' | 'high' | 'auto'
 }) {
-  const { scene } = useGLTF(
-    '/assets/characters/rosa.glb',
-    true,
-    true,
-    (loader) => loader.setMeshoptDecoder(MeshoptDecoder),
+  const { scene } = useGLTF('/assets/characters/rosa.glb', true, true, (loader) =>
+    loader.setMeshoptDecoder(MeshoptDecoder),
   )
   const model = useMemo(() => {
     const object = clone(scene)

@@ -31,8 +31,24 @@ import {
   type RGB,
 } from './palette'
 
-/** Floats per tree: x, z, height, canopy radius, r, g, b, yaw, style, seed. */
-export const TREE_STRIDE = 10
+/**
+ * Floats per tree: x, z, height, canopy radius, r, g, b, yaw, style, seed, size.
+ *
+ * `yaw` (7) and `size` (10) exist so that a planted avenue is not one tree stamped out
+ * repeatedly: they turn each tree to its own bearing and make it a little taller or shorter
+ * than its neighbour. Both are applied when the mesh is built (see `SubMesh.tree`), which is
+ * the only place they can go — a chunk is one merged mesh, so there is no per-tree matrix.
+ */
+export const TREE_STRIDE = 11
+
+/**
+ * When this tree starts to move in a gust, in radians.
+ *
+ * Every tree used to take its phase from its own position, but a chunk is one mesh sitting
+ * at the origin, so the position was the same for all of them and the whole city swayed
+ * together. The phase is now baked per tree, from the seed it already had.
+ */
+export const treeGust = (seed: number): number => hash01(seed, 500) * Math.PI * 2
 
 /** The shapes of tree. The numbers are stored in the zone data, so never renumber them. */
 export const TREE_STYLE = { round: 0, acacia: 1, columnar: 2, palm: 3 } as const
@@ -154,7 +170,22 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
             ? TREE_FLAME[0]
             : pick(TREE_GREENS, seed, 34)
     const c = scale(base, 0.85 + hash01(seed, 35) * 0.3)
-    out.push(x, z, height, radius, c[0], c[1], c[2], hash01(seed, 36) * Math.PI * 2, style, seed)
+    out.push(
+      x,
+      z,
+      height,
+      radius,
+      c[0],
+      c[1],
+      c[2],
+      hash01(seed, 36) * Math.PI * 2,
+      style,
+      seed,
+      // Ten percent either way on the whole tree, so two trees that the map gave the same
+      // height are still not twins. Note the salt: 37 is the style roll, so this must not
+      // reuse it or a tree's size would be tied to its shape.
+      0.9 + hash01(seed, 38) * 0.2,
+    )
     planted.insert([x, z], x, z, x, z)
   }
 
@@ -195,6 +226,11 @@ export interface TreeMesh {
   positions: Float32Array
   normals: Float32Array
   colors: Float32Array
+  /**
+   * The tree's own wind phase, one float per vertex (radians). Only the foliage material
+   * reads it; the bark mesh carries it so that both halves come out of the same builder.
+   */
+  sway: Float32Array
   indices: Uint32Array
 }
 
@@ -284,6 +320,12 @@ class MeshBuilder {
   private wood = new SubMesh()
   private leaves = new SubMesh()
 
+  /** Begin a tree: trunk and canopy share its foot, its bearing, its size and its gust. */
+  tree(x: number, z: number, yaw: number, size: number, gust: number): void {
+    this.wood.tree(x, z, yaw, size, gust)
+    this.leaves.tree(x, z, yaw, size, gust)
+  }
+
   /** A trunk or branch: into the wood mesh. */
   tube(points: readonly P[], radii: readonly number[], sides: number, colour: RGB): void {
     this.wood.tube(points, radii, sides, colour)
@@ -309,13 +351,48 @@ class SubMesh {
   private readonly positions: number[] = []
   private readonly normals: number[] = []
   private readonly colors: number[] = []
+  private readonly sway: number[] = []
   private readonly indices: number[] = []
+  // Where the tree being built stands, how it is turned, and how big it is. `MeshBuilder.tree`
+  // sets these once per tree; `vertex` applies them, so none of the shape functions below has
+  // to know that a tree is rotated at all.
+  private ox = 0
+  private oz = 0
+  private cos = 1
+  private sin = 0
+  private size = 1
+  private gust = 0
+
+  /**
+   * Start the next tree: its foot, its bearing, its size and the phase of its gust.
+   *
+   * The yaw and the size are baked into the vertices rather than left to the mesh, because
+   * a chunk is one merged mesh for hundreds of trees and has a single matrix. Both are
+   * changes that leave the normals valid — a rotation carries the normal round with it, and
+   * a uniform scale cannot change a unit vector — so no normal is recomputed here.
+   */
+  tree(x: number, z: number, yaw: number, size: number, gust: number): void {
+    this.ox = x
+    this.oz = z
+    this.cos = Math.cos(yaw)
+    this.sin = Math.sin(yaw)
+    this.size = size
+    this.gust = gust
+  }
 
   vertex(p: P, n: P, colour: RGB): number {
     const index = this.positions.length / 3
-    this.positions.push(p[0], p[1], p[2])
-    this.normals.push(n[0], n[1], n[2])
+    // Measured from the tree's own foot, so the trunk stays planted where it was put.
+    const px = p[0] - this.ox
+    const pz = p[2] - this.oz
+    this.positions.push(
+      this.ox + (px * this.cos - pz * this.sin) * this.size,
+      p[1] * this.size,
+      this.oz + (px * this.sin + pz * this.cos) * this.size,
+    )
+    this.normals.push(n[0] * this.cos - n[2] * this.sin, n[1], n[0] * this.sin + n[2] * this.cos)
     this.colors.push(colour[0], colour[1], colour[2])
+    this.sway.push(this.gust)
     return index
   }
 
@@ -459,6 +536,7 @@ class SubMesh {
       positions: new Float32Array(this.positions),
       normals: new Float32Array(this.normals),
       colors: new Float32Array(this.colors),
+      sway: new Float32Array(this.sway),
       indices: new Uint32Array(this.indices),
     }
   }
@@ -544,8 +622,14 @@ export function buildTreeMesh(
     const height = trees[o + 2]
     const radius = trees[o + 3]
     const leaf: RGB = [trees[o + 4], trees[o + 5], trees[o + 6]]
+    const yaw = trees[o + 7]
     const style = trees[o + 8] as TreeStyle
     const seed = trees[o + 9]
+    const size = trees[o + 10]
+
+    // Baked here rather than left to the mesh: every tree in a chunk shares one matrix, so a
+    // per-tree bearing, size and gust phase only exists if it goes into the vertices.
+    builder.tree(x, z, yaw, size, treeGust(seed))
 
     if (style === TREE_STYLE.palm) {
       palm(builder, x, z, height, radius, seed, leaf)

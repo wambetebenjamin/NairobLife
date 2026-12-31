@@ -7,8 +7,9 @@
  * and a canopy of overlapping lumps that carries the light on top and the shade
  * underneath. Palms get arcing fronds, acacias a flat umbrella, cypresses a spire.
  *
- * The foliage sways in the wind: one shared uniform and each tree's own position, so an
- * avenue moves together in a gust. Rain brings more wind with it.
+ * The foliage sways in the wind: one shared uniform, and a phase baked into each tree's
+ * vertices so that an avenue ripples through a gust rather than swaying as one sheet. Rain
+ * brings more wind with it.
  */
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
@@ -25,6 +26,10 @@ function toGeometry(mesh: TreeMesh): BufferGeometry {
   geometry.setAttribute('position', new BufferAttribute(mesh.positions, 3))
   geometry.setAttribute('normal', new BufferAttribute(mesh.normals, 3))
   geometry.setAttribute('color', new BufferAttribute(mesh.colors, 3))
+  // Which gust each tree is riding. One float per vertex, written at bake time; the foliage
+  // material reads it, the bark material ignores it. No extra draw call: it is an attribute
+  // on a mesh that is already being submitted, not a mesh of its own.
+  geometry.setAttribute('aSway', new BufferAttribute(mesh.sway, 1))
   geometry.setIndex(new BufferAttribute(mesh.indices, 1))
   geometry.computeBoundingSphere()
   geometry.computeBoundingBox()

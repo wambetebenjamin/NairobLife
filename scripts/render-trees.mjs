@@ -50,6 +50,9 @@ trees.forEach((tree, i) => {
   data[o + 7] = 0.6
   data[o + 8] = tree.style
   data[o + 9] = 1234 + i * 991
+  // Eleven floats per tree now: without an explicit size the last field would read 0 and
+  // every tree would be baked down to nothing.
+  data[o + 10] = 1
 })
 
 const { wood, leaves } = buildTreeMesh(data)
