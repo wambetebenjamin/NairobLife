@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DOOR_LANDING,
   FLOOR_HEIGHT,
+  LIFT_REACH,
   MIN_SERVED_FLOORS,
   floorAt,
   goTo,
   initialLiftState,
   carPosition,
+  doorwayTo,
   hostsOf,
   insidePoint,
   liftFor,
@@ -14,6 +17,7 @@ import {
   splitParts,
   streetFor,
   stepLift,
+  standingPoint,
 } from './lifts'
 import { loadBakedZone } from '../../testing/zoneFixture'
 import { ZoneIndex } from '../zone/zoneIndex'
@@ -24,6 +28,31 @@ import type { ZoneBuilding, ZoneFile } from '../zone/format'
 function building(h: number, side = 20, q = 10): ZoneBuilding {
   const half = (side * q) / 2
   return { id: 1, p: [-half, -half, half, -half, half, half, -half, half], h }
+}
+
+/**
+ * How far a point is from the nearest edge of a footprint, in metres.
+ *
+ * Written out here rather than imported from `lifts.ts`, because the test asks whether a
+ * doorway really landed on a wall: an answer that reused the code being asked about would
+ * prove nothing.
+ */
+function distanceToWall(x: number, z: number, ring: readonly number[], q: number): number {
+  let best = Infinity
+  const n = ring.length / 2
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n
+    const ax = ring[i * 2] / q
+    const az = ring[i * 2 + 1] / q
+    const bx = ring[j * 2] / q
+    const bz = ring[j * 2 + 1] / q
+    const dx = bx - ax
+    const dz = bz - az
+    const length2 = dx * dx + dz * dz
+    const t = length2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / length2)) : 0
+    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)))
+  }
+  return best
 }
 
 /** Run a lift for `seconds`, in 1/60 s steps, returning the final state. */
@@ -298,20 +327,177 @@ describe('where the car stands, and which way its doors face', () => {
   })
 })
 
+describe('doorwayTo: the wall a lift opens onto', () => {
+  /** A 20 m square at the origin, so its walls are at ±10. */
+  const square = [-100, -100, 100, -100, 100, 100, -100, 100]
+  const q = 10
+
+  it('lands on the wall in front, not past it', () => {
+    const door = doorwayTo(0, 0, -Math.sin(0), -Math.cos(0), square, q)
+    // Facing yaw 0 means the doors open towards -z, so the wall crossed is at z = -10.
+    expect(door.x).toBeCloseTo(0, 6)
+    expect(door.z).toBeCloseTo(-10, 6)
+    expect(door.depth).toBeCloseTo(10, 6)
+  })
+
+  it('reaches the nearest wall in the direction given, whichever way that is', () => {
+    // Facing east (yaw -PI/2 turns local -z towards +x).
+    const door = doorwayTo(0, 0, 1, 0, square, q)
+    expect(door.x).toBeCloseTo(10, 6)
+    expect(door.z).toBeCloseTo(0, 6)
+    // The direction's length is irrelevant: it is a ray.
+    const twice = doorwayTo(0, 0, 7, 0, square, q)
+    expect(twice.x).toBeCloseTo(door.x, 9)
+    expect(twice.depth).toBeCloseTo(door.depth, 9)
+  })
+
+  it('crosses a concave outline once, to the wall in front of it', () => {
+    // An L: the car sits in the standing leg, facing east into the notch's wall at x = 10.
+    const l = [0, 0, 400, 0, 400, 100, 100, 100, 100, 400, 0, 400]
+    const door = doorwayTo(5, 25, 1, 0, l, q)
+    expect(door.x).toBeCloseTo(10, 6)
+    expect(door.depth).toBeCloseTo(5, 6)
+  })
+
+  it('leaves a point that is already outside alone', () => {
+    const door = doorwayTo(50, 50, 1, 0, square, q)
+    expect(door.depth).toBe(0)
+    expect(door.x).toBe(50)
+    expect(door.z).toBe(50)
+  })
+
+  it('survives a direction of zero length', () => {
+    const door = doorwayTo(0, 0, 0, 0, square, q)
+    expect(door.depth).toBe(0)
+    expect(door.x).toBe(0)
+    expect(door.z).toBe(0)
+  })
+
+  it('reports the outward normal of the wall it crossed', () => {
+    // Facing -z out of the square crosses the z = -10 edge, whose outward normal is -z.
+    const door = doorwayTo(0, 0, 0, -1, square, q)
+    expect(door.nx).toBeCloseTo(0, 6)
+    expect(door.nz).toBeCloseTo(-1, 6)
+    // Crossed at a shallow angle, the normal is still perpendicular to the wall.
+    const shallow = doorwayTo(0, 0, 1, -20, square, q)
+    expect(shallow.nx).toBeCloseTo(0, 6)
+    expect(shallow.nz).toBeCloseTo(-1, 6)
+  })
+})
+
+describe('standingPoint: the pavement outside a doorway', () => {
+  const q = 10
+
+  it('steps out by the landing distance when there is nothing in the way', () => {
+    const square = [0, 0, 200, 0, 200, 200, 0, 200]
+    // The doorway is on the west wall at x = 0; out is -x.
+    const spot = standingPoint(0, 10, -1, 0, square, q)
+    expect(spot.x).toBeCloseTo(-DOOR_LANDING, 6)
+    expect(spot.z).toBeCloseTo(10, 6)
+  })
+
+  it('walks past a notch that folds back over the doorway', () => {
+    // A C shape opening east, with a return lip that puts wall again 0.5 m past the gap.
+    const c = [0, 0, 400, 0, 400, 50, 50, 50, 50, 150, 400, 150, 400, 200, 0, 200]
+    // Standing point from inside the mouth of the C, pushed west, must land in the mouth.
+    const spot = standingPoint(30, 10, 1, 0, c, q, 0.2, 3)
+    expect(pointInRing(spot.x * q, spot.z * q, c)).toBe(false)
+  })
+})
+
 describe('the cars in the real city', () => {
   const zone = loadBakedZone()
   const index = new ZoneIndex(zone)
   const lifts = planLifts(zone, index)
 
-  it('puts every car inside the building it serves', () => {
+  /** The point a rider is set down at: free air just outside the doorway. */
+  const stand = (lift: (typeof lifts)[number]) => lift.door.stand
+
+  it("opens every doorway onto the building's own wall", () => {
+    // Deep inside a solid trimesh is where 1,659 of these doorways used to be, and a prompt
+    // measured there could never be pressed from a street you were standing on.
+    let offTheWall = 0
     let inside = 0
     for (const lift of lifts) {
       const building = zone.buildings.find((b) => b.id === lift.buildingId)!
-      // `lift` is in metres; the footprint is in quantised units.
+      if (distanceToWall(lift.door.x, lift.door.z, building.p, zone.q) > 0.02) offTheWall++
+      if (pointInRing(lift.door.stand.x * zone.q, lift.door.stand.z * zone.q, building.p)) {
+        inside++
+      }
+    }
+    expect(offTheWall).toBe(0)
+    expect(inside).toBe(0)
+  })
+
+  it('puts every doorway within reach of a player standing outside', () => {
+    // The claim being tested, in the terms the game uses: there is a point that is not inside
+    // the building, from which the doorway is within `LIFT_REACH`. Measured against the car
+    // instead of the wall, 1,659 of 2,474 lifts failed this, from 4 m to 43 m short.
+    let unreachable = 0
+    let furthest = 0
+    for (const lift of lifts) {
+      const building = zone.buildings.find((b) => b.id === lift.buildingId)!
+      const spot = lift.door.stand
+      const free = !pointInRing(spot.x * zone.q, spot.z * zone.q, building.p)
+      const distance = Math.hypot(spot.x - lift.door.x, spot.z - lift.door.z)
+      if (!free || distance > LIFT_REACH) unreachable++
+      furthest = Math.max(furthest, distance)
+    }
+    expect(unreachable).toBe(0)
+    // Measured: 2,471 of 2,474 need no more than the nominal step out. The three that do are
+    // footprints with a notch, and they get a swing round it rather than a longer reach.
+    expect(furthest).toBeLessThanOrEqual(LIFT_REACH)
+  })
+
+  it('opens the doorway on the street side of the building', () => {
+    // On a wall, and on the *right* wall: an earlier draft marched out along the car's facing
+    // with the sign reversed and still landed on a wall with free air outside it, so "is it on
+    // a wall" cannot tell the front of a building from its back. The doorway has to leave the
+    // building closer to the street than the car stands.
+    let furtherFromTheStreet = 0
+    let measured = 0
+    for (const lift of lifts) {
+      const street = streetFor(index, lift.x, lift.z)
+      if (!street) continue
+      measured++
+      const fromCar = Math.hypot(street.x - lift.x, street.z - lift.z)
+      const fromDoor = Math.hypot(street.x - lift.door.x, street.z - lift.door.z)
+      if (fromDoor > fromCar + 0.5) furtherFromTheStreet++
+    }
+    // Every lift has a street to face once the road index is passed in, bar three whose
+    // footprint is nowhere near a road.
+    expect(measured).toBeGreaterThan(lifts.length - 5)
+    // 27 of 2,471, measured: L-shaped buildings whose car sits in the wing nearer the road, so
+    // the wall straight out of it is not the closest one. They still get a doorway a player can
+    // reach, which is what the lift needs; they just are not perfectly oriented.
+    expect(furtherFromTheStreet).toBeLessThan(lifts.length * 0.02)
+  })
+
+  it('still puts every car inside the building it serves', () => {
+    // The doorway moved; the car did not, and it must not: a car outside its own building is a
+    // box standing in the road.
+    let inside = 0
+    for (const lift of lifts) {
+      const building = zone.buildings.find((b) => b.id === lift.buildingId)!
       if (pointInRing(lift.x * zone.q, lift.z * zone.q, building.p)) inside++
     }
-    // 107 of 2,474 were outside before concave footprints were handled.
     expect(inside).toBe(lifts.length)
+  })
+
+  it('opens a doorway you can actually stand at on KICC', () => {
+    // The tower that started all this: its car stands 14.4 m inside a solid building, so the
+    // old prompt could not be triggered from anywhere a player could reach.
+    const kicc = lifts.find((lift) => {
+      const building = zone.buildings.find((b) => b.id === lift.buildingId)!
+      return /Kenyatta International Conference Centre/.test(building.n ?? '')
+    })
+    expect(kicc).toBeDefined()
+    const building = zone.buildings.find((b) => b.id === kicc!.buildingId)!
+    // Deep inside, as the design intends: the car is in the lobby, not in the street.
+    expect(kicc!.door.depth).toBeGreaterThan(10)
+    expect(distanceToWall(kicc!.door.x, kicc!.door.z, building.p, zone.q)).toBeLessThan(0.02)
+    const spot = stand(kicc!)
+    expect(pointInRing(spot.x * zone.q, spot.z * zone.q, building.p)).toBe(false)
   })
 
   it('points the doors of nearly every car at a street', () => {

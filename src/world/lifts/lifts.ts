@@ -41,11 +41,16 @@ export interface LiftStop {
 export interface Lift {
   /** The building the lift is in: always a ground-level one, never a stacked part. */
   buildingId: number
-  /** Where the car's middle stands, in world space, on the street side of the building. */
+  /**
+   * Where the car's middle stands, in world space: inside the building, at its footprint.
+   * This is *not* where the player stands to use the lift — that is `door`.
+   */
   x: number
   z: number
   /** Which way the doors face, as a three.js yaw: 0 looks down +z. */
   yaw: number
+  /** Where the player finds the lift: the wall the doors open onto, outside. */
+  door: LiftDoor
   /** Height of the ground floor, i.e. the building's base. */
   base: number
   stops: LiftStop[]
@@ -54,6 +59,40 @@ export interface Lift {
   /** Metres per second. Slower in a tall, old building, faster in a new one. */
   speed: number
 }
+
+/**
+ * The doorway of a lift: the point on a building's own wall that its doors open onto.
+ *
+ * The car stays deep inside the building on purpose (see `carPosition`): buildings here are
+ * solid trimesh colliders, so a car standing outside its building is a box in the street.
+ * A *player*, though, cannot walk into a wall to reach it, and a first version measured
+ * proximity to the car — which left 1,659 of the CBD's 2,474 lifts unpressable from the
+ * pavement, including every landmark tower (KICC's car sits 14.4 m inside).
+ *
+ * So the car is projected out along the direction its doors already face, onto the nearest
+ * boundary edge, which is the face the street is on. That point is where the prompt is
+ * measured from, where the entrance is drawn, and where a rider is set down on the way out.
+ */
+export interface LiftDoor {
+  /** Metres, world space: the point on the wall face itself. */
+  x: number
+  z: number
+  /** Which way the wall faces: the yaw that turns a drawn entrance out of the building. */
+  yaw: number
+  /** How far the wall is from the car, in metres: 0 when there was no wall to cross. */
+  depth: number
+  /**
+   * Where a rider is set down on the way out: the nearest free air outside the doorway, at
+   * least `DOOR_LANDING` away so the player capsule is clear of the wall it stands against.
+   */
+  stand: { x: number; z: number }
+}
+
+/**
+ * How far outside a wall face a rider is set down, in metres. Must clear the player
+ * capsule's radius, or the trimesh pushes them straight back into the lobby.
+ */
+export const DOOR_LANDING = 0.9
 
 export type LiftPhase = 'idle' | 'opening' | 'open' | 'closing' | 'moving'
 
@@ -158,6 +197,124 @@ export function insidePoint(
     }
   }
   return best
+}
+
+/**
+ * Walk from a point out of a footprint along a direction, to the wall it hits.
+ *
+ * A ray from inside a simple polygon crosses its outline an odd number of times, so the
+ * nearest forward crossing is the wall in front — which for a lift is the face the doors
+ * point at, and therefore the face the street is on.
+ *
+ * The point is returned unchanged when it is already outside (`insidePoint` should make that
+ * impossible, but a car in the street is a better failure than a car at the origin), and when
+ * the ray runs parallel to every edge it reaches.
+ *
+ * @param x,z the starting point, in metres
+ * @param dx,dz the direction, any length: it is a ray, not an offset
+ * @param ring the footprint, in the zone's quantised units
+ * @param q the zone's quantisation
+ * @returns the crossing point, how far it was, and the outward normal of the edge crossed:
+ *   a doorway opens perpendicular to its own wall, which is not always the way the car faces
+ */
+export function doorwayTo(
+  x: number,
+  z: number,
+  dx: number,
+  dz: number,
+  ring: readonly number[],
+  q: number,
+): { x: number; z: number; depth: number; nx: number; nz: number } {
+  if (!pointInRing(x * q, z * q, ring)) return { x, z, depth: 0, nx: 0, nz: -1 }
+  const length = Math.hypot(dx, dz)
+  if (length < 1e-9) return { x, z, depth: 0, nx: 0, nz: -1 }
+  // Normalised, so `depth` comes out in metres rather than in multiples of the direction.
+  const ux = dx / length
+  const uz = dz / length
+  const metres = ring.map((value) => value / q)
+  const n = metres.length / 2
+  let best = Infinity
+  let ex = 0
+  let ez = 0
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n
+    const ax = metres[i * 2]
+    const az = metres[i * 2 + 1]
+    const side = metres[j * 2] - ax
+    const rise = metres[j * 2 + 1] - az
+    // Solve  start + t*dir = a + u*edge  in two dimensions. Parallel pairs have no crossing
+    // to find, and a degenerate edge has no side to cross.
+    const denominator = ux * rise - uz * side
+    if (Math.abs(denominator) < 1e-12) continue
+    const ox = ax - x
+    const oz = az - z
+    const t = (ox * rise - oz * side) / denominator
+    if (t <= 0 || t >= best) continue
+    const u = (ox * uz - oz * ux) / denominator
+    if (u < -1e-6 || u > 1 + 1e-6) continue
+    best = t
+    ex = side
+    ez = rise
+  }
+  if (!Number.isFinite(best)) return { x, z, depth: 0, nx: 0, nz: -1 }
+  // The edge's perpendicular, turned to the side the ray came from: that is out.
+  let nx = ez
+  let nz = -ex
+  const edgeLength = Math.hypot(nx, nz)
+  if (edgeLength < 1e-9) return { x: x + ux * best, z: z + uz * best, depth: best, nx: ux, nz: uz }
+  nx /= edgeLength
+  nz /= edgeLength
+  if (nx * ux + nz * uz < 0) {
+    nx = -nx
+    nz = -nz
+  }
+  return { x: x + ux * best, z: z + uz * best, depth: best, nx, nz }
+}
+
+/**
+ * The nearest point a player can actually stand at, just outside a doorway.
+ *
+ * Walking straight out from a wall is nearly always enough. Nearly: a concave footprint can
+ * wrap back over itself, and three in the CBD have a notch whose own outward half-plane is
+ * still inside the building — the doorway is right, but stepping straight out of it enters the
+ * other arm of the shape. So after the direct line fails the search swings round it in widening
+ * angles, still capped `max` metres from the doorway. `max` is `LIFT_REACH`, so anything found
+ * is a point the prompt would work from, and a doorway with nothing to stand on within reach
+ * stays a failure worth a test rather than being hidden by putting the player inside a wall.
+ *
+ * @param x,z the doorway, in metres
+ * @param dx,dz the direction out of the building, normalised or not
+ * @param min how far out to go even when the space is free, to clear the player capsule
+ */
+export function standingPoint(
+  x: number,
+  z: number,
+  dx: number,
+  dz: number,
+  ring: readonly number[],
+  q: number,
+  min = DOOR_LANDING,
+  max = LIFT_REACH,
+): { x: number; z: number } {
+  const length = Math.hypot(dx, dz)
+  if (length < 1e-9) return { x, z }
+  const ux = dx / length
+  const uz = dz / length
+  // Straight out first, then swinging round the notch: 30 degrees either side, 60, then 90
+  // along the wall. Nothing past 90, because that is walking back into the building.
+  for (const turn of [0, 30, -30, 60, -60, 90, -90]) {
+    const angle = (turn * Math.PI) / 180
+    const cos = Math.cos(angle)
+    const sin = Math.sin(angle)
+    const wx = ux * cos - uz * sin
+    const wz = ux * sin + uz * cos
+    for (let t = min; t <= max + 1e-9; t += 0.1) {
+      const px = x + wx * t
+      const pz = z + wz * t
+      if (!pointInRing(px * q, pz * q, ring)) return { x: px, z: pz }
+    }
+  }
+  return { x: x + ux * max, z: z + uz * max }
 }
 
 /**
@@ -363,6 +520,15 @@ export function liftFor(
   const [middleX, middleZ] = ringCentroid(metres)
   const street = index ? streetFor(index, middleX, middleZ) : undefined
   const car = carPosition(ring, q, street)
+  // The doorway: the wall the doors open onto. The car's front is local -z, so after its yaw
+  // the direction out of the building is (-sin yaw, -cos yaw).
+  const outward = { x: -Math.sin(car.yaw), z: -Math.cos(car.yaw) }
+  const threshold = doorwayTo(car.x, car.z, outward.x, outward.z, ring, q)
+  // Out along the wall's own normal: the facing direction can meet the next wall over at a
+  // shallow angle, and stepping along it then walks back into the building.
+  const stand = standingPoint(threshold.x, threshold.z, threshold.nx, threshold.nz, ring, q)
+  // The yaw that turns local -z, the front of an entrance, towards that normal.
+  const doorYaw = Math.atan2(-threshold.nx, -threshold.nz)
   // The shaft runs to the top of the highest part standing on this building, so a stack of
   // parts is served by the one car in the ground-level footprint.
   const stops = liftStops(Math.max(building.h, top), base)
@@ -375,6 +541,13 @@ export function liftFor(
     z: car.z,
     // Which way the doors face, so they open towards the street rather than a wall.
     yaw: car.yaw,
+    door: {
+      x: threshold.x,
+      z: threshold.z,
+      yaw: doorYaw,
+      depth: threshold.depth,
+      stand,
+    },
     base,
     stops,
     doorTime: 0.9,

@@ -175,6 +175,20 @@ Three details that are easy to trip over:
   manages, but keeps the in-between fraction to itself, and the fleet moves its vehicles
   by hand. `world/physics/StepClock.tsx` recovers that fraction from the library; read it
   with `stepFraction()`.
+- **A lift's car and a lift's doorway are in different places, on purpose.** The car stands
+  inside the building and the player is measured against its wall. Both halves are forced:
+  buildings are solid trimesh colliders, so a car that is not inside its own footprint is a
+  box parked in the road, and a player standing on the pavement can never be inside one. So
+  `lifts.ts` walks from the car along the direction its doors already face, onto the footprint
+  boundary (`doorwayTo`), and stores that as `lift.door`: the point the prompt is measured
+  from, where the entrance frame is drawn, and — pushed out to free air by `standingPoint`,
+  which swings round notches — where a rider is set down. Before this, proximity was measured
+  to the car, which left **1,659 of the CBD's 2,474 lifts unpressable**, every landmark tower
+  among them: KICC's car stands 14.4 m inside a building whose doors need you within 2.8 m.
+  Note that none of this is in the running game yet: `Lifts.tsx` is not mounted in the scene
+  graph, nothing writes `runtime.liftButton`, and `input.liftFloor()` returns a constant 0.
+  The system is planned, drawn and tested, and not wired up.
+
 - **Headlights.** The vehicle being driven carries one real spot light. A lamp at knee
   height meets the road at a degree or two, and a matte surface lit that way stays black.
   So the ground materials ignore the angle a spot light arrives at

@@ -1,17 +1,23 @@
 /**
  * The city's lifts.
  *
- * 2,476 cars is far too many to draw, and all but one are invisible to a player at any
- * moment. So one reusable car is drawn, moved to whichever lift is awake, and only that
- * lift's state is stepped. Every other car costs nothing but its entry in the plan.
+ * 2,474 cars is far too many to draw, and all but one are invisible to a player at any
+ * moment. So one reusable car and one reusable entrance are drawn, moved to whichever lift is
+ * awake, and only that lift's state is stepped. Every other car costs nothing but its entry in
+ * the plan.
+ *
+ * The car and the doorway are in different places, and that is the whole design: the car
+ * stands inside the building because buildings are solid colliders you cannot walk through,
+ * and the doorway is on the wall because that is the only part of it a player can reach. See
+ * `LiftDoor` in `lifts.ts`.
  *
  * The player rides by having their capsule written onto the car's floor each frame.
  * `Player.tsx` skips its own movement while a lift is being ridden, so a moving car and a
  * character controller falling do not fight over the same position.
  */
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
-import { BoxGeometry, Group, MeshBasicMaterial, MeshLambertMaterial } from 'three'
+import { useEffect, useMemo, useRef } from 'react'
+import { BoxGeometry, Color, Group, MeshBasicMaterial, MeshLambertMaterial } from 'three'
 import { input } from '../../input/input'
 import { useGame } from '../../state/gameStore'
 import { runtime } from '../../state/runtime'
@@ -30,8 +36,21 @@ import {
 /** Beyond this a car is not simulated or drawn at all. */
 const AWAKE = 90
 
+/** The call panel's colour before it is scaled up or down. */
+const PANEL_COLOUR = new Color('#9fe3ff')
+
+/**
+ * How bright the call panel glows, as a colour multiplier. Above 1 is the house idiom for
+ * "this blooms": the post chain's bloom threshold sits just over 1, so an ordinary lit colour
+ * never glows and a deliberately over-bright one does.
+ */
+const PANEL_DIM = 0.55
+const PANEL_HOT = 2.3
+
 export function Lifts({ zone }: { zone: LoadedZone }) {
-  const lifts = useMemo(() => planLifts(zone.file), [zone.file])
+  // With the zone's road index, so the doors face a street. Without it they face the longest
+  // wall, which is what the shipped plan used to do while the tests measured the indexed one.
+  const lifts = useMemo(() => planLifts(zone.file, zone.index), [zone.file, zone.index])
   /** Stepped cars, created on demand: a lift nobody has visited costs only its plan entry. */
   const states = useRef(new Map<number, LiftState>())
   /** The one drawn car. */
@@ -56,6 +75,69 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
   const floor = useMemo(() => new BoxGeometry(2.16, 0.06, 2.16), [])
   const doorGeometry = useMemo(() => new BoxGeometry(1.0, 2.2, 0.06), [])
 
+  // ---- the entrance, drawn on the building's own wall
+  // The car is inside a solid building, so what a player is looking for from the street is the
+  // doorway: a frame around the wall it opens in and a panel that says "press here". Local -z
+  // is out of the building, so everything sits slightly that way to clear the wall face rather
+  // than z-fight with it.
+  const entrance = useRef<Group>(null)
+  /** The panel's current glow, so it eases rather than snapping as you walk up. */
+  const glow = useRef(PANEL_DIM)
+  const jamb = useMemo(() => new BoxGeometry(0.18, 2.55, 0.26), [])
+  const lintel = useMemo(() => new BoxGeometry(1.78, 0.24, 0.26), [])
+  const threshold = useMemo(() => new BoxGeometry(1.5, 0.05, 1.1), [])
+  const panel = useMemo(() => new BoxGeometry(0.3, 0.44, 0.1), [])
+  const frameMaterial = useMemo(() => new MeshLambertMaterial({ color: '#6d7479' }), [])
+  const thresholdMaterial = useMemo(() => new MeshLambertMaterial({ color: '#3a3f42' }), [])
+  const panelMaterial = useMemo(() => new MeshBasicMaterial({ color: new Color('#9fe3ff') }), [])
+
+  // None of this was ever freed: the component outlives every frame but not every zone, and
+  // changing zone rebuilt all of it and left the old buffers on the GPU.
+  useEffect(
+    () => () => {
+      for (const geometry of [
+        wall,
+        back,
+        roof,
+        floor,
+        doorGeometry,
+        jamb,
+        lintel,
+        threshold,
+        panel,
+      ])
+        geometry.dispose()
+      for (const material of [
+        carMaterial,
+        doorMaterial,
+        wallMaterial,
+        floorMaterial,
+        frameMaterial,
+        thresholdMaterial,
+        panelMaterial,
+      ])
+        material.dispose()
+    },
+    [
+      wall,
+      back,
+      roof,
+      floor,
+      doorGeometry,
+      jamb,
+      lintel,
+      threshold,
+      panel,
+      carMaterial,
+      doorMaterial,
+      wallMaterial,
+      floorMaterial,
+      frameMaterial,
+      thresholdMaterial,
+      panelMaterial,
+    ],
+  )
+
   const stateOf = (index: number): LiftState => {
     let state = states.current.get(index)
     if (!state) {
@@ -65,14 +147,12 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
     return state
   }
 
-  /** The doorway: the front of the car, which faces the street. */
-  const doorway = (index: number) => {
-    const lift = lifts[index]
-    return {
-      x: lift.x - Math.sin(lift.yaw) * 1.6,
-      z: lift.z - Math.cos(lift.yaw) * 1.6,
-    }
-  }
+  /**
+   * Where the player has to be to use this lift: the doorway on the building's own wall,
+   * not the car. See `LiftDoor` — measuring to the car made two thirds of the city's lifts
+   * unpressable, because the car stands inside a solid building and the player cannot.
+   */
+  const doorway = (index: number) => lifts[index].door
 
   useFrame((_, rawDelta) => {
     if (useGame.getState().phase !== 'playing') return
@@ -104,13 +184,12 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
         if (lift && (state.phase === 'open' || state.phase === 'opening')) {
           const stop = lift.stops[state.at]
           runtime.lift = null
-          // Step out beside the car, at an exact height so the floor that was just arrived
-          // at is the floor stood on.
-          // Step out of the doors, which face the street: the car's front is local -z, so
-          // after its yaw the doorway is at (-sin yaw, -cos yaw).
+          // Step out onto the pavement in front of the doorway, at an exact height so the
+          // floor just arrived at is the floor stood on. Not beside the car: the car is
+          // inside the building, and the wall it stands behind is a solid trimesh.
           runtime.teleport = {
-            x: lift.x - Math.sin(lift.yaw) * 1.9,
-            z: lift.z - Math.cos(lift.yaw) * 1.9,
+            x: lift.door.stand.x,
+            z: lift.door.stand.z,
             y: stop.y + 0.05,
             yaw: player.yaw,
             onTop: false,
@@ -183,6 +262,27 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
           }
         }
       }
+
+      // ---- draw the entrance
+      // This is what the player actually sees from the street: the car is inside a solid
+      // building, so the frame on the wall and the panel beside it are the whole sign that a
+      // lift exists here at all.
+      const shownDoor = entrance.current
+      if (shownDoor) {
+        shownDoor.visible = true
+        shownDoor.position.set(lift.door.x, lift.stops[0]?.y ?? lift.base, lift.door.z)
+        // Flush with the wall the doorway is in, which is nearly but not always the way the
+        // car faces.
+        shownDoor.rotation.y = lift.door.yaw
+        // Brighter when the player is close enough for the key to work, and brighter again at
+        // night, so the entrances read as lit doorways after dark.
+        const wanted =
+          (nearDistance <= LIFT_REACH ? PANEL_HOT : PANEL_DIM) * (1 + runtime.night * 0.6)
+        glow.current += (wanted - glow.current) * Math.min(1, dt * 6)
+        panelMaterial.color.copy(PANEL_COLOUR).multiplyScalar(glow.current)
+      }
+    } else if (entrance.current) {
+      entrance.current.visible = false
     }
 
     // ---- the prompt the HUD draws
@@ -216,6 +316,16 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
           <mesh geometry={doorGeometry} material={doorMaterial} position={[-0.55, 0, 1.08]} />
           <mesh geometry={doorGeometry} material={doorMaterial} position={[0.55, 0, 1.08]} />
         </group>
+      </group>
+
+      {/* The entrance on the wall face: the same one-group-reused trick as the car, and the
+          only part of a lift a player standing on the pavement can see. */}
+      <group ref={entrance} visible={false}>
+        <mesh geometry={jamb} material={frameMaterial} position={[-0.8, 1.28, -0.14]} />
+        <mesh geometry={jamb} material={frameMaterial} position={[0.8, 1.28, -0.14]} />
+        <mesh geometry={lintel} material={frameMaterial} position={[0, 2.67, -0.14]} />
+        <mesh geometry={threshold} material={thresholdMaterial} position={[0, 0.03, -0.72]} />
+        <mesh geometry={panel} material={panelMaterial} position={[1.16, 1.4, -0.22]} />
       </group>
     </group>
   )
