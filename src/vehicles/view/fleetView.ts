@@ -37,6 +37,7 @@ import { VEHICLE_KINDS, type VehicleKind } from '../../config/vehicles'
 import { clamp, damp } from '../../core/math'
 import type { Fleet, Pose, Vehicle } from '../fleet'
 import { buildVehicleModel, buildWheelGeometry, type VehicleModel } from '../models/vehicleModels'
+import { fitModel } from './modelFit'
 import { composeVehicleMatrices } from './vehiclePose'
 import {
   createUnderShadowMaterial,
@@ -232,7 +233,6 @@ export class FleetView {
         if (entry.kind !== kind || !loaded) return
         const { spec } = fleet.vehicles.find((v) => v.kind === kind) ?? {}
         if (!spec) return
-        const size = Math.min(spec.length / loaded.size.z, (spec.width * 1.3) / loaded.size.x)
         const meshes = loaded.parts.map(({ geometry, material: shared }) => {
           let material: Material = shared
           if (shared instanceof MeshStandardMaterial) {
@@ -260,8 +260,9 @@ export class FleetView {
           this.group.add(mesh)
           return mesh
         })
-        // Models face +z; vehicles drive towards -z.
-        const fit = new Matrix4().makeRotationY(Math.PI).scale(new Vector3(size, size, size).multiplyScalar(entry.scale ?? 1))
+        // Scaled to the kind, turned to face the way vehicles drive, and lifted so its drawn
+        // roof meets the top of the collision box: view/modelFit.ts.
+        const fit = fitModel(loaded.size, spec, entry.scale ?? 1)
         const item = { model: entry, meshes, fit, count: 0 }
         rack.push(item)
         for (let w = 0; w < entry.weight; w++) turns.push(item)
@@ -522,24 +523,23 @@ export class FleetView {
       for (const mesh of item.meshes) world.toArray(mesh.instanceMatrix.array, slot * 16)
       this.writeShade(vehicle)
     } else {
+      // The chassis follows the road, and the bodywork rolls and dives on its springs on top of it.
+      // Same helper the glTF hero car and the rider use, so the instanced cars and the imported one
+      // cannot lean on different axes; see view/vehiclePose.ts for why the order is YXZ.
+      composeVehicleMatrices(pose, dive, roll, base, body)
 
-    // The chassis follows the road, and the bodywork rolls and dives on its springs on top of it.
-    // Same helper the glTF hero car and the rider use, so the instanced cars and the imported one
-    // cannot lean on different axes; see view/vehiclePose.ts for why the order is YXZ.
-    composeVehicleMatrices(pose, dive, roll, base, body)
-
-    body.toArray(part.mesh.instanceMatrix.array, slot * 16)
-    const colours = part.mesh.instanceColor!.array
-    colours[slot * 3] = vehicle.paint[0]
-    colours[slot * 3 + 1] = vehicle.paint[1]
-    colours[slot * 3 + 2] = vehicle.paint[2]
-    part.lamps.array[slot * 2] = headlamps
-    part.lamps.array[slot * 2 + 1] = tailLamps
-    const livery = part.livery.array
-    livery[slot * 4] = vehicle.accent[0]
-    livery[slot * 4 + 1] = vehicle.accent[1]
-    livery[slot * 4 + 2] = vehicle.accent[2]
-    livery[slot * 4 + 3] = vehicle.pattern
+      body.toArray(part.mesh.instanceMatrix.array, slot * 16)
+      const colours = part.mesh.instanceColor!.array
+      colours[slot * 3] = vehicle.paint[0]
+      colours[slot * 3 + 1] = vehicle.paint[1]
+      colours[slot * 3 + 2] = vehicle.paint[2]
+      part.lamps.array[slot * 2] = headlamps
+      part.lamps.array[slot * 2 + 1] = tailLamps
+      const livery = part.livery.array
+      livery[slot * 4] = vehicle.accent[0]
+      livery[slot * 4 + 1] = vehicle.accent[1]
+      livery[slot * 4 + 2] = vehicle.accent[2]
+      livery[slot * 4 + 3] = vehicle.pattern
     }
     if (!near && this.tier[id] !== MODEL) return
 

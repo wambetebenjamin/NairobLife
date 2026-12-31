@@ -3,17 +3,25 @@ import { VEHICLES } from './vehicles'
 import { PLAYER } from './game'
 
 describe('vehicle scale against the metre-based player capsule', () => {
-  it('keeps an SUV close to a real Prado/patrol-SUV footprint', () => {
-    const suv = VEHICLES.car
-    expect(suv.length).toBeGreaterThan(4.7)
-    expect(suv.length).toBeLessThan(5.1)
-    expect(suv.width).toBeGreaterThan(1.8)
-    expect(suv.width).toBeLessThan(2.0)
-    expect(suv.height).toBeGreaterThan(1.7)
-    expect(suv.height).toBeLessThan(2.0)
-    expect(suv.height / PLAYER.height).toBeGreaterThan(0.95)
-    expect(suv.height / PLAYER.height).toBeLessThan(1.15)
-    expect(suv.length / suv.width).toBeGreaterThan(2.3)
+  it('keeps the car a real full-size footprint, with a roof a person can stand on', () => {
+    const car = VEHICLES.car
+    expect(car.length).toBeGreaterThan(4.7)
+    expect(car.length).toBeLessThan(5.1)
+    expect(car.width).toBeGreaterThan(1.8)
+    expect(car.width).toBeLessThan(2.0)
+    expect(car.length / car.width).toBeGreaterThan(2.3)
+    // The roof is the load-bearing number: it is where the collision box ends, so it is the
+    // surface the player and anything else that lands on a car stands on, and `view/modelFit.ts`
+    // only has so much stretch to bring a model's drawn roof up to it. So it is a saloon/GT
+    // roof -- a person's chest to shoulder -- not the 1.9 m of the tallest SUV in the traffic,
+    // which draws above its box instead. scripts/vehicle-roofs.mjs audits the two against each
+    // other, and `modelFit.test.ts` fails if this creeps out of reach of the models.
+    expect(car.height).toBeGreaterThan(1.15)
+    expect(car.height).toBeLessThan(1.45)
+    expect(car.height / PLAYER.height).toBeGreaterThan(0.6)
+    expect(car.height / PLAYER.height).toBeLessThan(0.85)
+    // And the wheels the fallback bodywork is drawn around stay under it.
+    expect(car.height).toBeGreaterThan(car.wheelRadius * 2)
   })
 
   it('keeps 14-seat matatus and nganyas visibly larger than a person and SUV', () => {

@@ -27,6 +27,7 @@ import { useGame, useQuality } from '../../state/gameStore'
 import { runtime } from '../../state/runtime'
 import type { LoadedZone } from '../../world/zone/loadZone'
 import { buildVehicleModel, buildWheelGeometry } from '../models/vehicleModels'
+import { fitModel } from '../view/modelFit'
 import { createVehicleMaterial, createWheelMaterial } from '../view/vehicleMaterials'
 import { buildRoadGraph, makeTraffic, trafficPose, type TrafficAgent } from './graph'
 import { findCrossings, type Crossing } from './crossings'
@@ -81,11 +82,9 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     const dressed = FLEET_MODELS.map((entry, index) => {
       const spec = VEHICLES[entry.kind]
       const source = uploaded[index]
-      const scale = Math.min(
-        spec.length / Math.max(source.size.z, 0.01),
-        (spec.width * 1.3) / Math.max(source.size.x, 0.01),
-      ) * (entry.scale ?? 1)
-      const fit = new Matrix4().makeRotationY(Math.PI).scale(new Vector3(scale, scale, scale))
+      // The same fit the parked fleet wears, so an ambient car of a given model has its roof
+      // on its collision box exactly where the parked one does: view/modelFit.ts.
+      const fit = fitModel(source.size, spec, entry.scale ?? 1)
       const meshes = source.parts.map(({ geometry, material }) => {
         const mesh = new InstancedMesh(geometry, material, Math.max(1, agents.length))
         mesh.count = 0

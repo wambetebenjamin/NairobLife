@@ -152,7 +152,7 @@ player's input), the player (whether to walk), the camera (which rig), the HUD. 
 driving, the player's capsule rides along inside the vehicle where nothing can touch it,
 so getting out is one step to the side.
 
-Three details that are easy to trip over:
+Four details that are easy to trip over:
 
 - **Where a vehicle's transform is written.** One helper, `view/vehiclePose.ts`. A vehicle is placed
   in four different ways — the imported hero car as a scene graph, every other vehicle as instance
@@ -163,7 +163,17 @@ Three details that are easy to trip over:
   sideways on a slope instead of climbing it. And **the mount carries no scale**: position and rotation
   only, with the local scale pinned to (1, 1, 1), because the mount is what the seat, the headlight aim
   and the chase camera are measured against. Size normalisation for an imported model belongs on a
-  _visual_ group one level down..
+  _visual_ group one level down.
+
+- **Where a model's size is decided.** Uploaded cars are dressed onto vehicles by
+  `view/modelFit.ts`: one matrix scales each model uniformly to the spec's length and width,
+  then stretches it upwards — by at most 15% — until its drawn roof sits on the top of the
+  collision box. That roof is the surface everything stands on (the player, a pedestrian who
+  jumps up, a crate somebody dropped), and models off the internet are drawn anywhere between
+  1.1 m and 2.3 m tall, so without that reconciliation the driver hangs half a metre in the air
+  above the car they are standing on. A model drawn taller than the box is left alone, and its
+  art simply pokes above an invisible box. `scripts/vehicle-roofs.mjs` prints the audit for
+  every shipped model; `modelFit.test.ts` keeps the spec and the stretch in agreement.
 
 - **Drawing between physics steps.** The physics library smooths the motion of bodies it
   manages, but keeps the in-between fraction to itself, and the fleet moves its vehicles
