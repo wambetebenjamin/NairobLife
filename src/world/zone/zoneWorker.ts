@@ -6,18 +6,15 @@
  * approaches a zone edge; unload the ones left behind.
  */
 import { buildBuildingMesh } from '../geometry/buildings'
-import { resolveLandmarkHosts } from '../geometry/landmarks'
+import { resolveLandmarkHosts, ridesInWorld } from '../geometry/landmarks'
 import { buildGroundMesh } from '../geometry/ground'
 import { buildRaisedRoads } from '../geometry/raisedRoads'
 import { buildTreeChunks, scatterTrees } from '../geometry/trees'
-import { ZONE_FORMAT_VERSION, type ZoneBuilding, type ZoneFile } from './format'
+import { ZONE_FORMAT_VERSION, type ZoneFile } from './format'
 import { groupBuildingsByChunk } from './chunks'
 import type { BuildingChunk, LoadRequest, WorkerMessage } from './protocol'
 
 /** A mapped footprint that a hand-built model in World.tsx already stands on. */
-const ridesInWorld = (building: ZoneBuilding) =>
-  building.n?.includes('Kenyatta International Convention Centre') ?? false
-
 function post(message: WorkerMessage, transfer: Transferable[] = []): void {
   self.postMessage(message, { transfer })
 }

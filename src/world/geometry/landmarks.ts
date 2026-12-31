@@ -2082,6 +2082,24 @@ function hostsOf(part: ZoneBuilding, grounded: readonly ZoneBuilding[]): ZoneBui
   })
 }
 
+/**
+ * A mapped footprint whose building is not a prism in the chunk mesh, but a model mounted in the
+ * world instead — so far, only KICC, whose foyer is somewhere you can walk into.
+ *
+ * `zone/zoneWorker.ts` drops these ways before it builds any geometry, because an extruded prism
+ * would seal the custom model's entrance behind a wall you can neither see nor shoot. It is a name
+ * test because that is all the zone gives us; `suppress` above answers the opposite question
+ * (footprints that match a landmark and are *not* the host, which are extruded as boxes).
+ *
+ * Note which way this does NOT cover: a landmark whose model is built by `buildBuildingMesh` —
+ * KICC's tower drum, Parliament's clock — is drawn into the chunk mesh and so collides with the
+ * rest of the city, footprint and all. Only pieces that start above the ground are absent from
+ * `physics/buildingWalls.ts`, and the zone index already skips those.
+ */
+export function ridesInWorld(building: ZoneBuilding): boolean {
+  return building.n?.includes('Kenyatta International Convention Centre') ?? false
+}
+
 export function resolveLandmarkHosts(buildings: readonly ZoneBuilding[], q: number): LandmarkHosts {
   const toMetres = (ring: number[]) => ring.map((value) => value / q)
   const grounded = buildings.filter((b) => baseOf(b) < 0.5)
