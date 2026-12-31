@@ -94,6 +94,17 @@ export interface LiftDoor {
  */
 export const DOOR_LANDING = 0.9
 
+/**
+ * Whether a player at (`x`, `z`) is standing at this lift's doorway.
+ *
+ * One function, because two things have to agree on the answer: the HUD's "press E" prompt and
+ * the key itself. Measured to the doorway rather than to the car, which stands inside a solid
+ * building (see `LiftDoor`).
+ */
+export function doorwayInReach(lift: Lift, x: number, z: number, reach = LIFT_REACH): boolean {
+  return Math.hypot(lift.door.x - x, lift.door.z - z) <= reach
+}
+
 export type LiftPhase = 'idle' | 'opening' | 'open' | 'closing' | 'moving'
 
 export interface LiftState {

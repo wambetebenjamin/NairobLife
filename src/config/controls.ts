@@ -22,6 +22,8 @@ export type TapAction =
   | 'timeForward'
   | 'fullscreen'
   | 'enterVehicle'
+  /** E: the lift. Step in from the doorway, step out at a floor that has one. */
+  | 'lift'
   // Reserved for a later phase so muscle memory carries over.
   | 'reconPulse'
 
@@ -58,7 +60,20 @@ export const TAP_KEYS: Record<string, TapAction> = {
   BracketRight: 'timeForward',
   KeyK: 'fullscreen',
   KeyF: 'enterVehicle',
+  KeyE: 'lift',
   KeyQ: 'reconPulse',
+}
+
+/**
+ * Page Up / Page Down: the floor buttons of the lift you are standing in.
+ *
+ * Not in `TAP_KEYS`, because they are not an action with a name. The lift reads them once per
+ * frame as a nudge of one floor, and key repeat would otherwise fly a rider past every floor
+ * between here and the top before they could let go.
+ */
+export const FLOOR_KEYS: Readonly<Record<string, 1 | -1>> = {
+  PageUp: 1,
+  PageDown: -1,
 }
 
 export interface ControlsRow {
@@ -75,6 +90,8 @@ export const CONTROLS_HELP: readonly ControlsRow[] = [
   { keys: ['Shift'], label: 'Sprint' },
   { keys: ['Space'], label: 'Jump' },
   { keys: ['F'], label: 'Drive / get out' },
+  { keys: ['E'], label: 'Lift in / out' },
+  { keys: ['PgUp', 'PgDn'], label: 'Lift floor' },
   { keys: ['C'], label: 'Crouch' },
   { keys: ['T'], label: 'Teleport / map' },
   { keys: ['V'], label: 'Camera' },

@@ -9,6 +9,7 @@
  * the handbrake). This file does not know which; whoever reads it does.
  */
 import {
+  FLOOR_KEYS,
   HELD_KEYS,
   TAP_KEYS,
   type HeldAction,
@@ -18,6 +19,8 @@ import {
 
 const held = new Set<HeldAction>()
 const pressedCodes = new Set<string>()
+/** Page Up / Page Down, waiting to be taken by the lift that is carrying somebody. */
+let floorNudge: -1 | 0 | 1 = 0
 
 /** Analogue values pushed in by the on-screen controls. */
 const touch = { x: 0, y: 0, sprint: false, crouch: false, jump: false }
@@ -83,8 +86,18 @@ export const input = {
     return { steer: Math.max(-1, Math.min(1, x)), throttle: Math.max(-1, Math.min(1, y)) }
   },
 
-  // The earlier lift prototype is unmounted; it does not claim any current game keys.
-  liftFloor: (): -1 | 0 | 1 => 0,
+  /**
+   * Page Up / Page Down as one floor each, true once per press.
+   *
+   * Read by the lift you are standing in, on its own frame. A nudge rather than an action:
+   * key repeat used to be able to queue twenty floors while a rider was still holding the
+   * key, which sent the car past every landing between here and the top.
+   */
+  liftFloor: (): -1 | 0 | 1 => {
+    const nudge = floorNudge
+    floorNudge = 0
+    return nudge
+  },
   sprint: () => enabled && (held.has('sprint') || touch.sprint || pad.sprint),
   crouch: () => enabled && (held.has('crouch') || touch.crouch || pad.crouch),
   jumpHeld: () => enabled && (held.has('jump') || touch.jump || pad.jump),
@@ -205,6 +218,7 @@ export const input = {
     pad.active = false
     lookX = lookY = zoomSteps = 0
     jumpQueued = false
+    floorNudge = 0
   },
 
   /** Subscribe to one-shot actions (teleport menu, camera toggle...). Returns an unsubscribe. */
@@ -238,6 +252,15 @@ function onKeyDown(event: KeyboardEvent): void {
   }
   const tap = TAP_KEYS[event.code]
   if (tap && !event.repeat) for (const listener of tapListeners) listener(tap)
+  const floor = FLOOR_KEYS[event.code]
+  if (floor !== undefined && !event.repeat) {
+    // Not gated on `enabled`, because the tap keys above are not either: what protects a text
+    // field is the typing check at the top of this function, and what protects a paused game is
+    // the phase check in the lift. Gating here would strand a rider the moment the pointer
+    // unlocked, which is exactly what happens on a browser that refuses the lock.
+    event.preventDefault() // Chrome keeps a full page from scrolling on Page Down
+    floorNudge = floor
+  }
 }
 
 function onKeyUp(event: KeyboardEvent): void {
@@ -254,6 +277,7 @@ export function attachKeyboard(): () => void {
   const clear = () => {
     held.clear()
     pressedCodes.clear()
+    floorNudge = 0
   }
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)

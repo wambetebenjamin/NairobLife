@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DOOR_LANDING,
+  doorwayInReach,
   FLOOR_HEIGHT,
   LIFT_REACH,
   MIN_SERVED_FLOORS,
@@ -515,5 +516,89 @@ describe('the cars in the real city', () => {
     // Measured at 2,427 of 2,474 when this was written; the rest are footprints whose
     // nearest road is behind a wall, where no direction is right.
     expect(facing).toBeGreaterThan(lifts.length * 0.95)
+  })
+
+  describe('standing at the KICC doorway', () => {
+    // The regression this guards: the lift system was complete, tested, and invisible, because
+    // nothing mounted it and no key wrote the flag it read. And the one landmark tower everybody
+    // knows was the worst case of the old reach test — its car stands 16.8 m inside the building,
+    // so a prompt measured to the car could never be pressed from the plaza it is reached from.
+    const zone = loadBakedZone()
+    const index = new ZoneIndex(zone)
+    const lifts = planLifts(zone, index)
+
+    /** The ways the map labels as the site, in metres. */
+    const named = zone.buildings
+      .filter((b) => /Kenyatta International/i.test(b.n ?? ''))
+      .map((b) => ({ id: b.id, h: b.h, base: b.b ?? 0, ring: b.p.map((v) => v / zone.q) }))
+    const crown = named.find((b) => b.base >= 0.5)
+    expect(crown).toBeDefined()
+
+    /** The tower's own footprint: the grounded way the crown stands on. Found by geometry,
+     *  because on the map the drum itself carries no name at all. */
+    const centroid = (ring: number[]) => {
+      let x = 0
+      let z = 0
+      for (let i = 0; i < ring.length; i += 2) {
+        x += ring[i]
+        z += ring[i + 1]
+      }
+      return { x: x / (ring.length / 2), z: z / (ring.length / 2) }
+    }
+    const at = centroid(crown!.ring)
+    const tower = zone.buildings
+      .filter((b) => (b.b ?? 0) < 0.5 && b.h > 60)
+      .find((b) => {
+        const c = centroid(b.p.map((v) => v / zone.q))
+        return Math.hypot(c.x - at.x, c.z - at.z) < 25
+      })
+    expect(tower).toBeDefined()
+    const lift = lifts.find((l) => l.buildingId === tower!.id)!
+    expect(lift).toBeDefined()
+
+    it('serves the whole tower, not just the plinth', () => {
+      expect(lift.stops[0].y).toBeCloseTo(lift.base, 6)
+      expect(lift.stops.length).toBeGreaterThan(20)
+      expect(lift.stops.at(-1)!.y).toBeGreaterThan(90)
+    })
+
+    it('prompts, and lets you board, from the pavement outside its own door', () => {
+      const { stand } = lift.door
+      // The claim, in order: the stand point is outside its own building, it is not inside any
+      // other storey on the ground (the only thing over it is the crown 102 m up), it is on
+      // ground the map names — KICC's doors face City Square, not a street — and it is within
+      // the reach the key uses, so the prompt would be up.
+      expect(pointInRing(stand.x * zone.q, stand.z * zone.q, tower!.p)).toBe(false)
+      const over = zone.buildings.filter(
+        (b) =>
+          b.id !== tower!.id &&
+          (b.b ?? 0) < 0.5 &&
+          pointInRing(stand.x * zone.q, stand.z * zone.q, b.p),
+      )
+      expect(over.map((b) => b.id)).toEqual([])
+      expect(index.placeAt(stand.x, stand.z)).toBe('City Square')
+      expect(doorwayInReach(lift, stand.x, stand.z)).toBe(true)
+      // And the old measurement, to the car inside the wall, is what used to fail here.
+      expect(doorwayInReach(lift, lift.x, lift.z)).toBe(false)
+      expect(Math.hypot(lift.x - stand.x, lift.z - stand.z)).toBeGreaterThan(LIFT_REACH)
+    })
+
+    it('rides to the floor asked for and sets the rider down at the doorway', () => {
+      let state = initialLiftState(lift)
+      // Boarding, as `Lifts` does it: the car is called to the lobby the rider is standing at.
+      state = goTo(lift, state, floorAt(lift, state.y))
+      for (let i = 0; i < 600 && state.phase !== 'open'; i++) state = stepLift(lift, state, 1 / 60)
+      expect(state.phase).toBe('open')
+      // Eleven floors up.
+      state = goTo(lift, state, 11)
+      for (let i = 0; i < 60 * 90 && state.at !== 11; i++) state = stepLift(lift, state, 1 / 60)
+      expect(state.at).toBe(11)
+      expect(state.y).toBeCloseTo(lift.stops[11].y, 3)
+      // Leaving puts the rider back on the pavement, at the height of the floor they arrived on
+      // — the doorway, not the car, because the car is inside a wall they would be pushed out of.
+      const out = { x: lift.door.stand.x, z: lift.door.stand.z, y: state.y + 0.05 }
+      expect(doorwayInReach(lift, out.x, out.z)).toBe(true)
+      expect(pointInRing(out.x * zone.q, out.z * zone.q, tower!.p)).toBe(false)
+    })
   })
 })

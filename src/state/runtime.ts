@@ -79,8 +79,13 @@ export const runtime = {
   /** F was pressed: get into the nearest vehicle, or out of this one. Consumed by the fleet. */
   enterExit: false,
 
-  /** Reserved for the unmounted lift prototype; current controls do not write these fields. */
+  /**
+   * E was pressed at a lift. Consumed by `Lifts` on its physics frame, the same way the fleet
+   * consumes `enterExit`, so that the decision about *which* lift — and whether its doors are
+   * open at all — stays with the system that knows where they are.
+   */
   liftButton: false,
+  /** The lift carrying the player: which one, and the floor last asked for. */
   lift: null as null | { id: number; wants: number | null },
   liftNear: null as null | {
     id: number

@@ -20,6 +20,8 @@
  * As with everything in `geometry/`, this runs in the worker and knows nothing about
  * three.js: plain typed arrays, wrapped by `toBufferGeometry`.
  */
+import { pointInRing, ringCentroid } from '../../core/geom2d'
+import type { ZoneBuilding } from '../zone/format'
 
 /** Vertex data, in the same layout as the building mesh so the two can share a material. */
 export interface LandmarkMesh {
@@ -638,7 +640,12 @@ function onFace(face: Face, along: number, y: number, out: number): P {
 }
 
 /** A box's size, measured along the wall and out of it. */
-function across(face: Face, along: number, y: number, out: number): readonly [number, number, number] {
+function across(
+  face: Face,
+  along: number,
+  y: number,
+  out: number,
+): readonly [number, number, number] {
   return face.elevation === 'left' || face.elevation === 'right' ? [out, y, along] : [along, y, out]
 }
 
@@ -732,7 +739,13 @@ function facadeGrid(b: Lathe, face: Face, spec: FacadeSpec): void {
   // Piers, standing proud of the wall along the whole height of the elevation.
   for (let i = 0; i <= spec.bays; i++) {
     const along = spec.from + bayW * i
-    b.box(onFace(face, along, spec.base + height / 2, spec.depth / 2), across(face, pierW, height, spec.depth), frame, 0, seed)
+    b.box(
+      onFace(face, along, spec.base + height / 2, spec.depth / 2),
+      across(face, pierW, height, spec.depth),
+      frame,
+      0,
+      seed,
+    )
   }
   // Spandrel bands at every floor line, tying the piers together. A band is centred on the
   // floor line, so the lowest one is lifted clear of the pavement: on a plot whose mapped
@@ -741,7 +754,13 @@ function facadeGrid(b: Lathe, face: Face, spec: FacadeSpec): void {
   bandH = Math.min(bandH, storeyH * 0.45)
   for (let j = 0; j <= spec.storeys; j++) {
     const y = Math.max(bandH / 2, spec.base + storeyH * j)
-    b.box(onFace(face, mid, y, spec.depth / 2), across(face, span, bandH, spec.depth), frame, 0, seed)
+    b.box(
+      onFace(face, mid, y, spec.depth / 2),
+      across(face, span, bandH, spec.depth),
+      frame,
+      0,
+      seed,
+    )
   }
 
   const paneW = bayW - pierW
@@ -752,10 +771,22 @@ function facadeGrid(b: Lathe, face: Face, spec: FacadeSpec): void {
   for (let i = 0; i < spec.bays; i++) {
     const along = spec.from + bayW * (i + 0.5)
     if (spec.strip) {
-      b.box(onFace(face, along, spec.base + height / 2, 0.09), across(face, paneW, height - bandH, 0.16), glass, 2, seed)
+      b.box(
+        onFace(face, along, spec.base + height / 2, 0.09),
+        across(face, paneW, height - bandH, 0.16),
+        glass,
+        2,
+        seed,
+      )
       for (let k = 1; k < lights; k++) {
         const offset = -paneW / 2 + (paneW * k) / lights
-        b.box(onFace(face, along + offset, spec.base + height / 2, spec.depth * 0.62), across(face, barW, height - bandH, spec.depth * 0.8), frame, 0, seed)
+        b.box(
+          onFace(face, along + offset, spec.base + height / 2, spec.depth * 0.62),
+          across(face, barW, height - bandH, spec.depth * 0.8),
+          frame,
+          0,
+          seed,
+        )
       }
       continue
     }
@@ -772,19 +803,47 @@ function facadeGrid(b: Lathe, face: Face, spec: FacadeSpec): void {
           // the top. Behind it is wall, so the opening silhouette reads as an arch — which is the
           // one thing the cuboid version could not do and the reason this pass exists.
           const cz = face.elevation === 'front' ? face.at + 0.12 : -(face.at + 0.12)
-          b.archOpening(along + offset, cz, radius, y - paneH / 2, y + paneH / 2 - radius, glass, 1, 0, seed)
+          b.archOpening(
+            along + offset,
+            cz,
+            radius,
+            y - paneH / 2,
+            y + paneH / 2 - radius,
+            glass,
+            1,
+            0,
+            seed,
+          )
         } else {
-          b.box(onFace(face, along + offset, y, 0.1), across(face, lightW, paneH, 0.18), glass, 0, seed)
+          b.box(
+            onFace(face, along + offset, y, 0.1),
+            across(face, lightW, paneH, 0.18),
+            glass,
+            0,
+            seed,
+          )
         }
       }
       for (let k = 1; k < lights; k++) {
         const offset = -paneW / 2 + (paneW * k) / lights
         const barH = arched ? paneH - radius : paneH
         const barY = arched ? y - radius / 2 : y
-        b.box(onFace(face, offset + along, barY, spec.depth * 0.55), across(face, barW, barH, spec.depth * 0.7), frame, 0, seed)
+        b.box(
+          onFace(face, offset + along, barY, spec.depth * 0.55),
+          across(face, barW, barH, spec.depth * 0.7),
+          frame,
+          0,
+          seed,
+        )
       }
       if (spec.sill) {
-        b.box(onFace(face, along, y - paneH / 2 - 0.06, spec.depth * 0.72), across(face, paneW * 1.16, 0.2, spec.depth * 0.5), spec.sill, 0, seed)
+        b.box(
+          onFace(face, along, y - paneH / 2 - 0.06, spec.depth * 0.72),
+          across(face, paneW * 1.16, 0.2, spec.depth * 0.5),
+          spec.sill,
+          0,
+          seed,
+        )
       }
       // The head detail, on the elevation the arc primitive can be swept across.
       if (spec.head && (face.elevation === 'front' || face.elevation === 'back')) {
@@ -821,7 +880,16 @@ function facadeGrid(b: Lathe, face: Face, spec: FacadeSpec): void {
  * A column that is round, tapered, and has a base and a capital — the three things that make
  * a column read as a column from across a road. Reused for porticoes and colonnades.
  */
-function column(b: Lathe, x: number, z: number, base: number, top: number, radius: number, colour: RGB, seed = 0): void {
+function column(
+  b: Lathe,
+  x: number,
+  z: number,
+  base: number,
+  top: number,
+  radius: number,
+  colour: RGB,
+  seed = 0,
+): void {
   b.lathe(
     x,
     z,
@@ -841,7 +909,17 @@ function column(b: Lathe, x: number, z: number, base: number, top: number, radiu
 }
 
 /** A run of railing: two rails and a post every metre or so. Balconies and boundary walls. */
-function railing(b: Lathe, face: Face, from: number, to: number, y: number, rise: number, out: number, colour: RGB, seed = 0): void {
+function railing(
+  b: Lathe,
+  face: Face,
+  from: number,
+  to: number,
+  y: number,
+  rise: number,
+  out: number,
+  colour: RGB,
+  seed = 0,
+): void {
   const span = to - from
   const mid = (from + to) / 2
   b.box(onFace(face, mid, y + rise, out), across(face, span, 0.14, 0.14), colour, 0, seed)
@@ -854,7 +932,16 @@ function railing(b: Lathe, face: Face, from: number, to: number, y: number, rise
 }
 
 /** Corner quoins: alternating blocks, the oldest way there is of saying "this end is solid". */
-function quoins(b: Lathe, x: number, z: number, from: number, to: number, out: number, colour: RGB, seed = 0): void {
+function quoins(
+  b: Lathe,
+  x: number,
+  z: number,
+  from: number,
+  to: number,
+  out: number,
+  colour: RGB,
+  seed = 0,
+): void {
   const rows = Math.max(3, Math.round((to - from) / 1.5))
   for (let i = 0; i < rows; i++) {
     const y = from + ((to - from) * (i + 0.5)) / rows
@@ -990,7 +1077,13 @@ export function archives(plot: Plot): LandmarkMesh {
         sill: shade,
         seed,
       })
-      b.box([0, (ground + spring) / 2 - 0.3, V + 0.25], [U * 0.66, spring - ground - 0.2, 0.5], wall, 0, seed)
+      b.box(
+        [0, (ground + spring) / 2 - 0.3, V + 0.25],
+        [U * 0.66, spring - ground - 0.2, 0.5],
+        wall,
+        0,
+        seed,
+      )
       b.box([0, ground - 0.9, V + 0.4], [2.4, 1.8, 0.4], dark, 0, seed)
       b.box([0, ground + 0.15, V + 0.42], [U * 0.74, 0.4, 0.85], stone, 0, seed)
       b.box([0, 0.3, V + 0.35], [U * 0.8, 0.6, 0.7], stone, 0, seed)
@@ -1025,7 +1118,13 @@ export function archives(plot: Plot): LandmarkMesh {
     quoins(b, x, V * 0.985, 0.5, cornice - 0.3, 0.9, stone, seed)
     quoins(b, x, -V * 0.985, 0.5, cornice - 0.3, 0.9, stone, seed)
     for (const sz of [-0.55, 0.55]) {
-      b.box([x + side * 0.16, (ground + spring) / 2, sz * V], [0.3, spring - ground - 1.2, 0.9], dark, 0, seed)
+      b.box(
+        [x + side * 0.16, (ground + spring) / 2, sz * V],
+        [0.3, spring - ground - 1.2, 0.9],
+        dark,
+        0,
+        seed,
+      )
       b.box([x + side * 0.22, ground - 0.15, sz * V], [0.6, 0.22, 1.6], stone, 0, seed)
     }
     facadeGrid(b, side > 0 ? right : left, {
@@ -1051,7 +1150,13 @@ export function archives(plot: Plot): LandmarkMesh {
   const side = -1 // local -z: the east-facing frontage
   const porch = side * (V + 1.7)
   const mid = (V + porch) / 2
-  b.box([0, (cornice + 0.5) / 2, mid - side * 0.2], [portico * 1.06, cornice + 0.5, porch - V], wall, 0, seed)
+  b.box(
+    [0, (cornice + 0.5) / 2, mid - side * 0.2],
+    [portico * 1.06, cornice + 0.5, porch - V],
+    wall,
+    0,
+    seed,
+  )
   for (let i = 0; i < 6; i++) {
     const x = -portico / 2 + (portico * (i + 0.5)) / 6
     column(b, x, porch, 0.55, cornice - 0.6, Math.max(0.42, portico * 0.03), maroon, seed)
@@ -1065,15 +1170,39 @@ export function archives(plot: Plot): LandmarkMesh {
   for (let i = 0; i < 5; i++) {
     const x = -portico / 2 + (portico * (i + 0.5)) / 5
     if (i === 2) continue
-    b.box([x, (1.1 + cornice - 1.15) / 2, porch + side * -0.5], [portico * 0.15, cornice - 2.25, 0.34], dark, 0, seed)
+    b.box(
+      [x, (1.1 + cornice - 1.15) / 2, porch + side * -0.5],
+      [portico * 0.15, cornice - 2.25, 0.34],
+      dark,
+      0,
+      seed,
+    )
   }
-  b.box([0, ground * 0.44, porch - side * 0.52], [portico * 0.16, ground * 0.88, 0.3], iron, 0, seed)
-  b.box([0, ground + 1.1, porch - side * 0.52], [portico * 0.17, spring - ground - 2.6, 0.3], dark, 0, seed)
+  b.box(
+    [0, ground * 0.44, porch - side * 0.52],
+    [portico * 0.16, ground * 0.88, 0.3],
+    iron,
+    0,
+    seed,
+  )
+  b.box(
+    [0, ground + 1.1, porch - side * 0.52],
+    [portico * 0.17, spring - ground - 2.6, 0.3],
+    dark,
+    0,
+    seed,
+  )
   b.box([0, cornice - 2.0, porch - side * 0.56], [portico * 0.34, 1.3, 0.26], shade, 0, seed)
 
   // Steps from the pavement up to the portico, three deep.
   for (let i = 0; i < 3; i++) {
-    b.box([0, 0.16 + i * 0.15, porch + side * (1.05 - i * 0.42)], [portico * 0.92 - i * 0.9, 0.32, 0.44], stone, 0, seed)
+    b.box(
+      [0, 0.16 + i * 0.15, porch + side * (1.05 - i * 0.42)],
+      [portico * 0.92 - i * 0.9, 0.32, 0.44],
+      stone,
+      0,
+      seed,
+    )
   }
   for (const x of [-portico * 0.42, portico * 0.42]) {
     b.box([x, 0.9, porch + side * 0.9], [1.1, 1.8, 1.1], stone, 0, seed)
@@ -1192,7 +1321,16 @@ export function frameOf(plot: Plot): Frame {
   if (!ring || ring.length < 8) return squareFrame(plot)
   const n = ring.length / 2
   let best:
-    | { area: number; yaw: number; halfU: number; halfV: number; ux: number; uz: number; cu: number; cv: number }
+    | {
+        area: number
+        yaw: number
+        halfU: number
+        halfV: number
+        ux: number
+        uz: number
+        cu: number
+        cv: number
+      }
     | undefined
   for (let i = 0; i < n; i++) {
     const ax = ring[i * 2]
@@ -1504,7 +1642,10 @@ export function hilton(plot: Plot): LandmarkMesh {
   // A zero-radius ring in the middle of a profile is a cone tip, and every band reaching it
   // collapses to nothing: the lathe only closes a shape when the *last* point is on the axis.
   // So the drum starts at the ground with a real radius and closes at the roof with a cap.
-  const rings: [number, number][] = [[drum * 1.05, base - 6], [drum * 1.09, base]]
+  const rings: [number, number][] = [
+    [drum * 1.05, base - 6],
+    [drum * 1.09, base],
+  ]
   for (let i = 0; i < floors; i++) {
     const y = base + i * floorH
     const setBack = i >= floors - 2 ? 0.86 : 1
@@ -1605,7 +1746,13 @@ export function teleposta(plot: Plot): LandmarkMesh {
     [-1.6, 1.6],
   ]
   for (const [lx, lz] of legs) {
-    b.box([lx * 0.75, (mastBase + mastTop) / 2, lz * 0.75], [0.34, mastTop - mastBase, 0.34], steel, 0, seed)
+    b.box(
+      [lx * 0.75, (mastBase + mastTop) / 2, lz * 0.75],
+      [0.34, mastTop - mastBase, 0.34],
+      steel,
+      0,
+      seed,
+    )
   }
   const bays = 9
   for (let i = 0; i <= bays; i++) {
@@ -1618,7 +1765,16 @@ export function teleposta(plot: Plot): LandmarkMesh {
   }
   b.disc(0, H + 4, 0, 2.6, steel, 12)
   b.box([0, mastTop + 4, 0], [0.24, 8, 0.24], steel, 0, seed)
-  rooftopPlant(b, H + 2, [[U * 0.52, -V * 0.5, 3, 2.4, 1.4], [-U * 0.52, V * 0.5, 2.6, 2, 1.2]], base, seed)
+  rooftopPlant(
+    b,
+    H + 2,
+    [
+      [U * 0.52, -V * 0.5, 3, 2.4, 1.4],
+      [-U * 0.52, V * 0.5, 2.6, 2, 1.2],
+    ],
+    base,
+    seed,
+  )
 
   return orient(b.finish(), f)
 }
@@ -1683,7 +1839,16 @@ export function icea(plot: Plot): LandmarkMesh {
   b.box([0, H - 0.6, 0], [U * 1.5, 2.4, V * 1.5], frame, 0, seed)
   b.box([0, H + 1.4, 0], [U * 0.8, 1.8, V * 0.8], wall, 0, seed)
   b.box([0, H + 5, 0], [0.3, 5.6, 0.3], deep, 0, seed)
-  rooftopPlant(b, H - 1, [[U * 0.5, V * 0.4, 3.4, 2.6, 1.3], [-U * 0.55, -V * 0.4, 2.8, 2.2, 1.1]], crown, seed)
+  rooftopPlant(
+    b,
+    H - 1,
+    [
+      [U * 0.5, V * 0.4, 3.4, 2.6, 1.3],
+      [-U * 0.55, -V * 0.4, 2.8, 2.2, 1.1],
+    ],
+    crown,
+    seed,
+  )
 
   return orient(b.finish(), f)
 }
@@ -1741,7 +1906,13 @@ export function anniversaryTowers(plot: Plot): LandmarkMesh {
     // Shouldered caps: each slab finishes with a parapet and two solid pier heads.
     b.box([slab.x, slab.top + 0.6, 0], [slab.w * 1.04, 1.2, slab.deep * 1.04], pier, 0, seed)
     for (const s of [-1, 1]) {
-      b.box([slab.x + (s * slab.w) / 2, slab.top + 1.8, 0], [1.2, 1.6, slab.deep * 0.9], slab.finish, 0, seed)
+      b.box(
+        [slab.x + (s * slab.w) / 2, slab.top + 1.8, 0],
+        [1.2, 1.6, slab.deep * 0.9],
+        slab.finish,
+        0,
+        seed,
+      )
     }
   }
   // Podium and canopy across the front of the link.
@@ -1826,7 +1997,11 @@ export const LANDMARKS: readonly LandmarkDef[] = [
   { kind: 'railwayStation', match: /^nairobi central railway station$/i, build: railwayStation },
   // The map has the KICC tower, and also a separate low building and an amphitheatre
   // around it. Only the tower gets the model; the others keep their mapped footprints.
-  { kind: 'kicc', match: /^kenyatta international convention centre$/i, build: kicc },
+  // Both spellings, because the map uses both: the way that is the tower's own footprint is
+  // named "Kenyatta International Confe**rence** Centre" and the crown stacked above it is
+  // named "...Conve**ntion** Centre". Matching one spelling only meant the model was looked
+  // for on a way that never stands on the ground, and so was never drawn at all.
+  { kind: 'kicc', match: /^kenyatta international (convention|conference) centre$/i, build: kicc },
   { kind: 'clockTower', match: /^parliament clock tower$/i, build: clockTower },
   { kind: 'jamiaMosque', match: /^jamia mosque$/i, build: jamiaMosque },
   // Anchored, not a prefix match: the zone also has matatu stages named "Kencom"
@@ -1845,4 +2020,102 @@ export function landmarkFor(name: string | undefined): LandmarkDef | undefined {
   if (!def) return undefined
   // Fit every model to its plot, whichever one it is, so this cannot be forgotten.
   return { ...def, build: (plot) => fitToPlot(def.build(plot), plot.radius) }
+}
+
+// ------------------------------------------------------------------ who gets the model
+
+/**
+ * Which footprint in the map actually carries each landmark model.
+ *
+ * A landmark's name is not always on the building the model is of. KICC is the case that
+ * started this: the map gives the tower's own drum no name at all, puts "…Convention
+ * Centre" on a crown stacked 102 m up, and puts "…Conference Centre" on a low wing beside
+ * it. Matching by name alone therefore asked the bake to draw the tower's model twice — at
+ * 102 m, where `buildBuildingMesh` refuses a landmark with a base (a model hanging in the
+ * air needs its own plinth), and once across the street on a wing, which is why the skyline
+ * had two extruded boxes where KICC should have been.
+ *
+ * So the whole zone is looked at once, before it is cut into chunks, and one grounded
+ * footprint per landmark is chosen to carry the model: the tallest of the ways that either
+ * carry the name themselves or stand under a named part. Every other way that shares the
+ * name keeps its mapped footprint, which is what the landmark register has always said it
+ * should do ("only the tower gets the model; the others keep their mapped footprints").
+ */
+export interface LandmarkHosts {
+  /** Footprint way id → the name to look its model up under, for a way that lacks it. */
+  alias: Map<number, string>
+  /** Way ids that match a landmark name but are not the model's host: extrude them. */
+  suppress: Set<number>
+  /** Way id → the plot its model is built on, which is the site rather than the footprint. */
+  plots: Map<number, Plot>
+}
+
+/** How far above a roof a stacked part may start and still be counted as standing on it. */
+const ON_TOP_TOLERANCE = 20
+
+function baseOf(b: { b?: number }): number {
+  return b.b ?? 0
+}
+
+/** Centre and furthest corner of a footprint, in metres. */
+function plotOf(ring: number[]): { x: number; z: number; radius: number } {
+  const [x, z] = ringCentroid(ring)
+  let radius = 0
+  for (let i = 0; i < ring.length; i += 2) {
+    radius = Math.max(radius, Math.hypot(ring[i] - x, ring[i + 1] - z))
+  }
+  return { x, z, radius }
+}
+
+/**
+ * The ground-level footprints a stacked part stands on: its centroid is inside them, and it
+ * begins about where their roof is. `lifts.ts` needs the same answer to find a shaft; this
+ * copy is deliberately separate, because geometry must not import the lift planner.
+ */
+function hostsOf(part: ZoneBuilding, grounded: readonly ZoneBuilding[]): ZoneBuilding[] {
+  const at = plotOf(part.p)
+  return grounded.filter((host) => {
+    const roof = host.h
+    if (baseOf(part) < roof - ON_TOP_TOLERANCE) return false
+    if (baseOf(part) > roof + ON_TOP_TOLERANCE) return false
+    return pointInRing(at.x, at.z, host.p)
+  })
+}
+
+export function resolveLandmarkHosts(buildings: readonly ZoneBuilding[], q: number): LandmarkHosts {
+  const toMetres = (ring: number[]) => ring.map((value) => value / q)
+  const grounded = buildings.filter((b) => baseOf(b) < 0.5)
+  const alias = new Map<number, string>()
+  const suppress = new Set<number>()
+  const plots = new Map<number, Plot>()
+
+  for (const def of LANDMARKS) {
+    const named = buildings.filter((b) => def.match.test((b.n ?? '').trim()))
+    if (named.length === 0) continue
+    // Ways that carry the model's name but start in the air, and the footprints under them.
+    const stacked = named.filter((b) => baseOf(b) >= 0.5)
+    const hosted = stacked.flatMap((part) => hostsOf(part, grounded))
+    const candidates = [...named.filter((b) => baseOf(b) < 0.5), ...hosted]
+    if (candidates.length === 0) continue
+
+    // The tallest of them is the tower: the map's low wing beside it is not the landmark.
+    const host = candidates.reduce((tallest, b) => (b.h > tallest.h ? b : tallest))
+    const ring = toMetres(host.p)
+    const at = plotOf(ring)
+    // A site whose name also sits on a stacked part is taller than any single way of it:
+    // the crown above the KICC drum is part of the tower, so the model is drawn to the
+    // height of the whole site rather than to the height of the footprint it sits on.
+    const height = Math.max(host.h, ...stacked.map((b) => b.h))
+    // The width, deliberately, is not: the model stays inside the footprint that carries it,
+    // so the plinth never grows over the wing next door and swallows its collision.
+    plots.set(host.id, { x: at.x, z: at.z, radius: at.radius, height, ring })
+    // A drum with no name of its own borrows the name of the part stacked on it, which is
+    // how the tower is found at all.
+    const borrowed = stacked.find((b) => b.n)?.n
+    if (host.n === undefined && borrowed) alias.set(host.id, borrowed)
+    for (const b of named) if (b.id !== host.id) suppress.add(b.id)
+    for (const b of hosted) if (b.id !== host.id) suppress.add(b.id)
+  }
+
+  return { alias, suppress, plots }
 }

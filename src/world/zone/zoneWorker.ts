@@ -6,6 +6,7 @@
  * approaches a zone edge; unload the ones left behind.
  */
 import { buildBuildingMesh } from '../geometry/buildings'
+import { resolveLandmarkHosts } from '../geometry/landmarks'
 import { buildGroundMesh } from '../geometry/ground'
 import { buildRaisedRoads } from '../geometry/raisedRoads'
 import { buildTreeChunks, scatterTrees } from '../geometry/trees'
@@ -56,8 +57,12 @@ async function load(url: string): Promise<void> {
 
   const groups = [...groupBuildingsByChunk(file).values()]
   const chunks: BuildingChunk[] = []
+  // Which footprint carries which hand-built model is a question about the whole zone, not
+  // about a chunk: KICC's name, its tower and its wing are three ways that a 400 m chunk
+  // boundary is free to split. So it is settled once here and handed to every chunk.
+  const hosts = resolveLandmarkHosts(file.buildings, file.q)
   groups.forEach((group, i) => {
-    const mesh = buildBuildingMesh(group.list, file.q)
+    const mesh = buildBuildingMesh(group.list, file.q, hosts)
     chunks.push({ cx: group.cx, cz: group.cz, buildings: group.list.length, mesh })
     transfer.push(
       mesh.positions.buffer,

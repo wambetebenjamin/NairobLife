@@ -95,6 +95,7 @@ the repository, so there is nothing else to set up and no keys to configure.
 | `Shift` | Sprint                         |                                                     |
 | `C`     | Crouch                         |                                                     |
 | `F`     | Get into the nearest vehicle   | Get out (below 15 km/h)                             |
+| `E`     | Ride the lift at a doorway     | Step out, at a floor whose doors open               |
 
 The arrow keys work in place of `W A S D`.
 
@@ -102,6 +103,7 @@ The arrow keys work in place of `W A S D`.
 | ----------- | ----------------------------- |
 | `T` or `M`  | Teleport menu and map         |
 | `V`         | Third person / first person   |
+| `PgUp`/`PgDn` | One floor up or down, in a lift |
 | `[` and `]` | Move the clock back / forward |
 | `L`         | Haze: clear, hazy, dusty      |
 | `N`         | Weather: season, rains, dry   |
@@ -109,6 +111,12 @@ The arrow keys work in place of `W A S D`.
 | `H`         | Hide the HUD                  |
 | `K`         | Fullscreen                    |
 | `Esc`       | Pause                         |
+
+Every building tall enough to be worth a lift — 2,474 of them in the CBD — has a lit call
+panel on the wall by its street door. Stand there, press `E`, and the car takes you up: it is a
+lift, not a taxi, so it stops at floors and the doors only open where a floor actually is.
+Getting out at the top needs a landing, which is why tall towers currently let you ride up and
+back down rather than out onto a roof.
 
 On a phone or tablet: the left thumb moves, dragging anywhere else looks around, and there
 are buttons for jump, run and duck. Next to a vehicle a **Drive** button appears. At the

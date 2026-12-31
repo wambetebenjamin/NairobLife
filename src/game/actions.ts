@@ -199,7 +199,21 @@ export function resetTime(): void {
  * on its next physics step (vehicles/driving.ts); this only passes on the request.
  */
 export function enterOrExitVehicle(): void {
-  if (game().phase === 'playing' && !runtime.ride) runtime.enterExit = true
+  // Not while riding a lift: you are inside a building, some tens of metres up, and the
+  // nearest car is parked on the street underneath it.
+  if (game().phase === 'playing' && !runtime.ride && !runtime.lift) runtime.enterExit = true
+}
+
+/**
+ * Step into the lift whose doorway you are standing at, or out of the one carrying you.
+ *
+ * Like `enterOrExitVehicle`, this only passes the request on: `Lifts` owns which lift is near
+ * and whether its doors are open, and reads this flag on its own physics frame. So a press in
+ * a phase where the lift is not listening — a menu, a cutscene, a guided shuttle — does nothing
+ * at all, rather than leaving a request waiting to be consumed on the way back.
+ */
+export function callLift(): void {
+  if (game().phase === 'playing' && !runtime.ride && !runtime.teleport) runtime.liftButton = true
 }
 
 export function toggleFullscreen(): void {
@@ -236,6 +250,8 @@ function onTap(action: TapAction): void {
       return toggleFullscreen()
     case 'enterVehicle':
       return enterOrExitVehicle()
+    case 'lift':
+      return callLift()
     case 'reconPulse':
       // TODO(gameplay): reserved for a scan/ping ability in later modes.
       return

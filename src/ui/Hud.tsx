@@ -71,6 +71,7 @@ export function Hud() {
   const driving = useGame((state) => state.driving)
   const ride = useGame((state) => state.ride)
   const nearVehicle = useGame((state) => state.nearVehicle)
+  const nearLift = useGame((state) => state.nearLift)
   const map = useMemo(
     () => (zone ? getMapImage(zone.file, colourBlindMap) : null),
     [zone, colourBlindMap],
@@ -171,6 +172,24 @@ export function Hud() {
           <kbd>F</kbd>
           <span>{t(nearVehicle.kind === 'boda' ? 'ride' : 'drive')}</span>
           <VehicleName vehicle={nearVehicle} />
+        </div>
+      )}
+
+      {/* The lift's offer, in the same slot and the same shape, one line higher so the two
+          can be on screen together at KICC's door: a matatu parked by the entrance is exactly
+          the moment both keys are live. While riding, the pill becomes the floor readout the
+          car's own panel would show, and the key only appears when there is something to do. */}
+      {nearLift && !driving && !ride && !touch && (
+        <div className="hud__prompt hud__prompt--lift">
+          {(!nearLift.riding || nearLift.open) && (
+            <>
+              <kbd>E</kbd>
+              <span>{t(nearLift.riding ? 'liftOut' : 'lift')}</span>
+            </>
+          )}
+          <span className="hud__prompt-floor">
+            {t('liftFloor')} {nearLift.floor}/{nearLift.floors}
+          </span>
         </div>
       )}
 

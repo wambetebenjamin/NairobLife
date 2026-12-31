@@ -134,7 +134,10 @@ export function Player({ start }: { start: TeleportRequest }) {
     }
 
     // A guided shuttle is cinematic: keep the physical capsule at the boarding location.
-    if (runtime.ride) {
+    // A lift ride is the same, and for the same reason plus one more: the car stands inside a
+    // building whose footprint is a solid trimesh, so a capsule that walked on its own would
+    // spend the ride pushing against a wall. `Lifts` publishes where the rider is.
+    if (runtime.ride || runtime.lift) {
       sim.vx = sim.vy = sim.vz = 0
       return
     }
@@ -288,7 +291,7 @@ export function Player({ start }: { start: TeleportRequest }) {
   useFrame((_, delta) => {
     // At the wheel the fleet reports where the player is. And with a teleport waiting,
     // the capsule is about to be somewhere else: do not report where it was.
-    if (runtime.driving >= 0 || runtime.teleport || runtime.ride) return
+    if (runtime.driving >= 0 || runtime.teleport || runtime.ride || runtime.lift) return
     const p = runtime.player
     if (visual.current) {
       visual.current.getWorldPosition(position)

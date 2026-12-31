@@ -185,9 +185,25 @@ Three details that are easy to trip over:
   which swings round notches — where a rider is set down. Before this, proximity was measured
   to the car, which left **1,659 of the CBD's 2,474 lifts unpressable**, every landmark tower
   among them: KICC's car stands 14.4 m inside a building whose doors need you within 2.8 m.
-  Note that none of this is in the running game yet: `Lifts.tsx` is not mounted in the scene
-  graph, nothing writes `runtime.liftButton`, and `input.liftFloor()` returns a constant 0.
-  The system is planned, drawn and tested, and not wired up.
+  `Lifts` is mounted in `World.tsx`, `E` writes `runtime.liftButton` (see actions.ts) and the
+  HUD's pill reads `runtime.liftNear` through the store, on the same timer and in the same
+  shape as the vehicle prompt. Three things are worth knowing about that wiring:
+
+- **`E` is the lift and `F` stays the vehicle.** Both are `TapAction`s in one table, so a key
+  cannot be bound twice without the table saying so, and `src/input/input.test.ts` asserts the
+  pair. `PageUp`/`PageDown` are deliberately *not* actions: they are a one-floor nudge that the
+  lift consumes on its own frame, because a queue of key repeats would fly a rider past every
+  landing between here and the top.
+- **`callLift` does not guard on `runtime.teleport`.** It looks like the right guard — you are
+  in transit, so a boarding request would be wasted — and it was there until a browser proved
+  what it cost. `Player.tsx` consumes a teleport request on its *physics* frame, which runs on
+  a clamped fixed step; on a slow machine the request outlives the press by minutes, and the key
+  is dead for the rest of the session. `Lifts.tsx` reads where the player really is every frame
+  anyway, so the request cannot be honoured from the wrong place.
+- **The car a rider is in beats the nearest doorway.** One car is drawn and one is stepped,
+  chosen by doorway distance — but a rider stands *at the car*, 17 m inside a building, where
+  the nearest doorway is often a neighbour's. Choosing by doorway alone froze KICC's car in the
+  shaft with somebody in it (`active = riding ? riding.id : near`).
 
 - **Headlights.** The vehicle being driven carries one real spot light. A lamp at knee
   height meets the road at a degree or two, and a matte surface lit that way stays black.
@@ -228,6 +244,19 @@ the game offline straight after cloning.
 **Procedural everything, for now.** No textures, models or audio files means nothing to
 license, a tiny download and instant loads. It also sets the art ceiling. The roadmap
 swaps in hand-made landmark models where they matter most.
+
+**A landmark is attached to a footprint, not to a name.** `config/landmarks.ts` and
+`player/teleport.ts` look landmarks up by name, which is right for a destination and wrong for a
+model: a model has to stand somewhere solid. The map's KICC is three ways — an unnamed 94 m drum,
+a crown 102 m above it that carries the name, and a 72 m wing with nearly the same name — so a
+name-only match found a crown (which `buildBuildingMesh` refuses to build on, being in the air)
+and a wing, and the tower was drawn as a box. `resolveLandmarkHosts` therefore reads the whole
+zone before it is cut into chunks and picks one grounded footprint per model: the tallest way that
+either carries the name or stands under a part that does, borrowing the name when it has none. The
+others are suppressed, so the model is built once, and the plot handed to the builder is the host's
+own width with the site's height — a model is allowed to be taller than the footprint it stands on
+(45 m of spire over a 34 m drum) but never wider, because width is what grows through a neighbour
+and moves a collider.
 
 **One input state.** Keyboard, mouse and touch all write into `input/input.ts`. The
 player code never asks which device is in use, so adding a gamepad is one new file.
@@ -279,7 +308,8 @@ Search the code for `TODO(` followed by a topic:
 | `TODO(matatus)`     | `World.tsx`, `TeleportMenu.tsx`, `vehicleModels.ts` | Routes between stages; text on livery and route boards |
 | Pedestrians         | `world/pedestrians/`                                | Ambient walkers; interaction remains future work       |
 | Pedestrian bodies   | `world/pedestrians/body.ts`, `figures.ts`           | Proportions, gait and part geometry, checked by tests  |
-| Landmark models     | `world/geometry/landmarks.ts`                       | The five hand-built icons; add more to `LANDMARKS`     |
+| Landmark models     | `world/geometry/landmarks.ts`                       | Hand-built icons, and which footprint carries each one |
+| Lifts               | `world/lifts/`                                      | Plans every car, draws the one you are at, `E` to ride |
 | `TODO(roads)`       | `geometry/ground.ts`, `geometry/raisedRoads.ts`     | Raised kerbs                                           |
 | `TODO(multiplayer)` | `vehicles/fleet.ts`, `MainMenu.tsx`                 | What a server would send for the vehicles              |
 | `TODO(art)`         | `vehicleModels.ts`, `PlayerModel.tsx`               | Hand-made models, with the built ones as the fallback  |

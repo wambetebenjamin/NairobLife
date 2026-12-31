@@ -81,6 +81,24 @@ export interface VehicleTag {
   label?: string
 }
 
+/**
+ * A lift as the HUD needs to know it: whether the key would do something here, and what.
+ *
+ * The world-side truth is `runtime.liftNear`, which changes every frame and lives in a plain
+ * mutable object the render loop owns. This is the mirror the HUD subscribes to, republished
+ * on a timer exactly like `nearVehicle`, so a doorway never costs a React render.
+ */
+export interface LiftPrompt {
+  /** Inside the car, rather than standing at a doorway outside it. */
+  riding: boolean
+  /** The floor the car is at, or is being asked for, as its panel shows it. */
+  floor: number
+  /** The highest floor it serves, so the readout can be "12 / 31". */
+  floors: number
+  /** Doors open: E steps out now, and from the street it steps in. */
+  open: boolean
+}
+
 interface GameState {
   phase: Phase
   zone: LoadedZone | null
@@ -99,6 +117,8 @@ interface GameState {
   driving: VehicleTag | null
   /** A vehicle close enough to get into, for the "press F" prompt. */
   nearVehicle: VehicleTag | null
+  /** A lift within reach (or the one carrying the player), for the "press E" prompt. */
+  nearLift: LiftPrompt | null
   /** UI label for an in-progress guided ride. */
   ride: { from: string; to: string } | null
   /** Load progress, 0..1, and what is being loaded, for the loading screen. */
@@ -121,6 +141,7 @@ interface GameState {
   setCurtain: (on: boolean) => void
   setDriving: (vehicle: VehicleTag | null) => void
   setNearVehicle: (vehicle: VehicleTag | null) => void
+  setNearLift: (lift: LiftPrompt | null) => void
   setRide: (ride: { from: string; to: string } | null) => void
   setProgress: (value: number, label: string) => void
   updateSettings: (patch: Partial<Settings>) => void
@@ -154,6 +175,7 @@ export const useGame = create<GameState>()(
       curtain: false,
       driving: null,
       nearVehicle: null,
+      nearLift: null,
       ride: null,
       progress: { value: 0, label: '' },
       toasts: [],
@@ -177,9 +199,10 @@ export const useGame = create<GameState>()(
       setTeleportOpen: (teleportOpen) => set({ teleportOpen }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setCurtain: (curtain) => set({ curtain }),
-      setDriving: (driving) => set({ driving, nearVehicle: null }),
+      setDriving: (driving) => set({ driving, nearVehicle: null, nearLift: null }),
       setNearVehicle: (nearVehicle) => set({ nearVehicle }),
-      setRide: (ride) => set({ ride, nearVehicle: null }),
+      setNearLift: (nearLift) => set({ nearLift }),
+      setRide: (ride) => set({ ride, nearVehicle: null, nearLift: null }),
       setProgress: (value, label) => set({ progress: { value, label } }),
       updateSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch } })),
       setAutoQuality: (autoQuality) => set({ autoQuality }),

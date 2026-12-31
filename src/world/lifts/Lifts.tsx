@@ -23,7 +23,7 @@ import { useGame } from '../../state/gameStore'
 import { runtime } from '../../state/runtime'
 import type { LoadedZone } from '../zone/loadZone'
 import {
-  LIFT_REACH,
+  doorwayInReach,
   floorAt,
   floorLabel,
   goTo,
@@ -35,6 +35,14 @@ import {
 
 /** Beyond this a car is not simulated or drawn at all. */
 const AWAKE = 90
+
+/**
+ * How often the lift prompt is republished to the HUD, in seconds — the same cadence the
+ * fleet uses for "press F" (vehicles/Vehicles.tsx). The doorway distance changes every
+ * frame; a React store write on every frame to redraw six words is not worth it, and the
+ * eye cannot tell 120 ms from 16.
+ */
+const PROMPT_EVERY = 0.12
 
 /** The call panel's colour before it is scaled up or down. */
 const PANEL_COLOUR = new Color('#9fe3ff')
@@ -57,6 +65,8 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
   const car = useRef<Group>(null)
   /** The doors, so they can slide. */
   const doors = useRef<Group>(null)
+  /** Countdown to the next prompt publish, and the last one sent, so nothing is sent twice. */
+  const prompt = useRef({ in: 0, near: null as string | null })
 
   // A cabin, not a block: three walls and a ceiling, open at the front (+z) so the player
   // can see out and step in. The first version drew a solid 2.2 m box and put the camera
@@ -195,16 +205,16 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
             onTop: false,
           }
         }
-      } else if (near >= 0 && nearDistance <= LIFT_REACH) {
+      } else if (near >= 0 && doorwayInReach(lifts[near], player.x, player.z)) {
         const lift = lifts[near]
         const state = stateOf(near)
-        // Call the car to this floor if it is parked somewhere else. The doors are held at
-        // this landing so the rider can walk in; `goTo` will not move a car with open doors,
-        // so the call is queued and starts the moment they shut.
+        // Call the car to this floor and open it, whether the car was parked here or three
+        // floors up: `goTo` treats "already here, idle" as "open the doors", which is what a
+        // real lift does and what a rider needs — otherwise stepping in from the pavement
+        // closed them on somebody standing in a shaft. `goTo` will not move a car with doors
+        // open, so a call from another floor is queued and starts as soon as they shut.
         const here = floorAt(lift, player.y)
-        if (state.at !== here) {
-          states.current.set(near, goTo(lift, state, here))
-        }
+        states.current.set(near, goTo(lift, state, here))
         runtime.lift = { id: near, wants: null }
       }
     }
@@ -242,12 +252,16 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
       }
     }
 
-    // ---- step and draw the nearby car
-    if (near >= 0) {
-      const lift = lifts[near]
-      const before = stateOf(near)
+    // ---- step and draw the car that matters
+    // A rider's own car wins over the nearest doorway, because a rider stands at the car: deep
+    // inside a building, 17 m from its own door, and the nearest *doorway* is often a
+    // neighbour's. Choosing by doorway alone froze a car mid-shaft with somebody in it.
+    const active = riding ? riding.id : near
+    if (active >= 0) {
+      const lift = lifts[active]
+      const before = stateOf(active)
       const after = stepLift(lift, before, dt)
-      states.current.set(near, after)
+      states.current.set(active, after)
       const shown = car.current
       if (shown) {
         shown.visible = true
@@ -271,13 +285,15 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
       if (shownDoor) {
         shownDoor.visible = true
         shownDoor.position.set(lift.door.x, lift.stops[0]?.y ?? lift.base, lift.door.z)
+        // The entrance of the car being drawn, which while riding is the rider's own.
         // Flush with the wall the doorway is in, which is nearly but not always the way the
         // car faces.
         shownDoor.rotation.y = lift.door.yaw
         // Brighter when the player is close enough for the key to work, and brighter again at
         // night, so the entrances read as lit doorways after dark.
         const wanted =
-          (nearDistance <= LIFT_REACH ? PANEL_HOT : PANEL_DIM) * (1 + runtime.night * 0.6)
+          (riding || doorwayInReach(lift, player.x, player.z) ? PANEL_HOT : PANEL_DIM) *
+          (1 + runtime.night * 0.6)
         glow.current += (wanted - glow.current) * Math.min(1, dt * 6)
         panelMaterial.color.copy(PANEL_COLOUR).multiplyScalar(glow.current)
       }
@@ -286,15 +302,15 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
     }
 
     // ---- the prompt the HUD draws
-    if (near >= 0) {
-      const lift = lifts[near]
-      const state = stateOf(near)
+    if (active >= 0) {
+      const lift = lifts[active]
+      const state = stateOf(active)
       runtime.liftNear = {
-        id: near,
+        id: active,
         x: lift.x,
         z: lift.z,
         y: state.y,
-        distance: riding ? 0 : nearDistance,
+        distance: riding ? 0 : Math.hypot(lift.door.x - player.x, lift.door.z - player.z),
         floor: floorLabel(lift, state),
         floors: lift.stops.length - 1,
         phase: state.phase,
@@ -302,7 +318,51 @@ export function Lifts({ zone }: { zone: LoadedZone }) {
     } else if (runtime.liftNear) {
       runtime.liftNear = null
     }
+
+    // ---- the prompt the HUD draws
+    // Mirrored out of runtime on a timer rather than read per frame: the HUD is React, and
+    // `nearVehicle` next door works exactly this way for the same reason.
+    const timers = prompt.current
+    timers.in -= dt
+    if (timers.in <= 0) {
+      timers.in = PROMPT_EVERY
+      const riding = runtime.lift
+      const atDoor = near >= 0 && doorwayInReach(lifts[near], player.x, player.z)
+      const shown = riding ? lifts[riding.id] : atDoor ? lifts[near] : undefined
+      if (shown) {
+        const state = stateOf(riding ? riding.id : near)
+        // A rider is never out of reach of the car they are standing in, however deep inside
+        // the building it is; on the street the reach is the doorway's.
+        const next = JSON.stringify([
+          riding !== null,
+          floorLabel(shown, state),
+          shown.stops.length - 1,
+          state.doors > 0.5,
+        ])
+        if (next !== timers.near) {
+          timers.near = next
+          useGame.getState().setNearLift({
+            riding: riding !== null,
+            floor: floorLabel(shown, state),
+            floors: shown.stops.length - 1,
+            open: state.doors > 0.5,
+          })
+        }
+      } else if (timers.near !== null) {
+        timers.near = null
+        useGame.getState().setNearLift(null)
+      }
+    }
   })
+
+  // Walking away, pausing, or unmounting the zone must not leave a prompt on screen.
+  useEffect(
+    () => () => {
+      prompt.current.near = null
+      useGame.getState().setNearLift(null)
+    },
+    [],
+  )
 
   return (
     <group name="lifts">

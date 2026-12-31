@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { buildBuildingMesh } from './buildings'
+import { loadBakedZone } from '../../testing/zoneFixture'
+import type { ZoneBuilding } from '../zone/format'
 import metricsRows from '../../../docs/environment/reference/metrics/metrics.json'
 import {
   FACADE_PITCH,
   LANDMARKS,
+  landmarkFor,
+  resolveLandmarkHosts,
   anniversaryTowers,
   archives,
   clockTower,
@@ -14,7 +18,6 @@ import {
   jamiaMosque,
   kencom,
   kicc,
-  landmarkFor,
   railwayStation,
   teleposta,
   type LandmarkMesh,
@@ -191,7 +194,14 @@ describe('landmark models', () => {
     const maroon = hex('#8a4c43')
     let columns = 0
     for (let i = 0; i < mesh.colors.length; i += 3) {
-      if (Math.hypot(mesh.colors[i] - maroon[0], mesh.colors[i + 1] - maroon[1], mesh.colors[i + 2] - maroon[2]) < 0.02) columns++
+      if (
+        Math.hypot(
+          mesh.colors[i] - maroon[0],
+          mesh.colors[i + 1] - maroon[1],
+          mesh.colors[i + 2] - maroon[2],
+        ) < 0.02
+      )
+        columns++
     }
     expect(columns).toBeGreaterThan(120)
 
@@ -210,9 +220,7 @@ describe('landmark models', () => {
     // lands east of the block. So the portico has to project on the elevation that faces the
     // player, not on the one behind the mass: for this bearing that is local -z. The other
     // long elevation is still articulated, but it is the plainer of the two.
-    const ring = [
-      -26.5, -17.9, 5.2, -17.9, 26.5, 8.1, 18.4, 17.9, -8.9, 17.9, -26.5, -2.3,
-    ]
+    const ring = [-26.5, -17.9, 5.2, -17.9, 26.5, 8.1, 18.4, 17.9, -8.9, 17.9, -26.5, -2.3]
     const mesh = archives({ x: 0, z: 0, radius: 32, height: 7.6, ring })
     let long = 0
     let deep = 0
@@ -233,7 +241,12 @@ describe('landmark models', () => {
     let east = 0
     let west = 0
     for (let i = 0; i < mesh.positions.length; i += 3) {
-      const glass = Math.hypot(mesh.colors[i] - maroon[0], mesh.colors[i + 1] - maroon[1], mesh.colors[i + 2] - maroon[2]) < 0.02
+      const glass =
+        Math.hypot(
+          mesh.colors[i] - maroon[0],
+          mesh.colors[i + 1] - maroon[1],
+          mesh.colors[i + 2] - maroon[2],
+        ) < 0.02
       if (!glass) continue
       if (mesh.positions[i + 2] < 0) east++
       else west++
@@ -245,9 +258,7 @@ describe('landmark models', () => {
     // Turning the model to its mapped outline rotates x and z only. One version of this
     // forgot to copy y across, and every landmark on a wedge came out flat on the
     // pavement; the height of the turned model has to match the unturned one.
-    const ring = [
-      -26.5, -17.9, 5.2, -17.9, 26.5, 8.1, 18.4, 17.9, -8.9, 17.9, -26.5, -2.3,
-    ]
+    const ring = [-26.5, -17.9, 5.2, -17.9, 26.5, 8.1, 18.4, 17.9, -8.9, 17.9, -26.5, -2.3]
     const flat = inspect(archives({ x: 0, z: 0, radius: 33, height: 7.6 }))
     const turned = inspect(archives({ x: 0, z: 0, radius: 33, height: 7.6, ring }))
     expect(turned.maxY).toBeGreaterThan(1)
@@ -350,8 +361,12 @@ describe('landmark models', () => {
         u = Math.max(u, Math.abs(wx * cos - wz * sin))
         v = Math.max(v, Math.abs(wx * sin + wz * cos))
       }
-      expect(u, `${name} reaches past the long end of its outline`).toBeLessThanOrEqual(frame.halfU + 0.05)
-      expect(v, `${name} reaches past the short end of its outline`).toBeLessThanOrEqual(frame.halfV + 0.05)
+      expect(u, `${name} reaches past the long end of its outline`).toBeLessThanOrEqual(
+        frame.halfU + 0.05,
+      )
+      expect(v, `${name} reaches past the short end of its outline`).toBeLessThanOrEqual(
+        frame.halfV + 0.05,
+      )
     }
   })
 
@@ -464,6 +479,86 @@ describe('landmarks in the city mesh', () => {
   })
 })
 
+describe('which footprint carries a landmark', () => {
+  const zone = loadBakedZone()
+  const hosts = resolveLandmarkHosts(zone.buildings, zone.q)
+  const metres = (b: ZoneBuilding) => b.p.map((v) => v / zone.q)
+  const centre = (b: ZoneBuilding) => {
+    const ring = metres(b)
+    let x = 0
+    let z = 0
+    for (let i = 0; i < ring.length; i += 2) {
+      x += ring[i]
+      z += ring[i + 1]
+    }
+    return { x: x / (ring.length / 2), z: z / (ring.length / 2) }
+  }
+
+  it('finds the KICC tower, which the map left unnamed', () => {
+    // Three ways are involved and none of them is what the register used to expect: the
+    // drum of the tower has no name, the name sits on a crown stacked 102 m above it, and a
+    // low wing beside it carries nearly the same name. Matching on the name alone therefore
+    // drew nothing at all, which is how the game shipped with two boxes at City Square.
+    const named = zone.buildings.filter((b) =>
+      /^kenyatta international (convention|conference) centre$/i.test(b.n ?? ''),
+    )
+    expect(named.length).toBeGreaterThan(1)
+    // None of the ways the map names is allowed to draw the model…
+    for (const b of named) expect(hosts.suppress.has(b.id), `${b.n} ${b.id}`).toBe(true)
+    // …and exactly one way in the whole zone does: the tower's drum, which has no name.
+    const carriers = zone.buildings.filter(
+      (b) =>
+        (b.b ?? 0) < 0.5 &&
+        !hosts.suppress.has(b.id) &&
+        landmarkFor(hosts.alias.get(b.id) ?? b.n)?.kind === 'kicc',
+    )
+    expect(carriers).toHaveLength(1)
+    const tower = carriers[0]
+    expect(tower.n).toBeUndefined()
+    expect(hosts.alias.get(tower.id)).toBe('Kenyatta International Convention Centre')
+    // On the drum: 94 m of tower plus the crown above it, about 34 m across, and the model
+    // stands where the drum is.
+    const plot = hosts.plots.get(tower.id)!
+    expect(plot.height).toBeGreaterThan(100)
+    expect(plot.radius).toBeLessThan(25)
+    expect(Math.hypot(plot.x - centre(tower).x, plot.z - centre(tower).z)).toBeLessThan(plot.radius)
+    // And the model really replaces the extrusion.
+    const before = buildBuildingMesh([tower!], zone.q)
+    const after = buildBuildingMesh([tower!], zone.q, hosts)
+    expect(after.indices.length).toBeGreaterThan(before.indices.length * 2)
+  })
+
+  it('leaves every landmark that the map names well exactly where it was', () => {
+    // The aliasing exists for KICC. If it moved a landmark that already resolves, it would
+    // be moving a building on screen, and its collision with it.
+    let aliased = 0
+    for (const def of LANDMARKS) {
+      // The way the bake will really build this model on, by the same rule the bake uses:
+      // grounded, not suppressed, and resolving to this landmark under its own or its borrowed
+      // name. KICC's answer is the unnamed drum, which no name-based filter could find.
+      const chosen = zone.buildings.filter(
+        (b) =>
+          (b.b ?? 0) < 0.5 &&
+          !hosts.suppress.has(b.id) &&
+          landmarkFor(hosts.alias.get(b.id) ?? b.n)?.kind === def.kind,
+      )
+      if (chosen.length === 0) continue
+      expect(chosen.length, def.kind).toBe(1)
+      if (hosts.alias.has(chosen[0].id)) aliased++
+      const plot = hosts.plots.get(chosen[0].id)!
+      // The same plot the old inline code computed: the footprint's own middle and reach.
+      // Compared to a vertex average rather than a second centroid implementation, with the
+      // tolerance of the shape, which is enough to notice a model that moved buildings.
+      expect(Math.hypot(plot.x - centre(chosen[0]).x, plot.z - centre(chosen[0]).z)).toBeLessThan(
+        plot.radius,
+      )
+      expect(plot.height).toBeGreaterThanOrEqual(chosen[0].h)
+      expect(plot.radius).toBeGreaterThan(0)
+    }
+    expect(aliased).toBe(1) // only the unnamed drum needed the borrowing
+  })
+})
+
 describe('vertices the renderer never draws', () => {
   // The lathe used to build the ring a dome's crown collapses to, and then close the shape
   // with a separate tip vertex, leaving `segments` orphaned vertices per crown. Nothing on
@@ -484,35 +579,42 @@ describe('vertices the renderer never draws', () => {
   }
 })
 
-  it('arches the Kencom recesses instead of squaring them off', () => {
-    // The reference shows round-headed recesses; the first attempt faked them with two boxes and
-    // the design review caught them reading as tabs. This asserts the curve is structurally there.
-    //
-    // Take one storey band of the front elevation, bin its dark glass vertices by x, and record
-    // the highest glass vertex in each bin. Over a rectangle every bin inside an opening returns
-    // the same ceiling, so almost no bin sits below the global top. Over an arc the glass rises
-    // from the springing at each side of the light to its crown in the middle, so a third or more
-    // of the bins sit measurably lower than the crown. Setting `head: false` on Kencom fails here.
-    const ring = [-50.2, -24.1, 50.2, -24.1, 50.2, 24.1, -50.2, 24.1]
-    const mesh = kencom({ x: 0, z: 0, radius: 56, height: 38.2, ring })
-    const glass = hex('#2f3a38')
-    const tops = new Map<number, number>()
-    for (let i = 0; i < mesh.positions.length; i += 3) {
-      if (Math.hypot(mesh.colors[i] - glass[0], mesh.colors[i + 1] - glass[1], mesh.colors[i + 2] - glass[2]) > 0.02) continue
-      const x = mesh.positions[i]
-      const y = mesh.positions[i + 1]
-      const z = mesh.positions[i + 2]
-      // The front elevation only, inside one storey band so the profile is not flattened by the
-      // storeys above and below.
-      if (z < 15 || Math.abs(x) > 44 || y < 30 || y > 37.6) continue
-      tops.set(Math.round(x * 5), Math.max(tops.get(Math.round(x * 5)) ?? -Infinity, y))
-    }
-    const values = [...tops.values()]
-    expect(values.length).toBeGreaterThan(60)
-    const crown = Math.max(...values)
-    const lower = values.filter((y) => crown - y > 0.12).length
-    expect(lower / values.length).toBeGreaterThan(0.28)
-  })
+it('arches the Kencom recesses instead of squaring them off', () => {
+  // The reference shows round-headed recesses; the first attempt faked them with two boxes and
+  // the design review caught them reading as tabs. This asserts the curve is structurally there.
+  //
+  // Take one storey band of the front elevation, bin its dark glass vertices by x, and record
+  // the highest glass vertex in each bin. Over a rectangle every bin inside an opening returns
+  // the same ceiling, so almost no bin sits below the global top. Over an arc the glass rises
+  // from the springing at each side of the light to its crown in the middle, so a third or more
+  // of the bins sit measurably lower than the crown. Setting `head: false` on Kencom fails here.
+  const ring = [-50.2, -24.1, 50.2, -24.1, 50.2, 24.1, -50.2, 24.1]
+  const mesh = kencom({ x: 0, z: 0, radius: 56, height: 38.2, ring })
+  const glass = hex('#2f3a38')
+  const tops = new Map<number, number>()
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    if (
+      Math.hypot(
+        mesh.colors[i] - glass[0],
+        mesh.colors[i + 1] - glass[1],
+        mesh.colors[i + 2] - glass[2],
+      ) > 0.02
+    )
+      continue
+    const x = mesh.positions[i]
+    const y = mesh.positions[i + 1]
+    const z = mesh.positions[i + 2]
+    // The front elevation only, inside one storey band so the profile is not flattened by the
+    // storeys above and below.
+    if (z < 15 || Math.abs(x) > 44 || y < 30 || y > 37.6) continue
+    tops.set(Math.round(x * 5), Math.max(tops.get(Math.round(x * 5)) ?? -Infinity, y))
+  }
+  const values = [...tops.values()]
+  expect(values.length).toBeGreaterThan(60)
+  const crown = Math.max(...values)
+  const lower = values.filter((y) => crown - y > 0.12).length
+  expect(lower / values.length).toBeGreaterThan(0.28)
+})
 
 describe('reference metrics', () => {
   // The photographs in docs/environment/reference/images are measured by
@@ -542,7 +644,10 @@ describe('reference metrics', () => {
       if (spec.bays === 0) {
         // Declared unmodellable-to-measurable: the drum is a lathe of floor bands, not a grid of
         // columns, so metrics.json must record that there is no count to grade.
-        expect(row.modelled_lights, `${row.model}: declared unmeasurable, so metrics must say null`).toBeNull()
+        expect(
+          row.modelled_lights,
+          `${row.model}: declared unmeasurable, so metrics must say null`,
+        ).toBeNull()
         continue
       }
       const pitch = spec.bays * spec.lights * spec.across
@@ -559,7 +664,10 @@ describe('reference metrics', () => {
         continue
       }
       if (!row.gradable) continue
-      expect(row.verdict, `${row.model}: measured ${row.measured_bays}, modelled ${row.modelled_lights}`).toBe('matches')
+      expect(
+        row.verdict,
+        `${row.model}: measured ${row.measured_bays}, modelled ${row.modelled_lights}`,
+      ).toBe('matches')
     }
   })
 })
