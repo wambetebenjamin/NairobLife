@@ -232,6 +232,20 @@ own width with the site's height — a model is allowed to be taller than the fo
 (45 m of spire over a 34 m drum) but never wider, because width is what grows through a neighbour
 and moves a collider.
 
+**Colliders are derived from the drawing, never from a second copy of it.** `world/Buildings.tsx`
+mounts one trimesh collider per drawn chunk
+(`world/physics/buildingColliders.ts`), so a wall cannot disagree with the mesh you can see: the
+positions come from the same `Float32Array` the material is drawn from, in the same world
+coordinates. Trimesh rather than convex hulls, because the mapped footprints are courtyards,
+L-shapes and blocks with holes in them, and measured against Rapier a hull set cost 2.4 times as
+much per step for no gain in query quality. Two things had to come with that:
+`world/physics/buildingWalls.ts`, which answers "is this point inside a mapped building" from the
+zone index so the vehicle sim can tell a car that is *trapped inside the shell of a courtyard* from
+one that is simply against a wall (a trimesh has no interior, so Rapier alone pushes it out
+through the wall it came in through); and colliders for the decorative landmark groups, which are
+art rather than map geometry — the six skyline towers are boxes declared next to their positions in
+`world/skylineTowers.ts`, and four of them also moved off the carriageways they were standing on.
+
 **One input state.** Keyboard, mouse and touch all write into `input/input.ts`. The
 player code never asks which device is in use, so adding a gamepad is one new file.
 
@@ -264,7 +278,17 @@ looking:
   `Player.tsx` sets it up: a kerb up to 0.5 m is stepped over, and a loading dock is a
   wall. Measured, the real limit is about 0.51 m for the configured 0.45 m, because
   autostep also spends its step offset;
-- which side of the road the paint goes on;
+- which side of the road the paint goes on, that an avenue is divided by two yellow lines and
+  not one, that each lane wears one tyre track, and that every building sits in its own contact
+  shadow;
+- that a vehicle cannot pass a mapped building wall or a skyline landmark, head-on, into a corner
+  and at 45 m/s — measured as "frames spent inside the collider", with the same check done against
+  the shipped character-controller settings for the player;
+- that the facade materials, the landmark materials and the GLSL patched into them stay in the
+  painted-masonry band: no wall may be brightened by its viewing angle, and the sky a pane mirrors
+  is bounded in the shader rather than trusted to a number;
+- that a rigged figure's eyes are 30% above the skin and stay in their sockets through the walk
+  cycle, the run and a head turn;
 - the import rule between the folders of `src/`.
 
 There are no automated browser tests yet. During development the game was driven in
