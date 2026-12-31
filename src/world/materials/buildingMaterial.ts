@@ -137,7 +137,11 @@ const FRAGMENT_MAIN = /* glsl */ `
       vec3 tint = wall / max(dot(wall, vec3(0.2126, 0.7152, 0.0722)), 0.04);
       pane = wall * 0.42 * (0.8 + 0.4 * tone);
       mirror = uGlass * mix(vec3(1.0), tint, 0.6) * 0.075 * (0.82 + 0.36 * tone);
-      wall = mix(wall, vec3(0.5, 0.48, 0.44), 0.45);
+      // The frame is the wall a shade darker, and a shade cooler: a multiply, so the building
+      // keeps the colour the map gave it. Mixing toward a fixed grey — which is what was here —
+      // desaturates 45% of every tower's facade into the same chalk, and that is the washed-out
+      // look, not the metalness.
+      wall = wall * vec3(0.86, 0.84, 0.8);
     } else {
       // Now and then somebody has drawn the blinds.
       float blind = step(0.84, nlHash(cell * 1.7 + seed * 11.0)) * 0.75;
@@ -202,6 +206,6 @@ export function createBuildingMaterial(): MeshStandardMaterial {
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAGMENT_MAIN}`)
   }
   // Without this three would reuse the stock Lambert program and skip the patch.
-  material.customProgramCacheKey = () => 'kanairo-facade-v5'
+  material.customProgramCacheKey = () => 'kanairo-facade-v6'
   return material
 }

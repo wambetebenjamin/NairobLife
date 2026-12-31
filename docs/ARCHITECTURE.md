@@ -34,7 +34,10 @@ receives finished vertex buffers and only has to hand them to the GPU.
   Steering input is the other way round, because that is how a wheel works: +1 is right.
 - **Traffic keeps left**, as in Kenya. The driver's door is on the right.
 - **Baked coordinates are whole decimetres**, packed flat as `[x0, z0, x1, z1, …]`.
-- **Colours in vertex data are linear RGB**, authored as sRGB hex in `palette.ts`.
+- **Colours in vertex data are linear RGB**, authored as sRGB hex in `palette.ts` — and held
+  inside a band by `palette.test.ts`. Nothing a facade is painted with may be brighter than about
+  `#d0c3a4`, mapped or hand-built, because a city of near-whites loses every moulding to a midday
+  sun and a bloom pass. Warmth is part of the rule too: Nairobi's render is mixed from earth.
 
 `src/core/geo.test.ts` pins the first three down. A sign error there mirrors the city, and
 a mirrored city still looks like a city.
@@ -278,6 +281,11 @@ looking:
   `Player.tsx` sets it up: a kerb up to 0.5 m is stepped over, and a loading dock is a
   wall. Measured, the real limit is about 0.51 m for the configured 0.45 m, because
   autostep also spends its step offset;
+- that every name a patched shader writes to is declared in the **expanded** GLSL, and as a plain
+  `float` rather than a `varying`. GLSL has no implicit declarations and offers no second chance:
+  one undeclared identifier and the whole program fails to link, three.js logs it and draws
+  nothing, and every street in the city disappears at once. `materials/shaderSource.test.ts`
+  expands three's chunks the way `WebGLProgram` does, then checks all four patched materials;
 - which side of the road the paint goes on, that an avenue is divided by two yellow lines and
   not one, that each lane wears one tyre track, and that every building sits in its own contact
   shadow;

@@ -71,6 +71,23 @@ function random(seed: number) {
  * 0.78 of the material's 0.82 — glass still reads smoother and darker than the frame around it,
  * which is the whole point, but it never turns into a mirror.
  */
+/**
+ * The colour the facade tiles are painted with, as constants rather than literals.
+ *
+ * These are the tones that get *multiplied* into every building in the city, because `map` and the
+ * per-building vertex colour are two inputs to one diffuse term. Draw a tile whose average is a
+ * mid grey and every wall in the CBD converges on that grey — saturated cream, terracotta and
+ * oxide all end up the same washed-out chalk, which is exactly what the playtest reported. So the
+ * base is bright and near-neutral, and the *detail* — joints, weathering, openings — is what the
+ * tile is there to add. world/materials/buildingMaterial.test.ts holds these to that rule.
+ */
+const TILE_CURTAIN_FRAME = '#ded8cc' // mullion and transom: bright, warm, unsaturated
+const TILE_MASONRY_BASE = '#ddd7c9' // plaster between the blocks
+const TILE_OPENING = '#3b3d3f' // the reveal inside an opening: this is dark, and small
+const TILE_PANE = ['#5d6a74', '#4b5a66', '#2f3b46'] // glass, tinted but not blue-by-default
+const TILE_JOINT = 'rgba(70, 64, 56, 0.38)' // mortar, and the rain line under a sill
+const TILE_SHOP = ['#8a5a34', '#c98a4a'] // ground-floor joinery, the one warm note
+
 const MATTE_FRAME = '#ececec' // painted concrete, stone, brick: the dullest thing on the facade
 const MATTE_PANE = '#d4d4d4' // a window: smoother than its frame, never a mirror
 const MATTE_SHADE = '#dedede' // the recess of an opening, and masonry joints
@@ -97,14 +114,15 @@ function createFacade(kind: 'glass' | 'concrete'): FacadeTextureSet {
   const rng = random(kind === 'glass' ? 1977 : 1984)
   const map = texture((c) => {
     if (kind === 'glass') {
-      // The frame first: a warm concrete grid, lightly weathered floor by floor.
-      c.fillStyle = '#9a958b'
+      // The frame first: bright, warm concrete, floor by floor a shade different so a tall wall
+      // has weathering in it rather than being one flat plate.
+      c.fillStyle = TILE_CURTAIN_FRAME
       c.fillRect(0, 0, 512, 512)
       for (let y = 0; y < 512; y += 64) {
-        c.fillStyle = `rgb(${150 + Math.floor(rng() * 22)},${146 + Math.floor(rng() * 20)},${136 + Math.floor(rng() * 18)})`
+        c.fillStyle = `rgb(${218 + Math.floor(rng() * 20)},${212 + Math.floor(rng() * 20)},${198 + Math.floor(rng() * 20)})`
         c.fillRect(0, y, 512, 64)
         // A spandrel over each window: the slab edge, painted the same colour as the frame.
-        c.fillStyle = 'rgba(74, 70, 64, 0.22)'
+        c.fillStyle = TILE_JOINT
         c.fillRect(0, y + 50, 512, 14)
       }
       const cols = 8,
@@ -114,13 +132,13 @@ function createFacade(kind: 'glass' | 'concrete'): FacadeTextureSet {
       for (let y = 0; y < rows; y++)
         for (let x = 0; x < cols; x++) {
           // The opening, then the glass in it, then the reveal round the glass.
-          c.fillStyle = '#2f3134'
+          c.fillStyle = TILE_OPENING
           c.fillRect(x * cw + 7, y * rh + 7, cw - 14, rh - 21)
-          c.fillStyle = rng() > 0.55 ? (rng() > 0.5 ? '#6c7f8a' : '#59707d') : '#22323e'
+          c.fillStyle = TILE_PANE[Math.floor(rng() * TILE_PANE.length)]
           c.fillRect(x * cw + 10, y * rh + 10, cw - 20, rh - 27)
           if (rng() > 0.78) {
             // Blinds, a card on the sill, a ceiling light left on.
-            c.fillStyle = rng() > 0.5 ? '#c9b18a' : '#94a7ae'
+            c.fillStyle = rng() > 0.5 ? '#d8c39c' : '#aab9c0'
             c.globalAlpha = 0.5
             c.fillRect(x * cw + 12, y * rh + 12, cw - 24, (rh - 31) * (0.3 + rng() * 0.5))
             c.globalAlpha = 1
@@ -128,41 +146,41 @@ function createFacade(kind: 'glass' | 'concrete'): FacadeTextureSet {
         }
       // Mullion highlights: the frame catches the sky along its edge, which is what makes the
       // grid legible from a distance.
-      c.fillStyle = 'rgba(226, 224, 216, 0.5)'
+      c.fillStyle = 'rgba(252, 250, 244, 0.55)'
       for (let p = 0; p <= 512; p += 64) {
         c.fillRect(p - 7, 0, 3, 512)
         c.fillRect(0, p - 7, 512, 3)
       }
     } else {
-      c.fillStyle = '#aaa59b'
+      c.fillStyle = TILE_MASONRY_BASE
       c.fillRect(0, 0, 512, 512)
       for (let y = 0; y < 512; y += 64)
         for (let x = 0; x < 512; x += 128) {
           // Plaster block, perched on a mortar joint.
-          c.fillStyle = `rgb(${158 + Math.floor(rng() * 26)},${154 + Math.floor(rng() * 26)},${143 + Math.floor(rng() * 22)})`
+          c.fillStyle = `rgb(${228 + Math.floor(rng() * 22)},${222 + Math.floor(rng() * 22)},${208 + Math.floor(rng() * 24)})`
           c.fillRect(x + 2, y + 2, 124, 60)
-          c.fillStyle = 'rgba(88, 84, 76, 0.35)'
+          c.fillStyle = TILE_JOINT
           c.fillRect(x + 2, y + 60, 124, 4)
           c.fillRect(x + 124, y + 2, 4, 60)
           // Opening: reveal, glass, sill.
-          c.fillStyle = '#4b5558'
+          c.fillStyle = TILE_OPENING
           c.fillRect(x + 15, y + 13, 98, 38)
-          c.fillStyle = '#72858a'
+          c.fillStyle = TILE_PANE[Math.floor(rng() * TILE_PANE.length)]
           c.fillRect(x + 19, y + 16, 90, 32)
-          c.fillStyle = 'rgba(232, 228, 218, 0.75)'
+          c.fillStyle = 'rgba(248, 244, 236, 0.8)'
           c.fillRect(x + 15, y + 51, 98, 4)
         }
       // Warm street-level shopfronts along the bottom tile row.
-      c.fillStyle = '#6a4d35'
+      c.fillStyle = TILE_SHOP[0]
       c.fillRect(0, 448, 512, 64)
       for (let x = 8; x < 512; x += 64) {
-        c.fillStyle = '#b77c43'
+        c.fillStyle = TILE_SHOP[1]
         c.fillRect(x, 455, 52, 49)
         c.fillStyle = rng() > 0.5 ? '#ffc879' : '#ffe0a3'
         c.fillRect(x + 5, 460, 42, 39)
       }
     }
-  }, kind === 'glass' ? [154, 149, 139] : [170, 165, 155])
+  }, kind === 'glass' ? [222, 216, 204] : [221, 215, 201])
 
   const roughnessMap = texture(
     (c) => {

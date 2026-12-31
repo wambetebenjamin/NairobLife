@@ -19,6 +19,7 @@
 import { ShaderChunk, ShaderLib } from 'three'
 import { describe, expect, it } from 'vitest'
 import { buildTreeMesh, TREE_STRIDE, TREE_STYLE } from '../geometry/trees'
+import { createBuildingMaterial } from './buildingMaterial'
 import { createFoliageMaterial, swayAt } from './foliageMaterial'
 import { createDecalMaterial, createStructureMaterial } from './groundMaterials'
 
@@ -229,5 +230,153 @@ describe('the GLSL we inject', () => {
     expect(wet).toBe(-1)
     // The sheen is written before the light loops run.
     expect(shade).toBeLessThan(lit)
+  })
+})
+
+/**
+ * Read a patched material against the shader three.js would really hand it.
+ *
+ * Getting this wrong is its own bug class: patch a `MeshStandardMaterial` against lambert and the
+ * `roughnessmap_fragment` anchor is simply absent, so the patch no-ops and the test that looks for
+ * it passes on the colour half alone.
+ */
+function compileAs(lib: ShaderEntry, material: { onBeforeCompile: unknown }) {
+  const shader = {
+    uniforms: {} as Record<string, { value: unknown }>,
+    vertexShader: lib.vertexShader,
+    fragmentShader: lib.fragmentShader,
+  }
+  ;(material.onBeforeCompile as (s: typeof shader, r: unknown) => void)(shader, undefined)
+  return shader
+}
+
+type ShaderEntry = { vertexShader: string; fragmentShader: string }
+
+/**
+ * The lines we injected — everything in the patched shader that three does not already have.
+ *
+ * Both sides are compared *expanded*, because `catchHeadlights` pastes three's own
+ * `lights_fragment_begin` body back into the shader with one line rewritten. Diffing against the
+ * unexpanded source would claim all of three's lighting loop as our code, and then report every
+ * struct local in it (`material`, `pointLight`, `IncidentLight directLight`) as undeclared, which
+ * it is not: the declarations are in the chunks three pastes around them.
+ */
+function ours(base: ShaderEntry, patched: ShaderEntry): [string, string] {
+  return [
+    injected(expand(base.vertexShader), expand(patched.vertexShader)),
+    injected(expand(base.fragmentShader), expand(patched.fragmentShader)),
+  ]
+}
+
+/**
+ * Resolve three's `#include <chunk>` anchors the way `WebGLProgram` does before it hands the
+ * source to the driver.
+ *
+ * Without this the check below is worthless: `onBeforeCompile` receives the shader with its
+ * includes still written as anchors, so `transformed`, `diffuseColor` and `roughnessFactor` — all
+ * declared *inside* chunks — would look undeclared. What the compiler sees is the expanded source,
+ * and that is what has to be searched.
+ */
+function expand(shader: string, depth = 0): string {
+  if (depth > 12) throw new Error('#include recursion in three.js chunks')
+  const next = shader.replace(/^[ \t]*#include +<([\w./]+)>/gm, (_all, name: string) => {
+    const chunk = (ShaderChunk as Record<string, string>)[name]
+    if (chunk === undefined) throw new Error(`three.js has no shader chunk named <${name}>`)
+    return chunk
+  })
+  return next === shader ? next : expand(next, depth + 1)
+}
+
+const TYPES = 'float|int|bool|uint|vec2|vec3|vec4|ivec2|ivec3|uvec2|mat2|mat3|mat4|sampler2D|samplerCube'
+
+/** Every name the code writes to: `x =`, `x.y =`, `x +=`, including struct fields. */
+function assigned(code: string): string[] {
+  const stripped = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+  const names = new Set<string>()
+  for (const match of stripped.matchAll(/\b([a-zA-Z_]\w*)\s*(?:\.\w+)*\s*[-+*/]?=(?!=)/g))
+    names.add(match[1])
+  return [...names]
+}
+
+/**
+ * Does the shader declare this name?
+ *
+ * `TYPES` alone is not enough, because three declares plenty of locals with its own struct types —
+ * `IncidentLight directLight;`, `PhysicalMaterial material;` — and a struct is as much a
+ * declaration as a float. So the rule is the shape every declaration has: a word, whitespace, the
+ * name. It does not follow `float a, b;` lists, which none of our patches use.
+ */
+function declaredIn(shader: string, name: string): boolean {
+  return new RegExp(`\\b[A-Za-z_]\\w*\\s+${name}\\b`).test(shader)
+}
+
+function declaredAsVarying(shader: string, name: string): boolean {
+  return new RegExp(`\\bvarying\\s+(?:${TYPES})\\s+${name}\\b`).test(shader)
+}
+
+describe('everything our patches write to is declared', () => {
+  // GLSL has no implicit declarations, no hoisting, and no second chance: one undeclared name and
+  // the whole program fails to link. three does not throw on that, it logs to the console and draws
+  // nothing, so an undeclared identifier in the ground patch took out every street in the city.
+  // This is the test that `vWornMask` needed, and it covers the other patched materials too.
+  const cases: Array<[string, { vertexShader: string; fragmentShader: string }, ShaderEntry]> = [
+    ['foliage', compileAs(ShaderLib.lambert, createFoliageMaterial()), ShaderLib.lambert],
+    ['ground decals', compileAs(ShaderLib.standard, createDecalMaterial()), ShaderLib.standard],
+    ['flyover decks', compileAs(ShaderLib.lambert, createStructureMaterial()), ShaderLib.lambert],
+    ['facades', compileAs(ShaderLib.standard, createBuildingMaterial()), ShaderLib.standard],
+  ]
+
+  it('names nothing in the fragment shader that the shader does not declare', () => {
+    for (const [label, patched, base] of cases) {
+      const [, fragment] = ours(base, patched)
+      const full = expand(patched.fragmentShader)
+      const undeclared = assigned(fragment).filter(
+        (name) => !name.startsWith('gl_') && !declaredIn(full, name),
+      )
+      expect(undeclared, `${label}: assigned and never declared`).toEqual([])
+    }
+  })
+
+  it('names nothing in the vertex shader that the shader does not declare', () => {
+    for (const [label, patched, base] of cases) {
+      const [vertex] = ours(base, patched)
+      const full = expand(patched.vertexShader)
+      const undeclared = assigned(vertex).filter(
+        (name) => !name.startsWith('gl_') && !declaredIn(full, name),
+      )
+      expect(undeclared, `${label}: assigned and never declared`).toEqual([])
+    }
+  })
+
+  it('never writes to a varying from a fragment shader', () => {
+    // `ERROR: 'assign' : l-value required` — a varying is an input on this side of the pipeline.
+    // Per-fragment state has to be a plain `float`, or a local inside main().
+    for (const [label, patched, base] of cases) {
+      const [, fragment] = ours(base, patched)
+      const full = expand(patched.fragmentShader)
+      const written = assigned(fragment).filter((name) => declaredAsVarying(full, name))
+      expect(written, `${label}: fragment code assigns to a varying`).toEqual([])
+    }
+  })
+
+  it('expands the chunks three would paste in', () => {
+    // The helper the tests above depend on: if it stops resolving, they all quietly pass.
+    const expanded = expand(ShaderLib.standard.fragmentShader)
+    expect(expanded).not.toContain('#include <')
+    expect(expanded).toContain('vec4 diffuseColor = vec4( diffuse, opacity );')
+    expect(expanded).toContain('float roughnessFactor = roughness;')
+    expect(declaredIn(expanded, 'diffuseColor')).toBe(true)
+    expect(declaredIn(expanded, 'roughnessFactor')).toBe(true)
+  })
+
+  it('catches the failure it was written for', () => {
+    // A fixture, so this file cannot rot into a test that asserts nothing: an undeclared name and
+    // a varying written from the fragment side must both be reported by the checks above.
+    const shader = { vertexShader: '', fragmentShader: 'varying float vRoad;\nvoid main() { vRoad = 1.0; }' }
+    expect(declaredIn(shader.fragmentShader, 'vRoad')).toBe(true)
+    expect(declaredAsVarying(shader.fragmentShader, 'vRoad')).toBe(true)
+    expect(assigned('vRoad = 1.0;')).toEqual(['vRoad'])
+    expect(declaredIn(shader.fragmentShader, 'vNever')).toBe(false)
+    expect(assigned('a += 1.0; b.c = 2.0; if (d == 3.0) e = 4.0;')).toEqual(['a', 'b', 'e'])
   })
 })

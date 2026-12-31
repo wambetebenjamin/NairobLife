@@ -36,37 +36,56 @@ export function pick<T>(list: readonly T[], id: number, salt: number): T {
 
 // ------------------------------------------------------------------ buildings
 
-/** Painted render: the low and mid-rise bulk of the CBD, creams and greys with the odd ochre or pastel. */
+/** Painted render: the low and mid-rise bulk of the CBD.
+ *
+ * Nairobi's downtown is cream and ochre and oxide-red, not chalk. Every entry here used to sit
+ * between `#c7c1b4` and `#e8e4da` — a palette whose brightest tone was within a whisker of white —
+ * and under a midday sun with a bloom pass on, a whole street of those reads as one washed-out
+ * slab. The mix is deliberately weighted to mid tones now, with terracotta and umber for warmth and
+ * a couple of creams kept back for variety, so a block has something to sit against.
+ *
+ * Measured in `world/geometry/palette.test.ts`: mean luminance, and the spread that has to survive
+ * the ±10% per-building jitter, because contrast between neighbours is the thing that was lost.
+ */
 export const WALLS_MASONRY = palette(
-  '#d9cdb2',
-  '#e3d7bd',
-  '#cfc0a0',
-  '#c7c1b4',
-  '#b9b4aa',
-  '#e8e4da',
-  '#d6c7a9',
-  '#c8ad82',
-  '#cfab8c',
-  '#c29a82',
-  '#b3c4c7',
-  '#bccab8',
-  '#dcc9b6',
-  '#bfb7a8',
+  '#c8b894', // sand render, the everyday wall of a 1970s shop block
+  '#b39a72', // ochre
+  '#9c8c78', // dusty ochre grey, sun-bleached but still warm
+  '#8c533e', // terracotta, the oxide colour paint is mixed from
+  '#a8674c', // faded brick
+  '#7d6a58', // weathered tan
+  '#b9a887', // light sand, one of the two kept for airiness
+  '#93876f', // olive grey
+  '#6e6259', // umber, the tone a wall goes to after a decade of rain
+  '#c0a383', // wheat
+  '#8f7f6a', // stone-tinted render
+  '#a15b46', // iron-oxide red
+  '#7c8578', // pale sage, painted concrete that has gone green in the shade
+  '#d0c3a4', // cream, the palest thing allowed on a facade
 )
 
-/** Bare and painted concrete for the taller blocks, which are rarely colourful. */
+/**
+ * Bare and painted concrete for the taller blocks, which are rarely colourful.
+ *
+ * Weathered rather than pale: the difference between a tower that reads as concrete and one that
+ * reads as a white card is that the first has stain, aggregate and shadow in it. The lightest entry
+ * is `#a2988a`, and the anchor `#6e6a63` is what a block looks like once its shuttering has left
+ * lines and the rain has found them.
+ */
 export const WALLS_CONCRETE = palette(
-  '#cfc8b8',
-  '#bdb8ae',
-  '#d8d2c4',
-  '#aeb0b0',
-  '#c4bca8',
-  '#b3aa9a',
-  '#c9c4bb',
+  '#8d887e', // bare concrete, warm grey
+  '#7d7a72', // board-marked concrete
+  '#6e6a63', // rain-stained concrete
+  '#9a9186', // painted concrete, still going
+  '#847a6c', // aggregate and dust
+  '#948f88', // precast panel
+  '#726b60', // the shade side of a tower
+  '#a2988a', // sun-facing, bleached
+  '#8a8478', // painted, weathered to mud
 )
 
 /** Dressed grey "Nairobi stone", common on older and institutional buildings. */
-export const WALLS_STONE = palette('#8f9296', '#9a9b98', '#a39f97', '#888b8c')
+export const WALLS_STONE = palette('#7f8285', '#8a8b87', '#938f88', '#787b7d')
 
 /** Curtain-wall glass tints for the towers. */
 export const WALLS_GLASS = palette(

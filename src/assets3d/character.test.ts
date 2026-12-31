@@ -144,3 +144,42 @@ describe('the face on the moving figure', () => {
     expect(turned.distanceTo(where(head))).toBeCloseTo(gap, 6)
   })
 })
+
+describe('the player is this figure, not a second head', () => {
+  // The report asked for the hero's eyes to be recessed "inside PlayerModel.tsx, which builds the
+  // player's own head meshes separately". It does not: eyes are built in exactly one place in the
+  // codebase, here, and every figure — the player, the close-up crowd — is assembled by mounting
+  // `createCharacter`'s root. So the fix belongs here, and this is the test that says so. If
+  // someone later builds a second procedural head in a component, this fails and they have to
+  // reuse the socket maths rather than re-invent a protruding pair of marbles.
+  const SOURCES = import.meta.glob<string>(
+    ['../player/PlayerModel.tsx', '../world/pedestrians/NearPeople.tsx'],
+    { query: '?raw', import: 'default', eager: true },
+  )
+  const textOf = (name: string) => {
+    const found = Object.entries(SOURCES).find(([path]) => path.endsWith(name))
+    expect(found, `${name} is not in the build`).toBeTruthy()
+    return found![1]
+  }
+  const player = textOf('PlayerModel.tsx')
+  const crowd = textOf('NearPeople.tsx')
+
+  it('comes from createCharacter, and builds no eyes of its own', () => {
+    expect(player).toContain('createCharacter(')
+    expect(crowd).toContain('createCharacter(')
+    for (const [label, code] of [['PlayerModel', player], ['NearPeople', crowd]] as const) {
+      expect(code, `${label} declares its own eyeballs`).not.toMatch(/\b(EyeL|EyeR|IrisL|IrisR)\b/)
+      expect(code, `${label} places an eye by hand`).not.toMatch(/EYE_DEPTH|IRIS_DEPTH|EYE_BALL/)
+    }
+  })
+
+  it('seats the eyes the depth this file exports', () => {
+    const man = createCharacter(source(), 1.76)
+    const eye = man.root.getObjectByName('EyeL')!
+    expect(eye.position.z).toBeCloseTo(EYE_DEPTH)
+    expect(eye.position.z).toBeLessThan(SKIN_PLANE)
+    // Every figure the game assembles gets the same sockets, whatever its height.
+    const tall = createCharacter(source(), 1.92)
+    expect(tall.root.getObjectByName('EyeR')!.position.z).toBeCloseTo(EYE_DEPTH)
+  })
+})
