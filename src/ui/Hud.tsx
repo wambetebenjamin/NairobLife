@@ -89,6 +89,7 @@ export function Hud() {
   const streetAudioEnabled = useGame((state) => state.streetAudioEnabled)
   const droneTourActive = useGame((state) => state.droneTourActive)
   const nearVehicle = useGame((state) => state.nearVehicle)
+  const nearLift = useGame((state) => state.nearLift)
   const tourActive = useCityChallenge((state) => state.active)
   const tourNextStop = useCityChallenge((state) => state.nextStop)
   const tourGuidance = useCityChallenge((state) => state.guidance)
@@ -206,6 +207,19 @@ export function Hud() {
           <kbd>F</kbd>
           <span>{t(nearVehicle.kind === 'boda' ? 'ride' : 'drive')}</span>
           <VehicleName vehicle={nearVehicle} />
+        </div>
+      )}
+
+      {/* The same offer the call station makes in 3D, where every other key hint already is. */}
+      {nearLift && !driving && !ride && (
+        <div className="hud__prompt hud__prompt--lift">
+          <kbd>E</kbd>
+          <span>{t('ride')}</span>
+          <strong>{t('kiccLift')}</strong>
+          <span className="hud__prompt-floor">
+            {nearLift.destination === nearLift.floors ? `→ ${nearLift.floors}` : '→ G'}
+          </span>
+          <span>{t('liftFloors')}</span>
         </div>
       )}
 

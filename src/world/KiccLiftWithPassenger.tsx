@@ -1,9 +1,22 @@
 /** Animated KICC lift replacing the earlier instant-teleport lobby interaction. */
-import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CanvasTexture, Group, Mesh, MeshStandardMaterial, SRGBColorSpace } from 'three'
+import { useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
+import {
+  KICC_LIFT_STANDING,
+  KICC_TOWER,
+  LIFT_ROOF as ROOF,
+  LIFT_STREET as STREET,
+  liftCanBoard,
+  liftDestination,
+} from './kiccEntry'
+
+/** How far from the cab a player can board. */
+const CAB_REACH = 3.2
+/** How far from the street doors a player can still call the lift. */
+const DOOR_REACH = 4
 
 type Phase =
   | 'AT_GROUND_OUTSIDE'
@@ -24,6 +37,12 @@ interface Props {
   position?: V
   groundY?: number
   topY?: number
+  /**
+   * The street-facing doorway the lift answers to. Players are offered the ride there rather
+   * than only at the cab, because the shaft is at the tower's core and the doors a person comes
+   * in through are on the far side of the foyer.
+   */
+  doorwayTo?: V
   onCabHeightChange?: (worldY: number, phase: Phase) => void
 }
 
@@ -45,17 +64,24 @@ function floorTexture(floor: number): CanvasTexture {
 }
 
 export function KiccLiftWithPassenger({
-  position = [1, 0, 6],
+  position = [KICC_TOWER.x, 0, KICC_TOWER.z],
   groundY = 0.15,
   topY = 105.9,
+  doorwayTo = [KICC_LIFT_STANDING.x, 0, KICC_LIFT_STANDING.z],
   onCabHeightChange,
 }: Props) {
   const [phase, setPhase] = useState<Phase>('AT_GROUND_OUTSIDE')
   const phaseRef = useRef(phase)
   phaseRef.current = phase
-  const [floor, setFloor] = useState(0)
-  const [near, setNear] = useState(false)
+  const [floor, setFloor] = useState(STREET)
+  /** Whether a player is standing where the lift can be boarded. The HUD reads `nearLift`. */
   const nearRef = useRef(false)
+  /** Where the next ride is going. PageUp/PageDown change it; the cab decides the phase. */
+  const [destination, setDestination] = useState(ROOF)
+  const destinationRef = useRef(destination)
+  destinationRef.current = destination
+  const setNearLift = useGame((state) => state.setNearLift)
+  const offerRef = useRef<{ floor: number; floors: number; destination: number } | null>(null)
   const cab = useRef<Group>(null)
   const person = useRef<Group>(null)
   const leftDoor = useRef<Mesh>(null)
@@ -97,30 +123,62 @@ export function KiccLiftWithPassenger({
     runtime.flight = false
     runtime.teleport = { x, y, z, yaw: 0, onTop: false }
     setPhase(atTop ? 'AT_TOP_OUTSIDE' : 'AT_GROUND_OUTSIDE')
+    // Standing on the roof, the next ride anybody asks for is the one back down, and the other
+    // way round at the street. PageUp/PageDown override this as often as they are pressed.
+    setDestination(atTop ? STREET : ROOF)
   }, [groundY, position, topY])
 
-  const triggerRide = useCallback(() => {
+  /**
+   * Board and ride to the floor that was asked for.
+   *
+   * `E` reaches this through the input system (`config/controls.ts` → `runtime.liftButton`), and
+   * the pointer can click a call station, so the lift never looks at a key code itself: paused,
+   * map open, or menu focused, the key simply does not arrive.
+   */
+  const board = useCallback(() => {
     if (!nearRef.current || runtime.driving >= 0 || runtime.ride || runtime.flight) return
     const current = phaseRef.current
-    if (current === 'AT_GROUND_OUTSIDE') {
-      runtime.flight = true
-      setPhase('ENTERING_GROUND')
-    } else if (current === 'AT_TOP_OUTSIDE') {
-      runtime.flight = true
-      setPhase('ENTERING_TOP')
+    const atStreet = current === 'AT_GROUND_OUTSIDE'
+    const atRoof = current === 'AT_TOP_OUTSIDE'
+    if (!atStreet && !atRoof) return
+    // A lift standing on the floor that was asked for has nothing to say.
+    if (!liftCanBoard(atStreet ? STREET : ROOF, destinationRef.current)) return
+    // Start the walk from wherever the player is: the street call point is by the doors, a good
+    // ten metres from the cab, and the figure must be seen to cross the foyer rather than cut.
+    const walker = person.current
+    if (walker) {
+      walker.position.set(
+        runtime.player.x - position[0],
+        (atStreet ? groundY : topY) + 0.12,
+        runtime.player.z - position[2],
+      )
     }
-  }, [])
+    runtime.flight = true
+    setPhase(atStreet ? 'ENTERING_GROUND' : 'ENTERING_TOP')
+  }, [groundY, position, topY])
 
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (event.code === 'KeyE' && !event.repeat) triggerRide()
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [triggerRide])
+  // Unmounting (leaving the zone, a rebuilt world) must not leave the HUD offering a lift.
+  useEffect(() => () => setNearLift(null), [setNearLift])
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05)
+
+    // PageUp/PageDown: pick the landing. Between the street and the roof there is nothing to
+    // stop at — KICC's floors are sealed concrete, with doors only at these two — so a request
+    // is answered with the first landing above or below the one the cab is standing on.
+    if (runtime.liftFloor !== 0) {
+      const asked = runtime.liftFloor
+      runtime.liftFloor = 0
+      const at = phaseRef.current === 'AT_GROUND_OUTSIDE' ? STREET : ROOF
+      if (phaseRef.current === 'AT_GROUND_OUTSIDE' || phaseRef.current === 'AT_TOP_OUTSIDE') {
+        setDestination(liftDestination(at, asked))
+      }
+    }
+    if (runtime.liftButton) {
+      runtime.liftButton = false
+      board()
+    }
+
     const lift = cab.current
     const passenger = person.current
     if (!lift || !passenger || !leftDoor.current || !rightDoor.current) return
@@ -143,15 +201,25 @@ export function KiccLiftWithPassenger({
     if (rightArm.current) rightArm.current.rotation.x += (swing * 0.68 - rightArm.current.rotation.x) * Math.min(1, dt * 10)
 
     const stepIntoCab = (next: 'DOOR_CLOSING_UP' | 'DOOR_CLOSING_DOWN') => {
-      passenger.rotation.y = Math.PI
-      passenger.position.z -= 1.8 * dt
-      if (passenger.position.z <= -0.15) {
-        passenger.position.z = -0.15
-        passenger.rotation.y += (0 - passenger.rotation.y) * Math.min(1, dt * 7)
-        if (Math.abs(passenger.rotation.y) < 0.08) {
-          passenger.rotation.y = 0
-          setPhase(next)
-        }
+      const dx = -passenger.position.x
+      const dz = -0.15 - passenger.position.z
+      const distance = Math.hypot(dx, dz)
+      if (distance > 0.16) {
+        // The figure's own front is +z, so facing the way it walks is atan2(dx, dz).
+        passenger.rotation.y = Math.atan2(dx, dz)
+        // A stride, then a jog while the foyer is still ahead of them: 1.8 m/s across thirty
+        // metres of lobby is a cut-scene nobody waits through.
+        const pace = Math.min(4.5, Math.max(1.8, distance * 1.7))
+        passenger.position.x += (dx / distance) * pace * dt
+        passenger.position.z += (dz / distance) * pace * dt
+        return
+      }
+      passenger.position.x = 0
+      passenger.position.z = -0.15
+      passenger.rotation.y += (0 - passenger.rotation.y) * Math.min(1, dt * 7)
+      if (Math.abs(passenger.rotation.y) < 0.08) {
+        passenger.rotation.y = 0
+        setPhase(next)
       }
     }
 
@@ -160,6 +228,8 @@ export function KiccLiftWithPassenger({
         lift.position.y = groundY
         passenger.visible = false
         passenger.position.set(0, groundY + 0.12, 3.2)
+        // The panel reads as a destination while the cab waits, which is what it is.
+        if (floor !== destination) setFloor(destination)
         break
       case 'ENTERING_GROUND':
         passenger.visible = true
@@ -195,6 +265,7 @@ export function KiccLiftWithPassenger({
         lift.position.y = topY
         passenger.position.set(0, topY + 0.12, 3.2)
         passenger.visible = false
+        if (floor !== destination) setFloor(destination)
         break
       case 'ENTERING_TOP':
         passenger.visible = true
@@ -244,11 +315,22 @@ export function KiccLiftWithPassenger({
     const px = position[0]
     const pz = position[2]
     const player = runtime.player
+    const atCab = Math.hypot(player.x - px, player.z - pz) < CAB_REACH
+    // The street call point is the doorway, so walking up the approach from the pavement offers
+    // the ride before the player is anywhere near the shaft. There is no door at the roof.
+    const atDoors = active === 'AT_GROUND_OUTSIDE' &&
+      Math.hypot(player.x - doorwayTo[0], player.z - doorwayTo[2]) < DOOR_REACH
     const close = outside && runtime.driving < 0 && !runtime.ride && !runtime.flight &&
-      Math.hypot(player.x - px, player.z - pz) < 3.2 && Math.abs(player.y - onFloor) < 2.4
-    if (nearRef.current !== close) {
-      nearRef.current = close
-      setNear(close)
+      (atCab || atDoors) && Math.abs(player.y - onFloor) < 2.4
+    nearRef.current = close
+    // The HUD prompt is the same fact, with the two numbers a player needs to read off it.
+    const offer = close
+      ? { floor: Math.round(((lift.position.y - groundY) / (topY - groundY)) * ROOF), floors: ROOF, destination }
+      : null
+    const shown = offerRef.current
+    if (shown?.floor !== offer?.floor || shown?.destination !== offer?.destination) {
+      offerRef.current = offer
+      setNearLift(offer)
     }
   })
 
@@ -260,7 +342,7 @@ export function KiccLiftWithPassenger({
 
       {/* Call stations at the public ground entrance and the rooftop exit. */}
       {[groundY, topY].map((y) => (
-        <group key={y} position={[0, y, 0]} onClick={(event) => { event.stopPropagation(); triggerRide() }}>
+        <group key={y} position={[0, y, 0]} onClick={(event) => { event.stopPropagation(); board() }}>
           <mesh position={[-1.48, 1.45, 1.4]} material={mats.steel}><boxGeometry args={[0.16, 2.9, 0.18]} /></mesh>
           <mesh position={[1.48, 1.45, 1.4]} material={mats.steel}><boxGeometry args={[0.16, 2.9, 0.18]} /></mesh>
           <mesh position={[0, 2.85, 1.4]} material={mats.steel}><boxGeometry args={[3.1, 0.16, 0.18]} /></mesh>
@@ -282,7 +364,10 @@ export function KiccLiftWithPassenger({
         <mesh position={[0.68, 2.69, 0]} material={mats.led}><boxGeometry args={[0.38, 0.03, 1.9]} /></mesh>
         <pointLight position={[0, 2.4, 0]} color="#ffe7a1" intensity={3.2} distance={7} />
         <mesh position={[1.23, 1.28, 0.78]} material={mats.steel}><boxGeometry args={[0.07, 0.9, 0.32]} /></mesh>
-        {[27, 14, 0].map((number, index) => (
+        {/* Three buttons, because a lift panel has them; only G and 27 have a door behind them.
+            TODO(kicc): intermediate floors need landings, doors and walkable slabs before they
+            can be more than decoration. */}
+        {[ROOF, 14, STREET].map((number, index) => (
           <mesh key={number} position={[1.185, 1.53 - index * 0.18, 0.78]} material={floor === number ? mats.led : mats.glass}>
             <sphereGeometry args={[0.045, 10, 10]} />
           </mesh>
@@ -318,9 +403,9 @@ export function KiccLiftWithPassenger({
         </group>
       </group>
 
-      {near && <Html position={[0, groundY + (phase === 'AT_TOP_OUTSIDE' ? topY - groundY : 0) + 2.4, 3.2]} center>
-        <button type="button" onClick={(event) => { event.stopPropagation(); triggerRide() }} style={{ whiteSpace: 'nowrap', border: 0, borderRadius: 8, padding: '9px 13px', color: 'white', background: 'rgba(12,18,24,.82)', font: '600 14px system-ui', cursor: 'pointer' }}>Press E to Ride KICC Lift to Helipad</button>
-      </Html>}
+      {/* The prompt lives in the HUD (ui/Hud.tsx reads `nearLift`), not in a DOM overlay glued
+          to the cab: it has to be readable while the player is looking at the doors, and the HUD
+          is where every other key hint already is. */}
     </group>
   )
 }

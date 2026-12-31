@@ -80,6 +80,16 @@ export interface Toast {
 }
 
 /** A vehicle as the HUD needs to know it: what it is and, for a matatu, where it runs. */
+/** What a lift offers the player standing in front of it. See `nearLift`. */
+export interface LiftOffer {
+  /** Which end of the shaft the cab is at: 0 the street, `floors` the roof. */
+  floor: number
+  /** The highest floor the building lets anybody out at. */
+  floors: number
+  /** Where the next ride is going, which PageUp/PageDown change. */
+  destination: number
+}
+
 export interface VehicleTag {
   kind: VehicleKind
   /** Nganyas: what this one is called. */
@@ -105,6 +115,11 @@ interface GameState {
   driving: VehicleTag | null
   /** A vehicle close enough to get into, for the "press F" prompt. */
   nearVehicle: VehicleTag | null
+  /**
+   * The KICC lift the player is standing at, for the "press E" prompt. The cab, not the shaft:
+   * the doors have to be open and the floor has to be the one the player is on.
+   */
+  nearLift: LiftOffer | null
   /** UI label for an in-progress guided ride. */
   ride: { from: string; to: string } | null
   /** Procedural bass synth for the active Nganya ride. */
@@ -132,6 +147,7 @@ interface GameState {
   setCurtain: (on: boolean) => void
   setDriving: (vehicle: VehicleTag | null) => void
   setNearVehicle: (vehicle: VehicleTag | null) => void
+  setNearLift: (lift: LiftOffer | null) => void
   setRide: (ride: { from: string; to: string } | null) => void
   setNganyaMusic: (playing: boolean) => void
   setDroneTourActive: (active: boolean) => void
@@ -169,6 +185,7 @@ export const useGame = create<GameState>()(
       curtain: false,
       driving: null,
       nearVehicle: null,
+      nearLift: null,
       ride: null,
       nganyaMusic: false,
       droneTourActive: false,
@@ -196,9 +213,10 @@ export const useGame = create<GameState>()(
       setTeleportOpen: (teleportOpen) => set({ teleportOpen }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setCurtain: (curtain) => set({ curtain }),
-      setDriving: (driving) => set({ driving, nearVehicle: null }),
+      setDriving: (driving) => set({ driving, nearVehicle: null, nearLift: null }),
       setNearVehicle: (nearVehicle) => set({ nearVehicle }),
-      setRide: (ride) => set({ ride, nearVehicle: null }),
+      setNearLift: (nearLift) => set({ nearLift }),
+      setRide: (ride) => set({ ride, nearVehicle: null, nearLift: null }),
       setNganyaMusic: (nganyaMusic) => set({ nganyaMusic }),
       setDroneTourActive: (droneTourActive) => set({ droneTourActive }),
       setCarVoice: (carVoice) => set({ carVoice }),

@@ -12,7 +12,7 @@
  */
 import { useRef, useState } from 'react'
 import { CAMERA } from '../config/game'
-import { enterOrExitVehicle } from '../game/actions'
+import { enterOrExitVehicle, rideLift } from '../game/actions'
 import { input } from '../input/input'
 import { useGame } from '../state/gameStore'
 import { useT } from './useT'
@@ -31,6 +31,7 @@ export function TouchControls() {
   const [crouched, setCrouched] = useState(false)
   const driving = useGame((state) => state.driving)
   const nearVehicle = useGame((state) => state.nearVehicle)
+  const nearLift = useGame((state) => state.nearLift)
 
   /** Into the nearest vehicle or out of this one; and let go of anything held on foot. */
   const enterOrExit = () => {
@@ -160,6 +161,13 @@ export function TouchControls() {
               <button className="pad pad--wide pad--offer" onClick={enterOrExit}>
                 {t(nearVehicle.kind === 'boda' ? 'ride' : 'drive')}
                 <small>{nearVehicle.label ?? t(nearVehicle.kind)}</small>
+              </button>
+            )}
+            {/* On a phone there is no E, so the lift gets its own thumb button. */}
+            {nearLift && (
+              <button className="pad pad--wide pad--offer" onClick={rideLift}>
+                {t('ride')}
+                <small>{t('kiccLift')}</small>
               </button>
             )}
             <button

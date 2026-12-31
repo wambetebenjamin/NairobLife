@@ -256,6 +256,20 @@ export function enterOrExitVehicle(): void {
   if (game().phase === 'playing' && !runtime.ride) runtime.enterExit = true
 }
 
+/**
+ * Ride the lift the player is standing at. The lift itself decides where the cab is and whether
+ * anybody is close enough to board; this only passes the request on, exactly as
+ * `enterOrExitVehicle` does for a car.
+ */
+export function rideLift(): void {
+  if (game().phase === 'playing' && !game().ride) runtime.liftButton = true
+}
+
+/** PageUp/PageDown at a lift: ask for a floor `steps` away from the one being served. */
+export function requestLiftFloor(steps: number): void {
+  if (game().phase === 'playing' && !game().ride) runtime.liftFloor += Math.sign(steps)
+}
+
 const CAR_VOICES: readonly CarVoiceMode[] = ['OFF', 'SUBARU_BOXER', 'POLICE_V8']
 export function toggleNairobiStreetAudio(): void {
   const state = game()
@@ -311,6 +325,12 @@ function onTap(action: TapAction): void {
       return toggleFullscreen()
     case 'enterVehicle':
       return enterOrExitVehicle()
+    case 'interact':
+      return rideLift()
+    case 'liftUp':
+      return requestLiftFloor(1)
+    case 'liftDown':
+      return requestLiftFloor(-1)
     case 'nganyaRide':
       return boardNganya()
     case 'nganyaMusic':
