@@ -199,7 +199,7 @@ export function createDecalMaterial(): MeshStandardMaterial {
     shader.fragmentShader = catchHeadlights(shader.fragmentShader)
       .replace(
         '#include <common>',
-        `#include <common>\n${WET_PARS}\nvarying vec2 vDrivePavingUv;\nvarying vec2 vPbrWorldUv;\nfloat vRoadMask;\nfloat vSidewalkMask;\nuniform sampler2D uDrivePaving;\nuniform sampler2D uPbrAsphalt;\nuniform sampler2D uPbrRoughness;\nuniform sampler2D uPbrCabro;`,
+        `#include <common>\n${WET_PARS}\nvarying vec2 vDrivePavingUv;\nvarying vec2 vPbrWorldUv;\nfloat vRoadMask;\nfloat vSidewalkMask;\nfloat vWornMask = 0.0;\nuniform sampler2D uDrivePaving;\nuniform sampler2D uPbrAsphalt;\nuniform sampler2D uPbrRoughness;\nuniform sampler2D uPbrCabro;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -246,7 +246,7 @@ export function createDecalMaterial(): MeshStandardMaterial {
   }`,
       )
   }
-  material.customProgramCacheKey = () => 'kanairo-pbr-road-and-cabro-wet-decal-v4'
+  material.customProgramCacheKey = () => 'kanairo-pbr-road-and-cabro-wet-decal-v5'
   material.userData.drivePaving = paving
   material.userData.nairobiPbrTextures = textures
   return material
