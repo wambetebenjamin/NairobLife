@@ -472,7 +472,7 @@ export function clockTower(plot: Plot): LandmarkMesh {
   // fit inside, and the tower uses about four fifths of it.
   const H = plot.height * 0.8
   const stone = hex('#c2ab86')
-  const trim = hex('#d8c8a8')
+  const trim = hex('#c3a97f')
   const slate = hex('#5b5f5c')
 
   // Shaft, stepping in slightly at the clock stage.
@@ -529,7 +529,7 @@ export function jamiaMosque(plot: Plot): LandmarkMesh {
   const b = new Lathe()
   const SIDE = Math.max(10, plot.radius * 0.62)
   const WALL = 8
-  const white = hex('#ddd6c8')
+  const white = hex('#cbc2ad')
   const dome = hex('#b8b9b4')
   const trim = hex('#9a8f79')
 
@@ -986,8 +986,8 @@ export function archives(plot: Plot): LandmarkMesh {
   // built narrower than the plot. Nothing here may reach past the mapped outline.
   const U = f.halfU * 0.86
   const V = f.halfV * 0.72
-  const wall = hex('#e0d2ac')
-  const stone = hex('#f0e5c8')
+  const wall = hex('#c9b58a')
+  const stone = hex('#dccfa9')
   const shade = hex('#b9a97f')
   const ochre = hex('#c8963c')
   const maroon = hex('#8a4c43')
@@ -1432,8 +1432,8 @@ export function kencom(plot: Plot): LandmarkMesh {
   // The long axis of the plot is local x, so the detailed elevations face +z and -z.
   const U = f.halfU * 0.82
   const V = f.halfV * 0.76
-  const wall = hex('#e2cd94')
-  const frame = hex('#f1e4bc')
+  const wall = hex('#c8ae74')
+  const frame = hex('#dbc99f')
   const shade = hex('#a68d5b')
   const dark = hex('#2f3a38')
   const base = hex('#7d7157')
@@ -1595,10 +1595,10 @@ export function hilton(plot: Plot): LandmarkMesh {
   // The reference drum is pale concrete with near-white balcony slabs. Left as a warm tan it
   // read as a second KICC tower from across the street, which is the one thing this building
   // must not do.
-  const wall = hex('#e9e0c8')
-  const band = hex('#f7f1de')
+  const wall = hex('#cec3a6')
+  const band = hex('#e0d6bc')
   const dark = hex('#2f4148')
-  const podium = hex('#d8cfb6')
+  const podium = hex('#b3a88e')
   const roof = hex('#a89e86')
   const seed = 0.34
   const floors = 17
@@ -1695,8 +1695,8 @@ export function hilton(plot: Plot): LandmarkMesh {
 export function teleposta(plot: Plot): LandmarkMesh {
   const b = new Lathe()
   const f = frameOf(plot)
-  const wall = hex('#ded3b6')
-  const fin = hex('#efe6cd')
+  const wall = hex('#c4b795')
+  const fin = hex('#d5c9ab')
   const dark = hex('#2b3437')
   const base = hex('#9d9786')
   const steel = hex('#6b6f70')
@@ -1788,7 +1788,7 @@ export function icea(plot: Plot): LandmarkMesh {
   const b = new Lathe()
   const f = frameOf(plot)
   const wall = hex('#c9c6ba')
-  const frame = hex('#e2dfd1')
+  const frame = hex('#c6c2b0')
   const dark = hex('#3f5666')
   const deep = hex('#2e3d47')
   const crown = hex('#b0ada0')
@@ -1862,8 +1862,8 @@ export function icea(plot: Plot): LandmarkMesh {
 export function anniversaryTowers(plot: Plot): LandmarkMesh {
   const b = new Lathe()
   const f = frameOf(plot)
-  const pier = hex('#e7e3d3')
-  const wall = hex('#cfc9b6')
+  const pier = hex('#cbc6b0')
+  const wall = hex('#b0a892')
   const glass = hex('#4f7488')
   const deep = hex('#3a5566')
   const mosaic = hex('#9b8a68')

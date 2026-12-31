@@ -76,10 +76,10 @@ export function tower(name: keyof typeof SKYLINE_TOWERS): [number, number, numbe
  */
 export const SKYLINE_MATERIALS = {
   times: new MeshStandardMaterial({ color: '#4a7794', metalness: 0.18, roughness: 0.7 }),
-  stone: new MeshStandardMaterial({ color: '#b8b0a0', metalness: 0.1, roughness: 0.78 }),
+  stone: new MeshStandardMaterial({ color: '#a89b83', metalness: 0.1, roughness: 0.78 }),
   teleGlass: new MeshStandardMaterial({ color: '#345064', metalness: 0.16, roughness: 0.68 }),
   britam: new MeshStandardMaterial({ color: '#17877f', metalness: 0.15, roughness: 0.66 }),
-  steel: new MeshStandardMaterial({ color: '#c9d2d7', metalness: 0.25, roughness: 0.65 }),
+  steel: new MeshStandardMaterial({ color: '#a9b2b8', metalness: 0.25, roughness: 0.65 }),
   uap: new MeshStandardMaterial({ color: '#34496f', metalness: 0.16, roughness: 0.7 }),
   cbd: new MeshStandardMaterial({ color: '#827d76', metalness: 0.1, roughness: 0.86 }),
   windows: new MeshStandardMaterial({ color: '#27313a', emissive: '#000000', metalness: 0.1, roughness: 0.65 }),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildBuildingMesh } from './buildings'
+import { hexToLinear } from './palette'
 import { loadBakedZone } from '../../testing/zoneFixture'
 import type { ZoneBuilding } from '../zone/format'
 import metricsRows from '../../../docs/environment/reference/metrics/metrics.json'
@@ -669,5 +670,47 @@ describe('reference metrics', () => {
         `${row.model}: measured ${row.measured_bays}, modelled ${row.modelled_lights}`,
       ).toBe('matches')
     }
+  })
+})
+
+describe('the landmark masonry is not chalk', () => {
+  // The hand-built landmarks are the buildings everybody looks at, and every one of them was mixed
+  // in the #e0-#f7 cream range: KICC's drum, Parliament's stone, the Hilton's banding. Under a
+  // midday sun those tones sit close enough to white that the model's own mouldings disappeared —
+  // the "washed-out whitish buildings" report, in the one place a player is certain to be staring.
+  // Landmark colours are literals in this file rather than entries in ./palette, so the rule is
+  // read off the source the same way layers.test.ts reads imports.
+  const SOURCES = import.meta.glob<string>(['./landmarks.ts'], {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  })
+  const code = Object.values(SOURCES)[0]
+  const MASONRY = /const (wall|stone|frame|pier|trim|podium|band|fin) = hex\('(#[0-9a-f]{6})'\)/gi
+  // The same linear-light luminance palette.test.ts measures WALLS_* with, so the ceiling on a
+  // landmark's wall and the ceiling on a mapped one mean the same thing.
+  const luma = (hex: string) => {
+    const [r, g, b] = hexToLinear(hex)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+
+  it('has tones to check', () => {
+    expect([...code.matchAll(MASONRY)].length).toBeGreaterThan(10)
+  })
+
+  it('keeps every wall, band and frame below the range that blows out', () => {
+    for (const [, kind, hex] of code.matchAll(MASONRY))
+      // 0.7 linear is about #ddd: bright paint in full sun. The chalk this replaced was 0.78, and
+      // a whole skyline of 0.78s is what lost every building its edges.
+      expect(luma(hex), `${kind} ${hex}`).toBeLessThan(0.7)
+  })
+
+  it('paints them warm, because Nairobi render is mixed from earth', () => {
+    const tones = [...code.matchAll(MASONRY)].map(([, , hex]) => hex)
+    const warm = tones.filter((hex) => {
+      const n = parseInt(hex.slice(1), 16)
+      return ((n >> 16) & 255) > (n & 255)
+    }).length
+    expect(warm / tones.length).toBeGreaterThanOrEqual(0.8)
   })
 })

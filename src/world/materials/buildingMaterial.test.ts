@@ -17,6 +17,7 @@
 import { ShaderLib } from 'three'
 import { describe, expect, it } from 'vitest'
 import { SKYLINE_MATERIALS } from '../skylineTowers'
+import { createNairobiFacadeTextures } from '../nairobiBuildingTextures'
 import { createBuildingMaterial } from './buildingMaterial'
 
 /** Read a material's patched shaders the way three's renderer would. */
@@ -51,6 +52,14 @@ describe('facade materials', () => {
   it('keeps the environment reflection weak enough to be a dull sheen', () => {
     const material = createBuildingMaterial()
     expect(material.envMapIntensity).toBeLessThanOrEqual(0.6)
+    // The facade tile is multiplied into every wall in the city, so a mid-grey tile is a grey wash
+    // over the whole CBD. Both tiles are drawn bright and near-neutral: detail lives in the joints.
+    const sets = createNairobiFacadeTextures()
+    for (const kind of ['glass', 'concrete'] as const) {
+      const flat = (sets[kind].map as unknown as { image?: { data?: Uint8Array } }).image?.data
+      if (!flat) continue // under a DOM the tile is a canvas; the constants are checked below
+      expect(flat[0]).toBeGreaterThan(200)
+    }
   })
 
   it('paints every named landmark matte too', () => {
@@ -75,6 +84,18 @@ describe('facade materials', () => {
     expect(fragment).toContain('diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.72, reveal * 0.9);')
     // Panes are still rectangles: both masks come from the band helper.
     expect(fragment.match(/glass = nlBand/g)?.length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('keeps the wall colour the map gave it', () => {
+    // Washed-out whitish facades. The shader is allowed to shade a wall (multiply: hue survives)
+    // but never to blend it toward a fixed grey (mix: saturation dies). One `mix(wall, vec3(...))`
+    // was lightening every curtain wall by 45% toward #808079, which flattened the whole CBD onto
+    // the same chalk tone no matter what colour the building had been painted.
+    const fragment = compile(createBuildingMaterial()).fragmentShader
+    expect(fragment).not.toMatch(/mix\(\s*wall\s*,\s*vec3\(/)
+    expect(fragment).toMatch(/wall = wall \* vec3\(0\.86, 0\.84, 0\.8\)/)
+    // The only colour a wall is allowed to become is one the map chose.
+    expect(fragment).toContain('diffuseColor.rgb = mix(wall, pane, amount)')
   })
 
   it('never lets the shader shine the facade up past the material', () => {
