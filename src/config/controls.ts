@@ -25,6 +25,9 @@ export type TapAction =
   | 'timeForward'
   | 'fullscreen'
   | 'enterVehicle'
+  | 'interact'
+  | 'liftUp'
+  | 'liftDown'
   | 'nganyaRide'
   | 'nganyaMusic'
   // Reserved for a later phase so muscle memory carries over.
@@ -67,6 +70,12 @@ export const TAP_KEYS: Record<string, TapAction> = {
   BracketRight: 'timeForward',
   KeyU: 'fullscreen',
   KeyF: 'enterVehicle',
+  // E is the general "use what is in front of you" key. The KICC lift is the first thing
+  // that answers to it, and the lift takes it through this table rather than listening for
+  // the key itself, so a paused game, an open map or a controller cannot be missed.
+  KeyE: 'interact',
+  PageUp: 'liftUp',
+  PageDown: 'liftDown',
   KeyQ: 'reconPulse',
 }
 
@@ -86,6 +95,8 @@ export const CONTROLS_HELP: readonly ControlsRow[] = [
   { keys: ['J'], label: 'Punch' },
   { keys: ['K'], label: 'High kick' },
   { keys: ['F'], label: 'Drive / get out' },
+  { keys: ['E'], label: 'Ride the KICC lift' },
+  { keys: ['PgUp', 'PgDn'], label: 'Lift: choose a floor' },
   { keys: ['C'], label: 'Crouch' },
   { keys: ['T'], label: 'Teleport / map' },
   { keys: ['V'], label: 'Cycle car engine voice' },

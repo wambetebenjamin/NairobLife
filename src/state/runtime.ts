@@ -85,6 +85,19 @@ export const runtime = {
   /** F was pressed: get into the nearest vehicle, or out of this one. Consumed by the fleet. */
   enterExit: false,
 
+  /**
+   * E was pressed: use whatever the player is standing at. Consumed by the nearest thing that
+   * answers — today that is only the KICC lift (world/KiccLiftWithPassenger.tsx), which writes
+   * back `nearLift` so the HUD knows there was something to press it for.
+   */
+  liftButton: false,
+
+  /**
+   * PageUp/PageDown: a lift floor was asked for, +1 up and −1 down, and how many times is
+   * worth knowing (two presses at the street door is still "the top"). Consumed by the lift.
+   */
+  liftFloor: 0,
+
   /** Elapsed simulation seconds for traffic signal cycles; pauses with the game. */
   trafficTime: 0,
 

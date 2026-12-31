@@ -2,13 +2,19 @@
  * The ground: one big earth-coloured plane, with roads, parks and water painted on top
  * as a single decal mesh. Phase 1 Nairobi is flat; see docs/ROADMAP.md for terrain.
  *
+ * The one part of it that is not paint is the kerb stones, which stand 0.16 m out of the street
+ * and are solid. Everything on a painted kerb — a wheel that never climbs it, a pedestrian who
+ * walks through the edge of the pavement, a car mounting the verge at a junction — reads fine in
+ * a screenshot from above, because the paint is where the stone should be. See geometry/kerbs.ts.
+ *
  * TODO(terrain): the CBD really falls about 30 m from Upper Hill down to the Nairobi
  * River. Add a heightfield (SRTM) and drape the decals over it.
  */
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, Texture, TextureLoader } from 'three'
 import { toBufferGeometry } from './geometry/toBufferGeometry'
-import { createDecalMaterial, createEarthMaterial } from './materials/groundMaterials'
+import { createDecalMaterial, createEarthMaterial, createStructureMaterial } from './materials/groundMaterials'
+import { kerbColliders } from './physics/kerbColliders'
 import { useStaticColliders } from './physics/useStaticColliders'
 import type { LoadedZone } from './zone/loadZone'
 
@@ -80,9 +86,13 @@ export function Ground({ zone }: { zone: LoadedZone }) {
   const paint = useMemo(() => createDecalMaterial(), [])
   const plane = useMemo(() => createGroundGeometry(zone.file.bounds), [zone])
   const decals = useMemo(() => toBufferGeometry(zone.geometry.ground), [zone])
+  const stones = useMemo(() => toBufferGeometry(zone.geometry.kerbs), [zone])
+  const concrete = useMemo(() => createStructureMaterial(), [])
 
   useEffect(() => () => plane.dispose(), [plane])
   useEffect(() => () => decals.dispose(), [decals])
+  useEffect(() => () => stones.dispose(), [stones])
+  useEffect(() => () => concrete.dispose(), [concrete])
   useEffect(() => {
     const target = paint.userData.drivePaving as Texture
     const loaded = new TextureLoader().load('/assets/drive/roads/sidewalk-paving.png', (source) => {
@@ -112,12 +122,16 @@ export function Ground({ zone }: { zone: LoadedZone }) {
     (rapier) => [new rapier.ColliderDesc(new rapier.HalfSpace({ x: 0, y: 1, z: 0 }))],
     [],
   )
+  // One cuboid per straight of kerb: 4k boxes for the whole CBD, and no trimesh to raycast
+  // through, which is what a wheel asking "how high is the ground here?" does every frame.
+  useStaticColliders((rapier) => kerbColliders(rapier, zone.geometry.kerbRuns), [zone])
 
   return (
     <group name="ground">
       <mesh geometry={plane} material={earth} receiveShadow />
       {/* renderOrder 1: painted after everything solid, so the depth test can sort it out. */}
       <mesh geometry={decals} material={paint} renderOrder={1} receiveShadow />
+      <mesh name="kerbs" geometry={stones} material={concrete} receiveShadow />
     </group>
   )
 }

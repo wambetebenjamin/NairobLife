@@ -2,6 +2,10 @@
  * Walks the uploaded people. Their files carry a skeleton but no walk cycle, so each limb
  * is aimed procedurally: "hang straight down, then swing about x" works the same whether
  * the model was saved with its arms out or by its sides.
+ *
+ * Which bone that aims is a lookup, not a name: the figures come from two houses of rigging, and
+ * the table of roles lives in ./rig so that a missing bone is a thing a test can say before the
+ * figure is mounted. The same file decides who is in the crowd at all, and how tall they stand.
  */
 import { useGLTF } from '@react-three/drei'
 import { useMemo } from 'react'
@@ -18,11 +22,10 @@ import {
   type Object3D,
 } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { LITE } from './parts'
+import { FIGURES, paintsOwnFace, resolveRig, RIG } from './rig'
 
-export const CHARACTERS = ['man', 'p3', 'p1', 'p2'] as const
-/** Standing height of each, in metres. */
-export const HEIGHTS = [1.76, 1.66, 1.4, 1.68]
+export { CHARACTERS, HEIGHTS } from './rig'
+export type { Rig } from './rig'
 
 /** Angles in radians. Positive swings a limb forwards; knees are positive when bent. */
 export interface Limbs {
@@ -49,7 +52,7 @@ export const STAND: Limbs = {
 }
 
 export function useCharacterSources(): Object3D[] {
-  const loaded = useGLTF(CHARACTERS.map((name) => `${LITE}${name}.glb`))
+  const loaded = useGLTF(FIGURES.map((figure) => figure.url))
   return useMemo(() => loaded.map((gltf) => gltf.scene), [loaded])
 }
 
@@ -155,79 +158,103 @@ export function createCharacter(source: Object3D, height: number): Character {
   const toRoot = new Matrix4().copy(root.matrixWorld).invert()
   const where = (o: Object3D) => o.getWorldPosition(new Vector3()).applyMatrix4(toRoot)
   const bones = new Map<string, Object3D>()
-  model.traverse((node) => bones.set(node.name, node))
-  const joint = (name: string, child?: string): Joint | undefined => {
-    const bone = bones.get(name)
+  const named: { name: string; parent?: string }[] = []
+  model.traverse((node) => {
+    if (!node.name) return
+    bones.set(node.name, node)
+    named.push({ name: node.name, parent: node.parent?.name })
+  })
+  /**
+   * The rig by role. Every figure in the game is aimed through this, so a file exported from a
+   * different house of bone names walks as soon as its roles are listed above — and one whose
+   * roles are missing stands still with sliding feet, which is the failure the checks below
+   * notice rather than a screenshot.
+   */
+  const rig = resolveRig(named)
+  const joint = (role: keyof typeof RIG, child?: keyof typeof RIG): Joint | undefined => {
+    const wanted = rig[role]
+    const bone = wanted ? bones.get(wanted) : undefined
     if (!bone) return undefined
     const restWorld = bone.getWorldQuaternion(new Quaternion())
     const hang = new Quaternion()
-    const next = child ? bones.get(child) : undefined
+    const nextName = child ? rig[child] : undefined
+    const next = nextName ? bones.get(nextName) : undefined
     if (next) hang.setFromUnitVectors(where(next).sub(where(bone)).normalize(), DOWN)
     return { bone, restWorld, hang }
   }
 
-  const hips = joint('Hips')
-  // The spine bone nearest the hips carries the whole upper body.
-  const spine = joint(
-    ['Spine02', 'Spine01', 'Spine'].find((n) => bones.get(n)?.parent === hips?.bone) ?? 'Spine',
-  )
-  const head = joint('Head')
+  const hips = joint('hips')
+  const spine = joint('spine')
+  const head = joint('head')
   const limbs = {
-    armL: joint('LeftArm', 'LeftForeArm'),
-    foreL: joint('LeftForeArm', 'LeftHand'),
-    armR: joint('RightArm', 'RightForeArm'),
-    foreR: joint('RightForeArm', 'RightHand'),
-    legL: joint('LeftUpLeg', 'LeftLeg'),
-    shinL: joint('LeftLeg', 'LeftFoot'),
-    legR: joint('RightUpLeg', 'RightLeg'),
-    shinR: joint('RightLeg', 'RightFoot'),
+    armL: joint('armL', 'elbowL'),
+    foreL: joint('elbowL', 'handL'),
+    armR: joint('armR', 'elbowR'),
+    foreR: joint('elbowR', 'handR'),
+    legL: joint('thighL', 'kneeL'),
+    shinL: joint('kneeL', 'footL'),
+    legR: joint('thighR', 'kneeR'),
+    shinR: joint('kneeR', 'footR'),
   }
-  const face = new Group()
-  face.name = 'expressive-face'
-  face.position.set(0, 0.055, 0.085)
-  const browL = new Mesh(BROW, BROW_MAT)
-  const browR = new Mesh(BROW, BROW_MAT)
-  browL.position.set(-0.026, 0.025, 0.012)
-  browR.position.set(0.026, 0.025, 0.012)
-  const mouthSmile = new Group()
-  const smileParts = [
-    [-0.012, -0.018, -0.12],
-    [0, -0.022, 0],
-    [0.012, -0.018, 0.12],
-  ] as const
-  for (const [x, y, tilt] of smileParts) {
-    const mark = new Mesh(MOUTH, MOUTH_MAT)
-    mark.position.set(x, y, 0.012)
-    mark.rotation.z = tilt
-    mark.scale.x = 1.15
-    mouthSmile.add(mark)
+  /**
+   * A figure that was made with eyes of her own is not given a second pair.
+   *
+   * Rosa ships `rosa_eyes`, `rosa_brows` and `rosa_lashes` as skinned geometry: procedural spheres
+   * added to her head would sit on top of her painted face, which is the marble-eyes bug again. So
+   * the built face is only assembled for the figures that have none, and `setExpression` is a
+   * no-op for the ones that express with their own art.
+   */
+  let setExpression: (expression: FaceExpression) => void = () => {}
+  if (!paintsOwnFace(bones.keys())) {
+    const face = new Group()
+    face.name = 'expressive-face'
+
+    face.position.set(0, 0.055, 0.085)
+    const browL = new Mesh(BROW, BROW_MAT)
+    const browR = new Mesh(BROW, BROW_MAT)
+    browL.position.set(-0.026, 0.025, 0.012)
+    browR.position.set(0.026, 0.025, 0.012)
+    const mouthSmile = new Group()
+    const smileParts = [
+      [-0.012, -0.018, -0.12],
+      [0, -0.022, 0],
+      [0.012, -0.018, 0.12],
+    ] as const
+    for (const [x, y, tilt] of smileParts) {
+      const mark = new Mesh(MOUTH, MOUTH_MAT)
+      mark.position.set(x, y, 0.012)
+      mark.rotation.z = tilt
+      mark.scale.x = 1.15
+      mouthSmile.add(mark)
+    }
+    const mouthFocused = new Mesh(new BoxGeometry(0.025, 0.0035, 0.003), MOUTH_MAT)
+    mouthFocused.position.set(0, -0.02, 0.012)
+    mouthFocused.visible = false
+    for (const side of [-1, 1]) {
+      const eye = new Mesh(EYE_WHITE, WHITE_MAT)
+      eye.name = side < 0 ? 'EyeL' : 'EyeR'
+      eye.position.set(side * 0.026, 0.006, EYE_DEPTH)
+      const iris = new Mesh(IRIS, IRIS_MAT)
+      iris.name = side < 0 ? 'IrisL' : 'IrisR'
+      iris.position.set(side * 0.026, 0.006, IRIS_DEPTH)
+      face.add(eye, iris)
+    }
+    const nose = new Mesh(NOSE, SKIN_FEATURE_MAT)
+    nose.position.set(0, -0.003, 0.02)
+    face.add(browL, browR, nose, mouthSmile, mouthFocused)
+    // A child of the head bone, so walk, run and the head's own yaw carry the face with them:
+    // nothing here has to be re-placed per animation, and nothing can drift off the skull.
+    head?.bone.add(face)
+    setExpression = (expression: FaceExpression): void => {
+      const focused = expression === 'focused'
+      browL.rotation.z = focused ? -0.22 : expression === 'smile' ? 0.06 : 0
+      browR.rotation.z = focused ? 0.22 : expression === 'smile' ? -0.06 : 0
+      mouthSmile.visible = expression === 'smile' || expression === 'neutral'
+      mouthFocused.visible = focused
+    }
+    setExpression('neutral')
   }
-  const mouthFocused = new Mesh(new BoxGeometry(0.025, 0.0035, 0.003), MOUTH_MAT)
-  mouthFocused.position.set(0, -0.02, 0.012)
-  mouthFocused.visible = false
-  for (const side of [-1, 1]) {
-    const eye = new Mesh(EYE_WHITE, WHITE_MAT)
-    eye.name = side < 0 ? 'EyeL' : 'EyeR'
-    eye.position.set(side * 0.026, 0.006, EYE_DEPTH)
-    const iris = new Mesh(IRIS, IRIS_MAT)
-    iris.name = side < 0 ? 'IrisL' : 'IrisR'
-    iris.position.set(side * 0.026, 0.006, IRIS_DEPTH)
-    face.add(eye, iris)
-  }
-  const nose = new Mesh(NOSE, SKIN_FEATURE_MAT)
-  nose.position.set(0, -0.003, 0.02)
-  face.add(browL, browR, nose, mouthSmile, mouthFocused)
-  // A child of the head bone, so walk, run and the head's own yaw carry the face with them:
-  // nothing here has to be re-placed per animation, and nothing can drift off the skull.
-  head?.bone.add(face)
-  const setExpression = (expression: FaceExpression) => {
-    const focused = expression === 'focused'
-    browL.rotation.z = focused ? -0.22 : expression === 'smile' ? 0.06 : 0
-    browR.rotation.z = focused ? 0.22 : expression === 'smile' ? -0.06 : 0
-    mouthSmile.visible = expression === 'smile' || expression === 'neutral'
-    mouthFocused.visible = focused
-  }
-  setExpression('neutral')
+
   const hipsRest = hips?.bone.position.clone()
   const hipsUp = hips
     ? new Vector3(0, 1, 0)

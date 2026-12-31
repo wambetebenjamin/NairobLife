@@ -3,6 +3,14 @@ import type { VehicleKind } from '../config/vehicles'
 
 const RIGHT = -Math.PI / 2
 
+/**
+ * A quarter-turn the other way, for a model drawn with its nose along −x: `toParts` asks `yaw`
+ * to bring the front round to +z, which is what stands the uploaded bodas up. Which end is the
+ * front is in the file itself — the widest, highest cluster of vertices, the bars and mirrors,
+ * sits against the −x wheel, and the tail tapers away from it at +x.
+ */
+const NOSE_ON_MINUS_X = Math.PI / 2
+
 export interface FleetModel {
   name: string
   kind: VehicleKind
@@ -46,8 +54,8 @@ export const FLEET_MODELS: readonly FleetModel[] = [
   { name: 'police_lc76', kind: 'car', weight: 2, scale: 1.08 },
   { name: 'police_forester', kind: 'car', weight: 2 },
   { name: 'police_dci', kind: 'car', weight: 1 },
-  { name: 'bike_a', kind: 'boda', weight: 2 },
-  { name: 'bike_b', kind: 'boda', weight: 1 },
+  { name: 'bike_a', kind: 'boda', yaw: NOSE_ON_MINUS_X, weight: 2 },
+  { name: 'bike_b', kind: 'boda', yaw: NOSE_ON_MINUS_X, weight: 1 },
   { name: 'matatu_a', kind: 'matatu', weight: 1 },
   { name: 'matatu_b', kind: 'matatu', weight: 1 },
   { name: 'white', kind: 'matatu', yaw: RIGHT, weight: 1 },
