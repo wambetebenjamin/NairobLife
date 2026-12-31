@@ -18,16 +18,18 @@ import { useEffect, useMemo, useRef } from 'react'
 import {
   BoxGeometry,
   CircleGeometry,
+  Mesh,
+  type Material,
   MeshBasicMaterial,
   MeshLambertMaterial,
   type Group,
-  type Mesh,
 } from 'three'
 import { PLAYER } from '../config/game'
 import { VEHICLES } from '../config/vehicles'
 import { clamp, damp, lerp } from '../core/math'
 import { useGame, useQuality } from '../state/gameStore'
 import { runtime } from '../state/runtime'
+import { createCharacter, HEIGHTS, STAND, useCharacterSources } from '../assets3d/character'
 import { CROUCH_DROP } from './rig'
 import { applyVehiclePose } from '../vehicles/view/vehiclePose'
 
@@ -52,9 +54,9 @@ const COLOURS = {
   hair: '#17110d',
   helmet: '#e8b714',
   // A Harambee Stars-red hoodie over dark jeans and white trainers.
-  top: '#c62828',
-  trim: '#f2f2f2',
-  legs: '#22303f',
+  top: '#ff3b30',
+  trim: '#f8fafc',
+  legs: '#28527a',
   shoes: '#eeeeee',
   sole: '#2a2a2a',
 }
@@ -63,6 +65,8 @@ export function PlayerModel() {
   const quality = useQuality()
   const firstPerson = useGame((state) => state.settings.cameraMode === 'first')
 
+  const sources = useCharacterSources()
+  const man = useMemo(() => createCharacter(sources[0], HEIGHTS[0]), [sources])
   const root = useRef<Group>(null)
   const hips = useRef<Group>(null)
   const torso = useRef<Group>(null)
@@ -112,31 +116,39 @@ export function PlayerModel() {
 
   // In first person the body must not block the view, but it should still cast a shadow:
   // skip drawing its colour and depth, and the shadow pass carries on regardless.
+  // In first person the body must not block the view, but it should still cast a shadow.
+  // The materials are copied first, because the pedestrians share the originals.
   useEffect(() => {
-    for (const m of [
-      assets.skin,
-      assets.hair,
-      assets.helmet,
-      assets.top,
-      assets.trim,
-      assets.legs,
-      assets.shoes,
-      assets.sole,
-    ]) {
-      m.colorWrite = !firstPerson
-      m.depthWrite = !firstPerson
-    }
-  }, [assets, firstPerson])
+    man.root.traverse((node) => {
+      if (node instanceof Mesh) node.frustumCulled = false
+      if (!(node instanceof Mesh)) return
+      const material = (node.userData.own ??= (node.material as Material).clone()) as Material
+      node.material = material
+      material.colorWrite = !firstPerson
+      material.depthWrite = !firstPerson
+    })
+  }, [man, firstPerson])
 
   /** Animation state, smoothed between frames. */
   const anim = useRef({ phase: 0, crouch: 0, air: 0, move: 0, run: 0, ride: 0, time: 0 }).current
+  const combat = useRef<{ move: 'punch' | 'kick' | null; elapsed: number; hitSent: boolean }>({ move: null, elapsed: 0, hitSent: false })
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || useGame.getState().phase !== 'playing' || runtime.driving >= 0 || runtime.ride || runtime.flight) return
+      if (event.code === 'KeyJ') combat.current = { move: 'punch', elapsed: 0, hitSent: false }
+      if (event.code === 'KeyK') combat.current = { move: 'kick', elapsed: 0, hitSent: false }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   useFrame((_, delta) => {
     const p = runtime.player
     const dt = Math.min(delta, 0.05)
     if (!root.current || !hips.current || !torso.current) return
 
-    if (runtime.ride) {
+    if (runtime.ride || runtime.flight) {
       root.current.visible = false
       return
     }
@@ -155,7 +167,7 @@ export function PlayerModel() {
       // inherit any squash from up here as a stretched arm or a flattened head.
       applyVehiclePose(root.current, vehicle, vehicle.roll)
     } else {
-      root.current.position.set(p.x, p.y, p.z)
+      root.current.position.set(p.x, Math.max(0.05, p.y), p.z)
       root.current.rotation.set(0, p.yaw, 0, 'YXZ')
     }
     // Hide the figure when the third-person camera is squeezed right up against it.
@@ -187,11 +199,13 @@ export function PlayerModel() {
 
     // ---- legs: thighs swing opposite each other; a knee bends while its leg comes forward
     const swing = (0.5 + 0.38 * run) * move * (1 - 0.45 * crouch)
-    const kneeLift = (1.0 + 0.6 * run) * move
     let thighL = swing * sin
     let thighR = -swing * sin
-    let kneeL = -(0.12 * move + kneeLift * Math.max(0, cos))
-    let kneeR = -(0.12 * move + kneeLift * Math.max(0, -cos))
+    // Knees flex while each foot swings through; retain a small bend so the legs
+    // don't lock straight at the ends of the stride. Blend the bend out when stopped.
+    const kneeFlex = 0.65 + 0.5 * run
+    let kneeL = -Math.max(0.05, cos * kneeFlex) * move
+    let kneeR = -Math.max(0.05, -cos * kneeFlex) * move
 
     // ---- crouch: sit into the legs
     thighL += 1.0 * crouch
@@ -213,7 +227,7 @@ export function PlayerModel() {
     shinR.current!.rotation.x = lerp(kneeR, RIDE.knee, ride)
 
     // ---- hips: bounce twice per stride, drop when crouching; on a saddle, sit on it
-    const bounce = Math.abs(cos) * 0.035 * move
+    const bounce = Math.abs(sin) * 0.045 * move
     const breathe = Math.sin(anim.time * 1.7) * 0.004 * (1 - move)
     const standing = HIP_HEIGHT - CROUCH_DROP * crouch - THIGH * 0.04 * move + bounce + breathe
     hips.current.position.y = lerp(standing, seat ? seat[0] : standing, ride)
@@ -222,7 +236,7 @@ export function PlayerModel() {
 
     // ---- torso: lean into a run, fold in a crouch, twist against the legs
     torso.current.rotation.x = lerp(
-      -(0.05 * move + 0.2 * run + 0.5 * crouch) + 0.1 * air,
+      -(0.08 * move + 0.14 * run + 0.5 * crouch) + 0.1 * air,
       RIDE.torso,
       ride,
     )
@@ -243,145 +257,87 @@ export function PlayerModel() {
     const armOut = lerp(0.06 + 0.35 * air + 1.5 * falling, RIDE.armOut, ride)
     armL.current!.rotation.z = -armOut
     armR.current!.rotation.z = armOut
-    const elbow = lerp(0.18 + 0.45 * move + 0.75 * run + 0.5 * crouch, RIDE.elbow, ride)
+    // This rig's positive forearm angle flexes the elbow toward the chest.
+    const elbow = lerp(0.35 * move + 0.8 * run + 0.35 * crouch, RIDE.elbow, ride)
     foreL.current!.rotation.x = elbow + 0.25 * armSwing * Math.max(0, -sin)
     foreR.current!.rotation.x = elbow + 0.25 * armSwing * Math.max(0, sin)
 
+    // Quick upper-body strikes. These are pose-only and never replace the project’s
+    // camera-relative movement or collision controller.
+    const attack = combat.current
+    const duration = attack.move === 'kick' ? 0.62 : 0.42
+    const attackPower = attack.move ? Math.sin(Math.PI * clamp(attack.elapsed / duration, 0, 1)) : 0
+    if (attack.move) {
+      if (!attack.hitSent && attack.elapsed >= (attack.move === 'kick' ? 0.16 : 0.11)) {
+        runtime.strike = {
+          id: runtime.strike.id + 1,
+          kind: attack.move,
+          x: p.x,
+          z: p.z,
+          yaw: p.yaw,
+          expiresAt: performance.now() + 180,
+        }
+        attack.hitSent = true
+      }
+      attack.elapsed += dt
+      if (attack.elapsed >= duration) combat.current = { move: null, elapsed: 0, hitSent: false }
+      torso.current.rotation.y += (attack.move === 'punch' ? -0.22 : -0.12) * attackPower
+      if (attack.move === 'punch') {
+        armR.current!.rotation.x = lerp(armR.current!.rotation.x, -1.75, attackPower)
+        foreR.current!.rotation.x = lerp(foreR.current!.rotation.x, 0.24, attackPower)
+      } else {
+        legR.current!.rotation.x = lerp(legR.current!.rotation.x, 2.15, attackPower)
+        shinR.current!.rotation.x = lerp(shinR.current!.rotation.x, 0.55, attackPower)
+      }
+    }
+
     // The vehicle brings its own shade.
     if (blob.current) blob.current.visible = p.grounded && !seat
+
+    // Hand the finished pose to the character mesh.
+    man.pose(
+      {
+        ...STAND,
+        lean: torso.current.rotation.x,
+        twist: torso.current.rotation.y,
+        head: head.current?.rotation.x ?? 0,
+        armL: armL.current?.rotation.x ?? 0,
+        armR: armR.current?.rotation.x ?? 0,
+        elbowL: foreL.current?.rotation.x ?? 0,
+        elbowR: foreR.current?.rotation.x ?? 0,
+        legL: legL.current?.rotation.x ?? 0,
+        legR: legR.current?.rotation.x ?? 0,
+        kneeL: -(shinL.current?.rotation.x ?? 0),
+        kneeR: -(shinR.current?.rotation.x ?? 0),
+        splay: legR.current?.rotation.z ?? 0,
+      },
+      hips.current.position.y - HIP_HEIGHT,
+    )
   })
 
-  const { box } = assets
   return (
     <group ref={root}>
-      <group ref={hips} position-y={HIP_HEIGHT}>
-        <mesh
-          geometry={box}
-          material={assets.legs}
-          position={[0, 0.02, 0]}
-          scale={[0.34, 0.18, 0.2]}
-          castShadow
-        />
-
+      {/* The pose maths above writes to these stand-ins; the uploaded man copies them. */}
+      <group ref={hips}>
         <group ref={torso}>
-          <mesh
-            geometry={box}
-            material={assets.top}
-            position={[0, 0.34, 0]}
-            scale={[0.42, 0.5, 0.23]}
-            castShadow
-          />
-          {/* hood, bunched at the back of the neck */}
-          <mesh
-            geometry={box}
-            material={assets.top}
-            position={[0, 0.6, 0.1]}
-            scale={[0.3, 0.14, 0.12]}
-            castShadow
-          />
-          {/* a stripe across the chest */}
-          <mesh
-            geometry={box}
-            material={assets.trim}
-            position={[0, 0.42, -0.005]}
-            scale={[0.425, 0.05, 0.235]}
-          />
-
-          <group ref={head} position={[0, 0.62, 0]}>
-            <mesh
-              geometry={box}
-              material={assets.skin}
-              position={[0, 0.03, 0]}
-              scale={[0.1, 0.08, 0.1]}
-            />
-            <mesh
-              geometry={box}
-              material={assets.skin}
-              position={[0, 0.17, -0.01]}
-              scale={[0.22, 0.24, 0.23]}
-              castShadow
-            />
-            <mesh
-              geometry={box}
-              material={assets.hair}
-              position={[0, 0.27, 0.005]}
-              scale={[0.235, 0.09, 0.25]}
-              castShadow
-            />
-            {/* Worn on a boda boda only. */}
-            <mesh
-              ref={helmet}
-              geometry={box}
-              material={assets.helmet}
-              position={[0, 0.215, 0.015]}
-              scale={[0.27, 0.22, 0.29]}
-              visible={false}
-              castShadow
-            />
+          <group ref={head}>
+            <mesh ref={helmet} geometry={assets.box} material={assets.helmet} visible={false} />
           </group>
-
-          {[-1, 1].map((side) => (
-            <group key={side} ref={side < 0 ? armL : armR} position={[side * 0.265, 0.53, 0]}>
-              <mesh
-                geometry={box}
-                material={assets.top}
-                position={[0, -0.14, 0]}
-                scale={[0.11, 0.32, 0.12]}
-                castShadow
-              />
-              <group ref={side < 0 ? foreL : foreR} position={[0, -0.29, 0]}>
-                <mesh
-                  geometry={box}
-                  material={assets.top}
-                  position={[0, -0.12, 0]}
-                  scale={[0.1, 0.26, 0.105]}
-                  castShadow
-                />
-                <mesh
-                  geometry={box}
-                  material={assets.skin}
-                  position={[0, -0.29, 0]}
-                  scale={[0.085, 0.1, 0.09]}
-                />
-              </group>
-            </group>
-          ))}
+          <group ref={armL}>
+            <group ref={foreL} />
+          </group>
+          <group ref={armR}>
+            <group ref={foreR} />
+          </group>
         </group>
-
-        {[-1, 1].map((side) => (
-          <group key={side} ref={side < 0 ? legL : legR} position={[side * 0.1, 0, 0]}>
-            <mesh
-              geometry={box}
-              material={assets.legs}
-              position={[0, -THIGH / 2, 0]}
-              scale={[0.155, THIGH + 0.04, 0.17]}
-              castShadow
-            />
-            <group ref={side < 0 ? shinL : shinR} position={[0, -THIGH, 0]}>
-              <mesh
-                geometry={box}
-                material={assets.legs}
-                position={[0, -0.2, 0]}
-                scale={[0.13, 0.42, 0.145]}
-                castShadow
-              />
-              <mesh
-                geometry={box}
-                material={assets.shoes}
-                position={[0, -0.425, -0.045]}
-                scale={[0.14, 0.075, 0.28]}
-                castShadow
-              />
-              <mesh
-                geometry={box}
-                material={assets.sole}
-                position={[0, -0.468, -0.045]}
-                scale={[0.145, 0.025, 0.285]}
-              />
-            </group>
-          </group>
-        ))}
+        <group ref={legL}>
+          <group ref={shinL} />
+        </group>
+        <group ref={legR}>
+          <group ref={shinR} />
+        </group>
       </group>
+      <primitive object={man.root} />
 
       {/* With shadow maps off, a soft blob under the feet still pins the figure to the ground. */}
       {quality === 'low' && (

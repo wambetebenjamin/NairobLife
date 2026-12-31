@@ -96,6 +96,11 @@ export function applyVolumes(): void {
   master.gain.setTargetAtTime(target, context.currentTime, 0.08)
 }
 
+/** Where other sounds plug in, once the player's first click has started audio. */
+export function audioOutput(): { context: AudioContext; out: GainNode } | null {
+  return context && master ? { context, out: master } : null
+}
+
 /** Browsers suspend audio when a tab is hidden; wake it when the player comes back. */
 export function resumeAudio(): void {
   if (context?.state === 'suspended') void context.resume()

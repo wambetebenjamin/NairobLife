@@ -15,7 +15,13 @@ import { compassPoint, createProjection, formatLatLon, yawToBearingDeg } from '.
 import {
   cycleHaze,
   cycleQuality,
+  cycleCarEngineVoice,
+  toggleNairobiStreetAudio,
   cycleWeather,
+  boardNganya,
+  toggleNganyaMusic,
+  toggleDroneTour,
+  toggleNight,
   openTeleport,
   pauseGame,
   shiftTime,
@@ -23,6 +29,14 @@ import {
   toggleFullscreen,
 } from '../game/actions'
 import { useGame, type VehicleTag } from '../state/gameStore'
+import { createFootRoute, type FootRoute } from '../game/footRoute'
+import { buildRoadGraph } from '../vehicles/traffic/graph'
+import {
+  CITY_STOP_WORLD,
+  STOP_RADIUS_METRES,
+  cityStopNavigation,
+  useCityChallenge,
+} from '../game/cityChallenge'
 import { runtime } from '../state/runtime'
 import { OSM_ATTRIBUTION } from '../world/zone/format'
 import { formatClock, sunAngle } from '../world/environment/skyModel'
@@ -70,8 +84,15 @@ export function Hud() {
   const teleportOpen = useGame((state) => state.teleportOpen)
   const driving = useGame((state) => state.driving)
   const ride = useGame((state) => state.ride)
+  const nganyaMusic = useGame((state) => state.nganyaMusic)
+  const carVoice = useGame((state) => state.carVoice)
+  const streetAudioEnabled = useGame((state) => state.streetAudioEnabled)
+  const droneTourActive = useGame((state) => state.droneTourActive)
   const nearVehicle = useGame((state) => state.nearVehicle)
-  const nearLift = useGame((state) => state.nearLift)
+  const tourActive = useCityChallenge((state) => state.active)
+  const tourNextStop = useCityChallenge((state) => state.nextStop)
+  const tourGuidance = useCityChallenge((state) => state.guidance)
+  const tourTarget = tourActive ? CITY_STOP_WORLD[tourNextStop] : undefined
   const map = useMemo(
     () => (zone ? getMapImage(zone.file, colourBlindMap) : null),
     [zone, colourBlindMap],
@@ -138,21 +159,29 @@ export function Hud() {
         <ToolButton label={hazeLabel} hotkey="L" onClick={cycleHaze} title={t('haze')} />
         <ToolButton
           label={<RainIcon />}
-          hotkey="N"
+          hotkey="Y"
           onClick={cycleWeather}
           title={`${t('weather')}: ${weatherLabel}`}
         />
+        <ToolButton label={sample.night ? 'Day' : 'Night'} hotkey="N" onClick={toggleNight} title="Toggle day and night" />
         <ToolButton label={t('teleport')} hotkey="T" onClick={openTeleport} accent />
-        <ToolButton label="Cam" hotkey="V" onClick={toggleCamera} title="Camera" />
-        <ToolButton label="GFX" hotkey="G" onClick={cycleQuality} title={t('quality')} />
+        <ToolButton label={carVoice === 'OFF' ? 'Voice off' : carVoice === 'SUBARU_BOXER' ? 'Boxer' : 'Police V8'} hotkey="V" onClick={cycleCarEngineVoice} title="Cycle Subaru / Police engine sound" />
+        <ToolButton label={streetAudioEnabled ? 'Street audio on' : 'Street audio off'} hotkey="X" onClick={toggleNairobiStreetAudio} title="Toggle Nairobi street ambience and conductor calls" />
+        <ToolButton label="Cam" hotkey="B" onClick={toggleCamera} title="Camera" />
+        <ToolButton label="Nganya" hotkey="G" onClick={boardNganya} title="Board or leave a Nganya ride" />
+        <ToolButton label={droneTourActive ? 'Stop tour' : 'Drone'} hotkey="P" onClick={toggleDroneTour} title="Optional Nairobi drone tour" />
+        {ride && <ToolButton label={nganyaMusic ? 'Bass' : 'Mute'} hotkey="M" onClick={toggleNganyaMusic} title="Toggle Nganya bass" />}
+        <ToolButton label="GFX" hotkey="O" onClick={cycleQuality} title={t('quality')} />
         <ToolButton
           label={<FullscreenIcon />}
-          hotkey="K"
+          hotkey="U"
           onClick={toggleFullscreen}
           title="Fullscreen"
         />
         <ToolButton label={<PauseIcon />} hotkey="Esc" onClick={pauseGame} title="Pause" />
       </div>
+
+      <CityTourPanel />
 
       {!touch && !pointerLocked && !teleportOpen && !ride && (
         <div className="hud__click">{t('clickToPlay')}</div>
@@ -163,7 +192,12 @@ export function Hud() {
           <strong>{sample.street || sample.place}</strong>
           {sample.street && <span>{sample.place}</span>}
         </div>
-        <Minimap map={map} size={touch ? 124 : 176} />
+        <Minimap
+          map={map}
+          size={touch ? 124 : 176}
+          target={tourTarget}
+          route={tourGuidance?.points}
+        />
       </div>
 
       {/* On touch screens the same offer is a button under the thumb (TouchControls). */}
@@ -172,24 +206,6 @@ export function Hud() {
           <kbd>F</kbd>
           <span>{t(nearVehicle.kind === 'boda' ? 'ride' : 'drive')}</span>
           <VehicleName vehicle={nearVehicle} />
-        </div>
-      )}
-
-      {/* The lift's offer, in the same slot and the same shape, one line higher so the two
-          can be on screen together at KICC's door: a matatu parked by the entrance is exactly
-          the moment both keys are live. While riding, the pill becomes the floor readout the
-          car's own panel would show, and the key only appears when there is something to do. */}
-      {nearLift && !driving && !ride && !touch && (
-        <div className="hud__prompt hud__prompt--lift">
-          {(!nearLift.riding || nearLift.open) && (
-            <>
-              <kbd>E</kbd>
-              <span>{t(nearLift.riding ? 'liftOut' : 'lift')}</span>
-            </>
-          )}
-          <span className="hud__prompt-floor">
-            {t('liftFloor')} {nearLift.floor}/{nearLift.floors}
-          </span>
         </div>
       )}
 
@@ -227,7 +243,6 @@ export function Hud() {
           {OSM_ATTRIBUTION}
         </div>
       </div>
-
     </div>
   )
 }
@@ -236,6 +251,88 @@ export function Hud() {
  * "Matatu · Githurai 45", "Nganya Moto · City Square": what the vehicle is, what it is
  * called if it has a name and, if the map says, where it runs.
  */
+function CityTourPanel() {
+  const t = useT()
+  const active = useCityChallenge((state) => state.active)
+  const nextStop = useCityChallenge((state) => state.nextStop)
+  const completedTours = useCityChallenge((state) => state.completedTours)
+  const start = useCityChallenge((state) => state.start)
+  const abandon = useCityChallenge((state) => state.abandon)
+  const arrive = useCityChallenge((state) => state.arrive)
+  const setGuidance = useCityChallenge((state) => state.setGuidance)
+  const guidance = useCityChallenge((state) => state.guidance)
+  const zone = useGame((state) => state.zone)
+  const toast = useGame((state) => state.toast)
+  const target = CITY_STOP_WORLD[nextStop]
+  const routePlanner = useMemo(() => {
+    if (!active || !zone || zone.id !== 'nairobi-cbd' || !target) return null
+    const graph = buildRoadGraph(zone.file, (x, z) => zone.index.buildingAt(x, z))
+    return createFootRoute(graph, target)
+  }, [active, zone, target])
+
+  useEffect(() => {
+    if (!active || zone?.id !== 'nairobi-cbd') {
+      setGuidance(null)
+      return
+    }
+    const update = () => {
+      const target = CITY_STOP_WORLD[nextStop]
+      if (!target) return
+      const { x, z } = runtime.player
+      const nav: FootRoute = routePlanner?.({ x, z }) ?? {
+        ...cityStopNavigation({ x, z }, target),
+        points: [{ x, z }, target],
+      }
+      setGuidance(nav)
+      if (nav.distance > STOP_RADIUS_METRES) return
+      const finalStop = nextStop === CITY_STOP_WORLD.length - 1
+      arrive()
+      toast(finalStop ? t('cityTourComplete') : `${t('cityTourReached')}: ${target.name}`)
+    }
+    update()
+    const timer = window.setInterval(update, 300)
+    return () => window.clearInterval(timer)
+  }, [active, nextStop, zone?.id, arrive, toast, t, routePlanner, setGuidance])
+  return (
+    <section className="city-tour" aria-label={t('cityTour')}>
+      <div className="city-tour__top">
+        <div>
+          <span className="city-tour__eyebrow">{t('cityTourEyebrow')}</span>
+          <strong>{t('cityTour')}</strong>
+        </div>
+        <span className="city-tour__stamps" title={t('cityTourSaved')}>
+          {completedTours}
+        </span>
+      </div>
+      {active ? (
+        <>
+          <p>
+            {t('cityTourNext')} <b>{target?.name}</b>
+          </p>
+          <small>
+            {guidance
+              ? `${Math.round(guidance.distance)} m · ${compassPoint(guidance.bearing)} ${Math.round(guidance.bearing)}°`
+              : t('cityTourFinding')}
+            {' · '}
+            {t('cityTourWithin')} {STOP_RADIUS_METRES} m · {nextStop + 1} of{' '}
+            {CITY_STOP_WORLD.length}
+          </small>
+          <button type="button" onClick={abandon}>
+            {t('cityTourEnd')}
+          </button>
+        </>
+      ) : (
+        <>
+          <p>{t('cityTourDescription')}</p>
+          <button type="button" onClick={start}>
+            {t('cityTourStart')}
+          </button>
+        </>
+      )}
+    </section>
+  )
+}
+
 function VehicleName({ vehicle }: { vehicle: VehicleTag }) {
   const t = useT()
   return (

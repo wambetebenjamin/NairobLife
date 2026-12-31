@@ -40,6 +40,8 @@ export interface WalkingPath {
   seed: number
   /** Idle briefly at the end of a walking segment. */
   pause?: number
+  /** Distinct street-life action assigned near real stages and kiosk/shop frontages. */
+  role?: 'hailer' | 'vendor' | 'pair'
   /** What this person is doing. Absent means 'walk'. */
   activity?: Activity
   /** Where the person stands when not walking — the stage or the kerb. */
@@ -491,7 +493,7 @@ export function planPedestrians(
   index: ZoneIndex,
   trees: Float32Array,
   start: { x: number; z: number; yaw?: number },
-  limit = 300,
+  limit = 480,
 ): WalkingPath[] {
   const trunks = new SpatialGrid<[number, number, number]>(20)
   for (let i = 0; i < trees.length; i += TREE_STRIDE) {
@@ -556,19 +558,15 @@ export function planPedestrians(
             }
           }
           if (!valid) continue
-          // Most of the crowd gets to turn a corner. A route is chained along the street's
-          // own vertices -- forward or back, whichever way this person happens to be heading
-          // -- and thrown away again if any step of it leaves the pavement, so a bend that
-          // cuts through a building or a trunk simply produces a shorter beat instead. Runners
-          // keep their straight lane: a jog around a corner is a jog interrupted.
-          // Most of the crowd gets to turn a corner. The route is chained along the street's
-          // own corners, and thrown away again if any step of it leaves the pavement, so a bend
-          // that cuts through a building or a trunk simply produces a shorter beat instead.
-          // Runners keep their straight lane: a jog around a corner is a jog interrupted. Only
-          // half the crowd is asked, because the search is not free and the map only has room
-          // for so many legal turns in any case -- a fifth of the crowd turning corners is what
-          // the pavement can be made to show, and a fifth of the walk candidates finds one.
-          if (activity === 'walk' && hash01(id, 12) < 0.5) {
+          // Some of the crowd gets to turn a corner. The route is chained along the street's own
+          // corners -- forward or back, whichever way this person happens to be heading -- and
+          // thrown away again if any step of it leaves the pavement, so a bend that cuts through
+          // a building or a trunk simply produces a shorter beat instead. Runners keep their
+          // straight lane: a jog around a corner is a jog interrupted. Only seven candidates in
+          // ten are asked, because the search is not free and the map has room for only so many
+          // legal turns anyway: nine percent of the crowd ends up rounding a corner, which is
+          // what this pavement data can be made to show.
+          if (activity === 'walk' && hash01(id, 12) < 0.7) {
             const offset = road.w / 2 + pavement * 0.55
             const reach = 26 + hash01(id, 14) * 46
             const chain = streetCorners(
@@ -663,7 +661,75 @@ export function planPedestrians(
     .slice(0, Math.round(limit * CORNERS))
   turning.forEach((p) => used.add(p))
   const remainder = candidates.filter((p) => !used.has(p)).sort((a, b) => score(a) - score(b))
-  return [...plaza, ...nearby, ...busy, ...turning, ...remainder].slice(0, Math.max(0, limit))
+  const selected = [...plaza, ...nearby, ...busy, ...turning, ...remainder].slice(
+    0,
+    Math.max(0, limit),
+  )
+  // What the crowd is *doing*, on top of where it walks. A stage is where a hailer stands and a
+  // named shop frontage is where a vendor works, and a walker with a companion is a pair: three
+  // things a Nairobi pavement actually shows, none of which needs a new route -- only a reason
+  // to stand still or to walk two abreast.
+  const stages = zone.pois
+    .filter((poi) => poi.k === 'stage')
+    .map((poi) => ({ x: poi.x / zone.q, z: poi.z / zone.q }))
+  const businesses = zone.buildings
+    .filter(
+      (building) =>
+        /m[- ]?pesa|kiosk|shop|market/i.test(building.n ?? '') && building.p.length >= 6,
+    )
+    .map((building) => {
+      let x = 0
+      let z = 0
+      for (let i = 0; i < building.p.length; i += 2) {
+        x += building.p[i] / zone.q
+        z += building.p[i + 1] / zone.q
+      }
+      const count = building.p.length / 2
+      return { x: x / count, z: z / count }
+    })
+  const social: WalkingPath[] = []
+  let companionSeed = seed + 10000
+  for (const path of selected) {
+    const x = (path.ax + path.bx) / 2
+    const z = (path.az + path.bz) / 2
+    const nearStage = stages.some((stage) => Math.hypot(stage.x - x, stage.z - z) < 24)
+    const nearBusiness = businesses.some((shop) => Math.hypot(shop.x - x, shop.z - z) < 24)
+    const role: WalkingPath['role'] =
+      nearStage && hash01(path.seed, 141) < 0.22
+        ? 'hailer'
+        : nearBusiness && hash01(path.seed, 142) < 0.28
+          ? 'vendor'
+          : hash01(path.seed, 143) < 0.08
+            ? 'pair'
+            : undefined
+    const tagged = role ? { ...path, role } : path
+    social.push(tagged)
+
+    // A synchronized, parallel route turns some walkers into visible pairs while staying
+    // inside the same clear sidewalk corridor and the existing pedestrian budget.
+    if (role !== 'pair' || social.length >= limit || path.activity !== 'walk') continue
+    const dx = path.bx - path.ax
+    const dz = path.bz - path.az
+    const length = Math.hypot(dx, dz) || 1
+    const ox = (dz / length) * 0.72
+    const oz = (-dx / length) * 0.72
+    // The companion walks the same corners, a shoulder's width to one side. Copying the waypoints
+    // rather than sharing them matters: two people who turn the same corner have to each have a
+    // route of their own, or one of them walks the other's line and the pair drifts apart at the
+    // turn -- or, if the offset line is not clear, straight through a wall.
+    const partner: WalkingPath = {
+      ...path,
+      ax: path.ax + ox,
+      az: path.az + oz,
+      bx: path.bx + ox,
+      bz: path.bz + oz,
+      via: path.via?.map((corner) => ({ x: corner.x + ox, z: corner.z + oz })),
+      seed: companionSeed++,
+      role: 'pair',
+    }
+    if (routeClear(routePoints(partner), clear)) social.push(partner)
+  }
+  return social.slice(0, Math.max(0, limit))
 }
 
 /** Mapped stage points and named market areas used to bias the pavement crowd. */
@@ -707,6 +773,17 @@ export function pedestrianPose(path: WalkingPath, seconds: number) {
     const dz = path.bz - path.az
     return { x: at.x, z: at.z, yaw: Math.atan2(-dx, -dz), walking: false, speed: 0 }
   }
+
+  // A hailer and a vendor are not travelling at all: they stand at their stage or their frontage
+  // and do something with their arms. `speed` is zero because there is no ground going past.
+  if (path.role === 'hailer' || path.role === 'vendor')
+    return {
+      x: (path.ax + path.bx) / 2,
+      z: (path.az + path.bz) / 2,
+      yaw: Math.atan2(-(path.bx - path.ax), -(path.bz - path.az)),
+      walking: false,
+      speed: 0,
+    }
 
   const travel = path.length / path.speed
   const pause = path.pause ?? 0

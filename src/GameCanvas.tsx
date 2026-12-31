@@ -13,8 +13,8 @@
  */
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
-import { Suspense, useEffect, useMemo, useRef } from 'react'
-import { NeutralToneMapping } from 'three'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { ACESFilmicToneMapping } from 'three'
 import { CAMERA, PLAYER, START_LANDMARK } from './config/game'
 import { getLandmark } from './config/landmarks'
 import { translate } from './config/strings'
@@ -38,12 +38,14 @@ import { Environment } from './world/environment/Environment'
 import { StepClock } from './world/physics/StepClock'
 import { GamepadPump } from './input/gamepadPump'
 import { CitySound } from './game/CitySound'
+import { useCarEngineVoices } from './audio/useCarEngineVoices'
+import { useNairobiStreetAudio } from './audio/useNairobiStreetAudio'
 import { Pedestrians } from './world/pedestrians/Pedestrians'
 import { StreetFurniture } from './world/furniture/StreetFurniture'
 import type { LoadedZone } from './world/zone/loadZone'
 
 /** Upper limit on device pixel ratio: the single biggest lever on GPU cost. */
-const MAX_DPR: Record<Exclude<Quality, 'auto'>, number> = { high: 1.75, medium: 1.25, low: 1 }
+const MAX_DPR: Record<Exclude<Quality, 'auto'>, number> = { high: 2, medium: 1.5, low: 1 }
 
 const PHYSICS_STEP = 1 / 60
 
@@ -55,6 +57,31 @@ const SLOW_FPS = 30
 const FPS_WINDOW_SECONDS = 2
 
 export function GameCanvas({ zone }: { zone: LoadedZone }) {
+  const carVoice = useGame((state) => state.carVoice)
+  const phase = useGame((state) => state.phase)
+  const started = phase !== 'menu'
+  const streetAudioEnabled = useGame((state) => state.streetAudioEnabled)
+  const muted = useGame((state) => state.settings.muted)
+  const volume = useGame((state) => state.settings.volume)
+  const driving = useGame((state) => state.driving)
+  const guidedRide = useGame((state) => state.ride)
+  const [nearStage, setNearStage] = useState(false)
+  useCarEngineVoices(started ? carVoice : 'OFF')
+  useEffect(() => {
+    const stages = zone.file.pois.filter((poi) => poi.k === 'stage').map((poi) => ({ x: poi.x / zone.file.q, z: poi.z / zone.file.q }))
+    const sample = () => {
+      const p = runtime.player
+      setNearStage(stages.some((stage) => Math.hypot(p.x - stage.x, p.z - stage.z) < 65))
+    }
+    sample()
+    const timer = window.setInterval(sample, 900)
+    return () => window.clearInterval(timer)
+  }, [zone])
+  useNairobiStreetAudio({
+    enabled: started && streetAudioEnabled && !muted && volume > 0,
+    isNearStageOrNganya: nearStage || guidedRide !== null || driving?.kind === 'nganya',
+    volume,
+  })
   const quality = useQuality()
   const paused = useGame((state) => state.phase === 'paused')
   // Antialiasing can only be chosen when the WebGL context is created.
@@ -76,11 +103,11 @@ export function GameCanvas({ zone }: { zone: LoadedZone }) {
   return (
     <Canvas
       className="game-canvas"
-      shadows="percentage"
+      shadows="soft"
       dpr={Math.min(window.devicePixelRatio || 1, MAX_DPR[quality])}
       // A paused game is a still picture: stop rendering and let the laptop fan rest.
       frameloop={paused ? 'demand' : 'always'}
-      gl={{ antialias, powerPreference: 'high-performance', toneMapping: NeutralToneMapping }}
+      gl={{ antialias, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
       camera={{ fov: CAMERA.fov, near: CAMERA.near, far: CAMERA.far, position: [-520, 150, 210] }}
     >
       <Bindings />
@@ -96,12 +123,14 @@ export function GameCanvas({ zone }: { zone: LoadedZone }) {
           <StepClock />
           {/* Polls a controller before anything reads input; runs at -60, ahead of physics. */}
           <GamepadPump />
-          <World zone={zone} />
-          <StreetFurniture zone={zone} />
-          <Pedestrians zone={zone} start={start} />
-          <Vehicles placements={placements} />
-          <Traffic zone={zone} start={start} />
-          <Player start={start} />
+          {/* Asset-heavy scene groups load independently, so the first playable frame does
+              not wait for every vehicle, pedestrian and prop GLB to finish downloading. */}
+          <Suspense fallback={null}><World zone={zone} start={start} /></Suspense>
+          <Suspense fallback={null}><StreetFurniture zone={zone} /></Suspense>
+          {started && <Suspense fallback={null}><Pedestrians zone={zone} start={start} /></Suspense>}
+          <Suspense fallback={null}><Vehicles placements={placements} /></Suspense>
+          <Suspense fallback={null}><Traffic zone={zone} start={start} /></Suspense>
+          <Suspense fallback={null}><Player start={start} /></Suspense>
           <CameraRig />
           <CitySound zone={zone} />
           <Ride onArrival={() => finishRide(true)} />

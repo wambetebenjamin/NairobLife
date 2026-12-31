@@ -17,6 +17,8 @@
  *
  * Plain three.js, no React: Vehicles.tsx owns one of these and adds `group` to the scene.
  */
+import { FLEET_MODELS, type FleetModel } from '../../assets3d/fleetModels'
+import type { ModelParts } from '../../assets3d/parts'
 import {
   BufferGeometry,
   Euler,
@@ -24,6 +26,7 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  MeshStandardMaterial,
   PlaneGeometry,
   Quaternion,
   SpotLight,
@@ -46,11 +49,23 @@ import {
 export interface DrawRanges {
   near: number
   far: number
+  /** Within this, vehicles wear the uploaded models. */
+  model: number
 }
 
 const HIDDEN = 0
 const NEAR = 1
 const FAR = 2
+/** Close enough to be drawn as one of the uploaded models. */
+const MODEL = 3
+
+interface Dressed {
+  model: FleetModel
+  meshes: InstancedMesh[]
+  /** Scales the model to the vehicle's real length, keeping its proportions. */
+  fit: Matrix4
+  count: number
+}
 
 /** Lamp brightness. Above 1 on purpose: the tone mapping turns it into a glare. */
 const HEADLAMPS_ON = 2.4
@@ -101,6 +116,8 @@ interface KindView {
 
 const position = new Vector3()
 const scale = new Vector3()
+/** A scale of one, for the matrices that only place and turn a body. */
+const one = new Vector3(1, 1, 1)
 const quaternion = new Quaternion()
 const turn = new Quaternion()
 const euler = new Euler(0, 0, 0, 'YXZ')
@@ -114,8 +131,6 @@ export class FleetView {
   readonly group = new Group()
 
   private readonly fleet: Fleet
-  /** One imported CC0 model is drawn outside the batched meshes; all others stay instanced. */
-  private readonly featuredVehicleId: number
   private readonly kinds: Record<VehicleKind, KindView>
   private readonly wheels: InstancedMesh
   private readonly shade: InstancedMesh
@@ -135,13 +150,17 @@ export class FleetView {
   private readonly roll: Float32Array
   private readonly dive: Float32Array
 
+  private readonly dressed: Dressed[] = []
+  private readonly paints: MeshStandardMaterial[] = []
+  private readonly wardrobe: (Dressed | undefined)[]
+  private playerModelKey = ''
+
   private wheelCount = 0
   private shadeCount = 0
   private seenRevision = -1
 
-  constructor(fleet: Fleet, featuredVehicleId = -1) {
+  constructor(fleet: Fleet, uploaded: readonly ModelParts[] = []) {
     this.fleet = fleet
-    this.featuredVehicleId = featuredVehicleId
     this.group.name = 'vehicles'
     const total = fleet.vehicles.length
     this.tier = new Uint8Array(total)
@@ -203,6 +222,59 @@ export class FleetView {
       this.kinds[kind] = { model, near: tier(true), far: tier(false) }
     }
 
+    // Hand out the uploaded models: every vehicle of a kind gets one, in weighted turn.
+    this.wardrobe = new Array(total)
+    for (const kind of VEHICLE_KINDS) {
+      const rack: Dressed[] = []
+      const turns: Dressed[] = []
+      FLEET_MODELS.forEach((entry, i) => {
+        const loaded = uploaded[i]
+        if (entry.kind !== kind || !loaded) return
+        const { spec } = fleet.vehicles.find((v) => v.kind === kind) ?? {}
+        if (!spec) return
+        const size = Math.min(spec.length / loaded.size.z, (spec.width * 1.3) / loaded.size.x)
+        const meshes = loaded.parts.map(({ geometry, material: shared }) => {
+          let material: Material = shared
+          if (shared instanceof MeshStandardMaterial) {
+            const source = shared
+            const painted = new MeshStandardMaterial({
+              color: entry.paint && source.name === 'paint' ? entry.paint : source.color,
+              map: source.map,
+              emissive: source.emissive,
+              emissiveMap: source.emissiveMap,
+              roughness: Math.max(0.65, source.roughness),
+              metalness: Math.min(0.15, source.metalness),
+              vertexColors: source.vertexColors,
+              transparent: source.transparent,
+              opacity: source.opacity,
+            })
+            this.paints.push(painted)
+            material = painted
+          }
+          const mesh = new InstancedMesh(geometry, material, Math.max(1, counts[kind]))
+          mesh.count = 0
+          mesh.frustumCulled = false
+          mesh.castShadow = true
+          mesh.receiveShadow = true
+          mesh.name = `model:${entry.name}`
+          this.group.add(mesh)
+          return mesh
+        })
+        // Models face +z; vehicles drive towards -z.
+        const fit = new Matrix4().makeRotationY(Math.PI).scale(new Vector3(size, size, size).multiplyScalar(entry.scale ?? 1))
+        const item = { model: entry, meshes, fit, count: 0 }
+        rack.push(item)
+        for (let w = 0; w < entry.weight; w++) turns.push(item)
+      })
+      this.dressed.push(...rack)
+      if (!turns.length) continue
+      let n = 0
+      for (const vehicle of fleet.vehicles) {
+        // A step of 7 spreads neighbouring vehicles across the whole rack.
+        if (vehicle.kind === kind) this.wardrobe[vehicle.id] = turns[(n++ * 7) % turns.length]
+      }
+    }
+
     const wheel = buildWheelGeometry()
     this.geometries.push(wheel)
     this.wheels = new InstancedMesh(wheel, tyre, Math.max(1, wheelTotal))
@@ -242,25 +314,36 @@ export class FleetView {
     for (const kind of VEHICLE_KINDS) this.kinds[kind].near.count = this.kinds[kind].far.count = 0
     this.wheelCount = 0
     this.shadeCount = 0
+    for (const item of this.dressed) item.count = 0
+    const modelSq = ranges.model * ranges.model
     const nearSq = ranges.near * ranges.near
     const farSq = ranges.far * ranges.far
 
     for (const vehicle of this.fleet.vehicles) {
       const { id, state } = vehicle
-      if (id === this.featuredVehicleId) {
-        this.tier[id] = HIDDEN
-        continue
-      }
       const dx = state.x - cameraX
       const dy = state.y - cameraY
       const dz = state.z - cameraZ
       const distanceSq = dx * dx + dy * dy + dz * dz
       // Anything moving is drawn in full, wherever it is.
-      const tier = vehicle.awake || distanceSq < nearSq ? NEAR : distanceSq < farSq ? FAR : HIDDEN
+      const dress = this.wardrobe[id]
+      const tier =
+        dress && (vehicle.awake || distanceSq < modelSq)
+          ? MODEL
+          : vehicle.awake || distanceSq < nearSq
+            ? NEAR
+            : distanceSq < farSq
+              ? FAR
+              : HIDDEN
       this.tier[id] = tier
       if (tier === HIDDEN) continue
       const view = this.kinds[vehicle.kind]
-      if (tier === NEAR) {
+      if (tier === MODEL) {
+        this.slot[id] = dress!.count++
+        this.wheelSlot[id] = this.wheelCount
+        this.wheelCount += view.model.wheels.length
+        this.shadeSlot[id] = this.shadeCount++
+      } else if (tier === NEAR) {
         this.slot[id] = view.near.count++
         this.wheelSlot[id] = this.wheelCount
         this.wheelCount += view.model.wheels.length
@@ -284,6 +367,12 @@ export class FleetView {
         flag(part.mesh.instanceColor!, part.count)
         flag(part.lamps, part.count)
         flag(part.livery, part.count)
+      }
+    }
+    for (const item of this.dressed) {
+      for (const mesh of item.meshes) {
+        mesh.count = item.count
+        mesh.instanceMatrix.needsUpdate = true
       }
     }
     this.wheels.count = this.wheelCount
@@ -320,13 +409,6 @@ export class FleetView {
       const pose = this.fleet.pose(vehicle, alpha, isDriven ? out : scratchPose)
       if (isDriven) drawn = pose
       const lit = isDriven && night > LAMPS_ON_AT
-      if (id === this.featuredVehicleId) {
-        if (lit) {
-          beam = BEAM.intensity
-          this.aimBeam(vehicle, pose)
-        }
-        continue
-      }
       if (this.tier[id] === HIDDEN) continue
       if (lit) {
         beam = BEAM.intensity
@@ -345,6 +427,8 @@ export class FleetView {
       flag(near.mesh.instanceMatrix, near.count)
       flag(near.lamps, near.count)
     }
+    for (const item of this.dressed)
+      for (const mesh of item.meshes) mesh.instanceMatrix.needsUpdate = true
     flag(this.wheels.instanceMatrix, this.wheelCount)
     flag(this.shade.instanceMatrix, this.shadeCount)
     // Headlights come up and die away over a moment rather than snapping.
@@ -374,6 +458,22 @@ export class FleetView {
     )
   }
 
+  /** Uploaded model currently assigned to a vehicle, for model-specific driving feedback. */
+  modelName(id: number): string {
+    return this.wardrobe[id]?.model.name ?? ''
+  }
+
+  /** Apply the player's persisted choice to the car they are currently driving. */
+  setPlayerModel(id: number, name: string): void {
+    if (id < 0 || this.fleet.vehicles[id]?.kind !== 'car') return
+    const key = `${id}:${name}`
+    if (key === this.playerModelKey) return
+    const selected = this.dressed.find((entry) => entry.model.name === name)
+    if (!selected) return
+    this.wardrobe[id] = selected
+    this.playerModelKey = key
+  }
+
   /** How far the driven vehicle's bodywork is leaning, for the rider and the camera. */
   rollOf(id: number): number {
     return this.roll[id]
@@ -390,6 +490,8 @@ export class FleetView {
       this.kinds[kind].near.mesh.dispose()
       this.kinds[kind].far.mesh.dispose()
     }
+    for (const item of this.dressed) for (const mesh of item.meshes) mesh.dispose()
+    for (const paint of this.paints) paint.dispose()
     this.wheels.dispose()
     this.shade.dispose()
   }
@@ -409,6 +511,17 @@ export class FleetView {
     const slot = this.slot[id]
     const roll = moving ? this.roll[id] : 0
     const dive = moving ? this.dive[id] : 0
+    if (this.tier[id] === MODEL) {
+      const item = this.wardrobe[id]!
+      position.set(pose.x, pose.y, pose.z)
+      quaternion.setFromEuler(euler.set(pose.pitch, pose.yaw, 0))
+      base.compose(position, quaternion, one)
+      quaternion.setFromEuler(euler.set(pose.pitch + dive, pose.yaw, roll))
+      body.compose(position, quaternion, one)
+      world.multiplyMatrices(body, item.fit)
+      for (const mesh of item.meshes) world.toArray(mesh.instanceMatrix.array, slot * 16)
+      this.writeShade(vehicle)
+    } else {
 
     // The chassis follows the road, and the bodywork rolls and dives on its springs on top of it.
     // Same helper the glTF hero car and the rider use, so the instanced cars and the imported one
@@ -427,7 +540,8 @@ export class FleetView {
     livery[slot * 4 + 1] = vehicle.accent[1]
     livery[slot * 4 + 2] = vehicle.accent[2]
     livery[slot * 4 + 3] = vehicle.pattern
-    if (!near) return
+    }
+    if (!near && this.tier[id] !== MODEL) return
 
     // ---- wheels: on four wheels they stay on the road; on two they lean with the bike
     const chassis = spec.track === 0 ? body : base
@@ -449,7 +563,12 @@ export class FleetView {
       world.toArray(this.wheels.instanceMatrix.array, (this.wheelSlot[id] + w) * 16)
     }
 
-    // ---- the patch of shade underneath; nothing to lie on while in the air
+    this.writeShade(vehicle)
+  }
+
+  /** The patch of shade underneath; nothing to lie on while in the air. */
+  private writeShade(vehicle: Vehicle): void {
+    const { id, spec, state } = vehicle
     const airborne = !state.groundedFront && !state.groundedRear
     position.set(0, SHADE_Y, 0)
     scale.set(

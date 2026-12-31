@@ -1,4 +1,4 @@
-import { ShaderChunk, ShaderLib, type MeshLambertMaterial, type ShaderMaterial } from 'three'
+import { ShaderChunk, ShaderLib, type MeshLambertMaterial, type MeshStandardMaterial, type ShaderMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
 import {
   SPOT_LIGHT_LINE,
@@ -68,7 +68,7 @@ describe('wet roads', () => {
 })
 
 /** Run a material's `onBeforeCompile` against stub shaders that carry the anchors. */
-function compile(material: ShaderMaterial | MeshLambertMaterial) {
+function compile(material: ShaderMaterial | MeshLambertMaterial | MeshStandardMaterial) {
   const shader = {
     uniforms: {} as Record<string, { value: unknown }>,
     vertexShader: ShaderLib.lambert.vertexShader,

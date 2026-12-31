@@ -13,7 +13,7 @@
  *    faces the model marked as lamps glow by that much, whatever the daylight is doing.
  *    Faces marked `glow` light up on every vehicle together, after dark.
  */
-import { DataTexture, MeshBasicMaterial, MeshLambertMaterial, RGBAFormat } from 'three'
+import { DataTexture, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, RGBAFormat } from 'three'
 
 /** Shared by every vehicle; the fleet view sets it once per frame. */
 export const vehicleUniforms = {
@@ -115,8 +115,12 @@ if (vPaint > 1.5) diffuseColor.rgb *= vLivery.rgb;
 else if (vPaint > 0.5) diffuseColor.rgb *= klLivery(vBase, vLivery.rgb, vLivery.a, vModel);
 `
 
-export function createVehicleMaterial(): MeshLambertMaterial {
-  const material = new MeshLambertMaterial({ vertexColors: true })
+export function createVehicleMaterial(): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.72,
+    metalness: 0.12,
+  })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGlow = vehicleUniforms.uGlow
     shader.vertexShader = shader.vertexShader

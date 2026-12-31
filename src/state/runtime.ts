@@ -76,27 +76,14 @@ export const runtime = {
     destination: TeleportRequest
   },
 
+  /** Latest active-frame melee strike, consumed once by the pedestrian crowd. */
+  strike: { id: 0, kind: 'punch' as 'punch' | 'kick', x: 0, z: 0, yaw: 0, expiresAt: 0 },
+
+  /** A KICC airwing ride is active; the camera follows runtime.player while physics holds the capsule. */
+  flight: false,
+
   /** F was pressed: get into the nearest vehicle, or out of this one. Consumed by the fleet. */
   enterExit: false,
-
-  /**
-   * E was pressed at a lift. Consumed by `Lifts` on its physics frame, the same way the fleet
-   * consumes `enterExit`, so that the decision about *which* lift — and whether its doors are
-   * open at all — stays with the system that knows where they are.
-   */
-  liftButton: false,
-  /** The lift carrying the player: which one, and the floor last asked for. */
-  lift: null as null | { id: number; wants: number | null },
-  liftNear: null as null | {
-    id: number
-    x: number
-    z: number
-    y: number
-    distance: number
-    floor: number
-    floors: number
-    phase: string
-  },
 
   /** Elapsed simulation seconds for traffic signal cycles; pauses with the game. */
   trafficTime: 0,

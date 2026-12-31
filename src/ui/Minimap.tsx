@@ -18,8 +18,20 @@ const PINS = LANDMARKS.filter((landmark) => !landmark.onTop).map((landmark) => {
   return { x, z }
 })
 
-export function Minimap({ map, size }: { map: MapImage; size: number }) {
+export function Minimap({
+  map,
+  size,
+  target,
+  route,
+}: {
+  map: MapImage
+  size: number
+  target?: { x: number; z: number }
+  route?: readonly { x: number; z: number }[]
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const routeRef = useRef(route)
+  routeRef.current = route
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -79,6 +91,33 @@ export function Minimap({ map, size }: { map: MapImage; size: number }) {
         ctx.arc(pin.x, pin.z, 3.2 / zoom, 0, Math.PI * 2)
         ctx.fill()
       }
+      const routePoints = routeRef.current
+      if (routePoints && routePoints.length > 1) {
+        ctx.beginPath()
+        ctx.moveTo(routePoints[0].x, routePoints[0].z)
+        for (let i = 1; i < routePoints.length; i++) ctx.lineTo(routePoints[i].x, routePoints[i].z)
+        ctx.strokeStyle = 'rgba(255, 201, 60, 0.92)'
+        ctx.lineWidth = 2.5 / zoom
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        ctx.setLineDash([7 / zoom, 5 / zoom])
+        ctx.stroke()
+        ctx.setLineDash([])
+      }
+      if (target && Math.abs(target.x - x) <= reach && Math.abs(target.z - z) <= reach) {
+        const pulse = 1 + 0.18 * Math.sin(performance.now() / 220)
+        ctx.beginPath()
+        ctx.arc(target.x, target.z, (8 * pulse) / zoom, 0, Math.PI * 2)
+        ctx.fillStyle = 'rgba(255, 201, 60, 0.22)'
+        ctx.fill()
+        ctx.beginPath()
+        ctx.arc(target.x, target.z, 4.8 / zoom, 0, Math.PI * 2)
+        ctx.fillStyle = '#ffc93c'
+        ctx.strokeStyle = '#ffffff'
+        ctx.lineWidth = 1.8 / zoom
+        ctx.fill()
+        ctx.stroke()
+      }
       ctx.restore()
 
       // The player: an arrow at the centre, pointing the way the character faces.
@@ -114,7 +153,7 @@ export function Minimap({ map, size }: { map: MapImage; size: number }) {
     }
     draw()
     return () => cancelAnimationFrame(frame)
-  }, [map, size])
+  }, [map, size, target])
 
   return (
     <canvas

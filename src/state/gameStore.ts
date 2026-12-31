@@ -5,6 +5,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Language } from '../config/strings'
+import type { CarVoiceMode } from '../audio/useCarEngineVoices'
 import type { VehicleKind } from '../config/vehicles'
 import type { LoadedZone } from '../world/zone/loadZone'
 
@@ -31,7 +32,11 @@ export const WEATHER_ORDER: readonly WeatherSetting[] = [
   'off',
 ]
 
+export type PlayerCarModel = 'bugatti' | 'player_hypercar' | 'customizable_hypercar'
+
 export interface Settings {
+  /** Chosen appearance for the car the player drives. */
+  playerCarModel: PlayerCarModel
   quality: Quality
   haze: Haze
   weather: WeatherSetting
@@ -50,6 +55,7 @@ export interface Settings {
 }
 
 const DEFAULT_SETTINGS: Settings = {
+  playerCarModel: 'player_hypercar',
   quality: 'auto',
   // Nairobi's dry seasons hang a soft haze over the city; it is also kind to the frame rate.
   haze: 'hazy',
@@ -81,24 +87,6 @@ export interface VehicleTag {
   label?: string
 }
 
-/**
- * A lift as the HUD needs to know it: whether the key would do something here, and what.
- *
- * The world-side truth is `runtime.liftNear`, which changes every frame and lives in a plain
- * mutable object the render loop owns. This is the mirror the HUD subscribes to, republished
- * on a timer exactly like `nearVehicle`, so a doorway never costs a React render.
- */
-export interface LiftPrompt {
-  /** Inside the car, rather than standing at a doorway outside it. */
-  riding: boolean
-  /** The floor the car is at, or is being asked for, as its panel shows it. */
-  floor: number
-  /** The highest floor it serves, so the readout can be "12 / 31". */
-  floors: number
-  /** Doors open: E steps out now, and from the street it steps in. */
-  open: boolean
-}
-
 interface GameState {
   phase: Phase
   zone: LoadedZone | null
@@ -117,10 +105,13 @@ interface GameState {
   driving: VehicleTag | null
   /** A vehicle close enough to get into, for the "press F" prompt. */
   nearVehicle: VehicleTag | null
-  /** A lift within reach (or the one carrying the player), for the "press E" prompt. */
-  nearLift: LiftPrompt | null
   /** UI label for an in-progress guided ride. */
   ride: { from: string; to: string } | null
+  /** Procedural bass synth for the active Nganya ride. */
+  nganyaMusic: boolean
+  droneTourActive: boolean
+  carVoice: CarVoiceMode
+  streetAudioEnabled: boolean
   /** Load progress, 0..1, and what is being loaded, for the loading screen. */
   progress: { value: number; label: string }
   toasts: Toast[]
@@ -141,8 +132,11 @@ interface GameState {
   setCurtain: (on: boolean) => void
   setDriving: (vehicle: VehicleTag | null) => void
   setNearVehicle: (vehicle: VehicleTag | null) => void
-  setNearLift: (lift: LiftPrompt | null) => void
   setRide: (ride: { from: string; to: string } | null) => void
+  setNganyaMusic: (playing: boolean) => void
+  setDroneTourActive: (active: boolean) => void
+  setCarVoice: (voice: CarVoiceMode) => void
+  setStreetAudioEnabled: (enabled: boolean) => void
   setProgress: (value: number, label: string) => void
   updateSettings: (patch: Partial<Settings>) => void
   setAutoQuality: (quality: Exclude<Quality, 'auto'>) => void
@@ -175,8 +169,11 @@ export const useGame = create<GameState>()(
       curtain: false,
       driving: null,
       nearVehicle: null,
-      nearLift: null,
       ride: null,
+      nganyaMusic: false,
+      droneTourActive: false,
+      carVoice: 'OFF',
+      streetAudioEnabled: false,
       progress: { value: 0, label: '' },
       toasts: [],
       autoQuality: guessQuality(),
@@ -199,10 +196,13 @@ export const useGame = create<GameState>()(
       setTeleportOpen: (teleportOpen) => set({ teleportOpen }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setCurtain: (curtain) => set({ curtain }),
-      setDriving: (driving) => set({ driving, nearVehicle: null, nearLift: null }),
+      setDriving: (driving) => set({ driving, nearVehicle: null }),
       setNearVehicle: (nearVehicle) => set({ nearVehicle }),
-      setNearLift: (nearLift) => set({ nearLift }),
-      setRide: (ride) => set({ ride, nearVehicle: null, nearLift: null }),
+      setRide: (ride) => set({ ride, nearVehicle: null }),
+      setNganyaMusic: (nganyaMusic) => set({ nganyaMusic }),
+      setDroneTourActive: (droneTourActive) => set({ droneTourActive }),
+      setCarVoice: (carVoice) => set({ carVoice }),
+      setStreetAudioEnabled: (streetAudioEnabled) => set({ streetAudioEnabled }),
       setProgress: (value, label) => set({ progress: { value, label } }),
       updateSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch } })),
       setAutoQuality: (autoQuality) => set({ autoQuality }),

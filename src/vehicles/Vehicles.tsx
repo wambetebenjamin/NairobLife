@@ -11,10 +11,12 @@
  */
 import { useFrame } from '@react-three/fiber'
 import { useBeforePhysicsStep, useRapier } from '@react-three/rapier'
-import { useGLTF } from '@react-three/drei'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { Group } from 'three'
-import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { FLEET_MODELS } from '../assets3d/fleetModels'
+import { useModels } from '../assets3d/parts'
+import { DrivingFx } from './DrivingFx'
+import { crash } from './drivingState'
 import { DRIVING } from '../config/vehicles'
 import { clamp } from '../core/math'
 import { input } from '../input/input'
@@ -23,17 +25,16 @@ import { useGame, useQuality, type Quality } from '../state/gameStore'
 import { runtime } from '../state/runtime'
 import { stepFraction } from '../world/physics/stepFraction'
 import { endDriving, pressEnterExit } from './driving'
-import { applyVehiclePose } from './view/vehiclePose'
-import { Fleet, type Pose, type Vehicle } from './fleet'
+import { Fleet, type Pose } from './fleet'
 import type { Placement } from './placement'
 import type { DriveInput } from './sim/vehicleSim'
 import { FleetView, type DrawRanges } from './view/fleetView'
 
 /** How far out vehicles are drawn in full, and at all, in metres from the camera. */
 const RANGES: Record<Exclude<Quality, 'auto'>, DrawRanges> = {
-  high: { near: 170, far: 1100 },
-  medium: { near: 130, far: 700 },
-  low: { near: 90, far: 380 },
+  high: { near: 170, far: 1100, model: 95 },
+  medium: { near: 130, far: 700, model: 65 },
+  low: { near: 90, far: 380, model: 40 },
 }
 
 /** Seconds between looking again at which vehicles are near the camera. */
@@ -50,16 +51,15 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
   const { rapier, world } = useRapier()
   const quality = useQuality()
   const root = useRef<Group>(null)
-  const live = useRef<{ fleet: Fleet; view: FleetView; featured: Vehicle | null } | null>(null)
+  const live = useRef<{ fleet: Fleet; view: FleetView } | null>(null)
+  const models = useModels(FLEET_MODELS)
 
   useEffect(() => {
     const parent = root.current
     const fleet = new Fleet(world, rapier, placements)
-    // One CC0 compact-car GLB is the hero vehicle; the rest of this large fleet remains instanced.
-    const featured = fleet.vehicles.find((vehicle) => vehicle.kind === 'car') ?? null
-    const view = new FleetView(fleet, featured?.id ?? -1)
+    const view = new FleetView(fleet, models)
     parent?.add(view.group)
-    live.current = { fleet, view, featured }
+    live.current = { fleet, view }
     expose('fleet', fleet)
     return () => {
       live.current = null
@@ -70,7 +70,7 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
       view.dispose()
       fleet.dispose()
     }
-  }, [world, rapier, placements])
+  }, [world, rapier, placements, models])
 
   const drive = useRef<DriveInput>({ throttle: 0, steer: 0, handbrake: false }).current
 
@@ -81,13 +81,24 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
 
     if (runtime.enterExit) {
       runtime.enterExit = false
+      const before = runtime.driving
       pressEnterExit(fleet)
+      const entered = runtime.driving
+      if (before < 0 && entered >= 0) {
+        const model = scene.view.modelName(entered) ?? ''
+        const voice = model.startsWith('police') ? 'POLICE_V8'
+          : /wrx|forester|outback/.test(model) ? 'SUBARU_BOXER' : 'OFF'
+        useGame.getState().setCarVoice(voice)
+      }
     }
 
     const driven = runtime.driving
     if (driven >= 0) {
       const pedals = input.drive()
-      drive.throttle = pedals.throttle
+      // Impact damage weakens acceleration without ever reducing braking authority.
+      const hurt = crash.damage.get(driven) ?? 0
+      const speed = fleet.vehicles[driven]?.state.speed ?? 0
+      drive.throttle = pedals.throttle * (pedals.throttle * speed >= 0 ? 1 - hurt * 0.6 : 1)
       drive.steer = pedals.steer
       // The jump key is the handbrake at the wheel. Leaving for the menu pulls it too, so
       // the vehicle does not roll on with nobody watching.
@@ -119,6 +130,8 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
     const { fleet, view } = scene
     const dt = Math.min(delta, 0.1)
 
+    view.setPlayerModel(runtime.driving, useGame.getState().settings.playerCarModel)
+
     timers.sort -= delta
     if (timers.sort <= 0 || view.stale) {
       timers.sort = SORT_EVERY
@@ -133,6 +146,7 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
       const airborne = !state.groundedFront && !state.groundedRear
       const v = runtime.vehicle
       v.kind = vehicle.kind
+      crash.model = view.modelName(vehicle.id)
       v.x = drawn.x
       v.y = drawn.y
       v.z = drawn.z
@@ -174,67 +188,9 @@ export function Vehicles({ placements }: { placements: Placement[] }) {
   }, -30)
 
   return (
-    <group ref={root} name="fleet">
-      <FeaturedVehicle scene={live} />
-    </group>
-  )
-}
-
-/** One imported free compact car follows its real Fleet state; the procedural fallback is
- * hidden for this vehicle only, while collision, controls and headlights remain unchanged. */
-function FeaturedVehicle({
-  scene,
-}: {
-  scene: React.MutableRefObject<{ fleet: Fleet; view: FleetView; featured: Vehicle | null } | null>
-}) {
-  const { scene: source } = useGLTF('/assets/vehicles/cc0-compact-car.glb')
-  const model = useMemo(() => {
-    const object = clone(source)
-    object.traverse((node) => {
-      if ('isMesh' in node && node.isMesh) {
-        node.castShadow = true
-        node.receiveShadow = true
-      }
-    })
-    return object
-  }, [source])
-  const root = useRef<Group>(null)
-  const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }).current
-
-  useFrame(() => {
-    const active = scene.current
-    const vehicle = active?.featured
-    if (!root.current || !active || !vehicle) {
-      if (root.current) root.current.visible = false
-      return
-    }
-    active.fleet.pose(vehicle, stepFraction(), pose)
-    root.current.visible = true
-    // The mount carries the pose and nothing else, with its scale pinned to (1, 1, 1). Size
-    // normalisation for an imported model belongs on the visual group below, never here: this group
-    // is what the rider's seat, the headlight aim and the chase camera are measured against, and a
-    // scale on it would be inherited by all three. See view/vehiclePose.ts.
-    applyVehiclePose(root.current, pose)
-  })
-
-  return (
-    <group ref={root} name="cc0-featured-car">
-      {/* The asset-convention group: the source GLB's nose points +Z, and kaNAIRO's heading zero
-          faces -Z, so the model is turned half a revolution *here* rather than added to the mount's
-          yaw. That placement is not cosmetic. `YXZ` applies pitch after yaw, so folding the half-turn
-          into the mount's yaw (the previous behaviour) also conjugated the pitch into the flipped
-          frame and inverted it: on a 200 mm-per-metre rise the hero car put its nose 11 degrees
-          *down* while every instanced car of the same model put its nose 11 degrees up. Parked on
-          flat ground the two agree to zero, which is why it took getting in to see it.
-          See vehiclePose.test.ts > "both vehicle paths turn the same way".
-
-          This group is also where a uniform scale={s} would go if the asset ever needed resizing to
-          match VEHICLES.car. It stays (1, 1, 1) today — the GLB is authored in metres and within 4%
-          of the spec on length and width — and vehiclePose.test.ts fails if a re-export changes that
-          without anyone noticing. */}
-      <group name="cc0-featured-car-visual" rotation-y={Math.PI}>
-        <primitive object={model} />
-      </group>
-    </group>
+    <>
+      <group ref={root} name="fleet" />
+      <DrivingFx />
+    </>
   )
 }

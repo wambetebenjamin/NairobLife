@@ -10,9 +10,13 @@ import { resolveLandmarkHosts } from '../geometry/landmarks'
 import { buildGroundMesh } from '../geometry/ground'
 import { buildRaisedRoads } from '../geometry/raisedRoads'
 import { buildTreeChunks, scatterTrees } from '../geometry/trees'
-import { ZONE_FORMAT_VERSION, type ZoneFile } from './format'
+import { ZONE_FORMAT_VERSION, type ZoneBuilding, type ZoneFile } from './format'
 import { groupBuildingsByChunk } from './chunks'
 import type { BuildingChunk, LoadRequest, WorkerMessage } from './protocol'
+
+/** A mapped footprint that a hand-built model in World.tsx already stands on. */
+const ridesInWorld = (building: ZoneBuilding) =>
+  building.n?.includes('Kenyatta International Convention Centre') ?? false
 
 function post(message: WorkerMessage, transfer: Transferable[] = []): void {
   self.postMessage(message, { transfer })
@@ -20,26 +24,41 @@ function post(message: WorkerMessage, transfer: Transferable[] = []): void {
 
 /** Fetch as text, reporting progress as bytes arrive. */
 async function download(url: string, onProgress: (fraction: number) => void): Promise<string> {
-  const response = await fetch(url)
-  if (!response.ok)
-    throw new Error(`Could not download the map (${response.status} ${response.statusText})`)
-  const reader = response.body?.getReader()
-  if (!reader) return response.text()
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 45_000)
+  try {
+    const response = await fetch(url, { signal: controller.signal })
+    if (!response.ok) {
+      throw new Error(`Could not download the map (${response.status} ${response.statusText})`)
+    }
+    const reader = response.body?.getReader()
+    if (!reader) return await response.text()
 
-  // Content-Length is the compressed size when the server gzips, so it is only a rough
-  // guide; fall back to a typical zone size and never report more than "nearly there".
-  const expected = Number(response.headers.get('Content-Length')) || 600_000
-  const decoder = new TextDecoder()
-  let received = 0
-  let text = ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    received += value.byteLength
-    text += decoder.decode(value, { stream: true })
-    onProgress(Math.min(0.95, received / expected))
+    // Content-Length is the compressed size when the server gzips, so it is only a rough
+    // guide; fall back to a typical zone size and never report more than "nearly there".
+    const expected = Number(response.headers.get('Content-Length')) || 600_000
+    const decoder = new TextDecoder()
+    let received = 0
+    let text = ''
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      received += value.byteLength
+      text += decoder.decode(value, { stream: true })
+      onProgress(Math.min(0.95, received / expected))
+    }
+    return text + decoder.decode()
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(
+        'The Nairobi map download timed out after 45 seconds. Check your connection and try again.',
+        { cause: error },
+      )
+    }
+    throw error
+  } finally {
+    clearTimeout(timeout)
   }
-  return text + decoder.decode()
 }
 
 async function load(url: string): Promise<void> {
@@ -55,7 +74,14 @@ async function load(url: string): Promise<void> {
   const started = performance.now()
   const transfer: Transferable[] = []
 
+  // KICC is rebuilt as a walkable custom landmark in World.tsx. Keeping its mapped closed prism
+  // here would seal the lobby and the roof behind an invisible trimesh collider, so the footprint
+  // is dropped before anything is built from it. The chunking rule itself stays in ./chunks, which
+  // the glTF export shares: which footprints a *game* chunk should hold is not the same question
+  // as how the city is carved up.
   const groups = [...groupBuildingsByChunk(file).values()]
+    .map((group) => ({ ...group, list: group.list.filter((b) => !ridesInWorld(b)) }))
+    .filter((group) => group.list.length > 0)
   const chunks: BuildingChunk[] = []
   // Which footprint carries which hand-built model is a question about the whole zone, not
   // about a chunk: KICC's name, its tower and its wing are three ways that a 400 m chunk

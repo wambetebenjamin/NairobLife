@@ -163,48 +163,12 @@ Three details that are easy to trip over:
   sideways on a slope instead of climbing it. And **the mount carries no scale**: position and rotation
   only, with the local scale pinned to (1, 1, 1), because the mount is what the seat, the headlight aim
   and the chase camera are measured against. Size normalisation for an imported model belongs on a
-  _visual_ group one level down. This is not hypothetical: the hero car used to fold its facing
-  half-turn into the mount's yaw, which under `YXZ` also conjugated the pitch and inverted it, so on a
-  200 mm-per-metre rise it nosed 11 degrees _down_ while identical instanced cars nosed 11 degrees up.
-  Parked on flat ground the two agreed exactly, which is why nobody saw it until someone drove it.
-  Measured in the running game by `scripts/probe-hero-pitch.mjs`: on a +0.2 rad slope the hero car's
-  nose pointed −0.199 in y before the change and +0.199 after it, with the mount and the visual group
-  reporting a scale of (1, 1, 1) either way.
+  _visual_ group one level down..
 
 - **Drawing between physics steps.** The physics library smooths the motion of bodies it
   manages, but keeps the in-between fraction to itself, and the fleet moves its vehicles
   by hand. `world/physics/StepClock.tsx` recovers that fraction from the library; read it
   with `stepFraction()`.
-- **A lift's car and a lift's doorway are in different places, on purpose.** The car stands
-  inside the building and the player is measured against its wall. Both halves are forced:
-  buildings are solid trimesh colliders, so a car that is not inside its own footprint is a
-  box parked in the road, and a player standing on the pavement can never be inside one. So
-  `lifts.ts` walks from the car along the direction its doors already face, onto the footprint
-  boundary (`doorwayTo`), and stores that as `lift.door`: the point the prompt is measured
-  from, where the entrance frame is drawn, and — pushed out to free air by `standingPoint`,
-  which swings round notches — where a rider is set down. Before this, proximity was measured
-  to the car, which left **1,659 of the CBD's 2,474 lifts unpressable**, every landmark tower
-  among them: KICC's car stands 14.4 m inside a building whose doors need you within 2.8 m.
-  `Lifts` is mounted in `World.tsx`, `E` writes `runtime.liftButton` (see actions.ts) and the
-  HUD's pill reads `runtime.liftNear` through the store, on the same timer and in the same
-  shape as the vehicle prompt. Three things are worth knowing about that wiring:
-
-- **`E` is the lift and `F` stays the vehicle.** Both are `TapAction`s in one table, so a key
-  cannot be bound twice without the table saying so, and `src/input/input.test.ts` asserts the
-  pair. `PageUp`/`PageDown` are deliberately *not* actions: they are a one-floor nudge that the
-  lift consumes on its own frame, because a queue of key repeats would fly a rider past every
-  landing between here and the top.
-- **`callLift` does not guard on `runtime.teleport`.** It looks like the right guard — you are
-  in transit, so a boarding request would be wasted — and it was there until a browser proved
-  what it cost. `Player.tsx` consumes a teleport request on its *physics* frame, which runs on
-  a clamped fixed step; on a slow machine the request outlives the press by minutes, and the key
-  is dead for the rest of the session. `Lifts.tsx` reads where the player really is every frame
-  anyway, so the request cannot be honoured from the wrong place.
-- **The car a rider is in beats the nearest doorway.** One car is drawn and one is stepped,
-  chosen by doorway distance — but a rider stands *at the car*, 17 m inside a building, where
-  the nearest doorway is often a neighbour's. Choosing by doorway alone froze KICC's car in the
-  shaft with somebody in it (`active = riding ? riding.id : near`).
-
 - **Headlights.** The vehicle being driven carries one real spot light. A lamp at knee
   height meets the road at a degree or two, and a matte surface lit that way stays black.
   So the ground materials ignore the angle a spot light arrives at
@@ -302,17 +266,18 @@ exposes the store, the runtime state, the actions, the fleet and the three.js sc
 
 Search the code for `TODO(` followed by a topic:
 
-| Marker              | Where                                               | What goes there                                        |
-| ------------------- | --------------------------------------------------- | ------------------------------------------------------ |
-| `TODO(traffic)`     | `World.tsx`, `vehicles/fleet.ts`                    | A road graph, and drivers other than the player        |
-| `TODO(matatus)`     | `World.tsx`, `TeleportMenu.tsx`, `vehicleModels.ts` | Routes between stages; text on livery and route boards |
+| Marker              | Where                                               | What goes there                                                              |
+| ------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `TODO(traffic)`     | `World.tsx`, `vehicles/fleet.ts`                    | A road graph, and drivers other than the player                              |
+| `TODO(matatus)`     | `World.tsx`, `TeleportMenu.tsx`, `vehicleModels.ts` | Routes between stages; text on livery and route boards                       |
 | Pedestrians         | `world/pedestrians/`                                | Ambient walkers on routes that turn corners; interaction remains future work |
-| Pedestrian bodies   | `world/pedestrians/body.ts`, `figures.ts`           | Proportions, gait and part geometry, checked by tests  |
-| Landmark models     | `world/geometry/landmarks.ts`                       | Hand-built icons, and which footprint carries each one |
-| Lifts               | `world/lifts/`                                      | Plans every car, draws the one you are at, `E` to ride |
-| `TODO(roads)`       | `geometry/ground.ts`, `geometry/raisedRoads.ts`     | Raised kerbs                                           |
-| `TODO(multiplayer)` | `vehicles/fleet.ts`, `MainMenu.tsx`                 | What a server would send for the vehicles              |
-| `TODO(art)`         | `vehicleModels.ts`, `PlayerModel.tsx`               | Hand-made models, with the built ones as the fallback  |
-| `TODO(terrain)`     | `Ground.tsx`, `config/zones.ts`                     | Height field under the decals                          |
-| `TODO(landmarks)`   | `scripts/osm/landmarks.ts`                          | Hand-made models for the icons                         |
-| `TODO(sheng)`       | `config/strings.ts`, `Hud.tsx`                      | A native speaker's pass over the draft                 |
+| Pedestrian bodies   | `world/pedestrians/body.ts`, `figures.ts`           | Proportions, gait and part geometry, checked by tests                        |
+| Landmark models     | `world/geometry/landmarks.ts`                       | Hand-built icons, and which footprint carries each one                       |
+| `TODO(roads)`       | `geometry/ground.ts`, `geometry/raisedRoads.ts`     | Raised kerbs                                                                 |
+| `TODO(multiplayer)` | `vehicles/fleet.ts`, `MainMenu.tsx`                 | What a server would send for the vehicles                                    |
+| `TODO(art)`         | `vehicleModels.ts`, `PlayerModel.tsx`               | Hand-made models, with the built ones as the fallback                        |
+| `TODO(terrain)`     | `Ground.tsx`, `config/zones.ts`                     | Height field under the decals                                                |
+| `TODO(landmarks)`   | `scripts/osm/landmarks.ts`                          | Hand-made models for the icons                                               |
+| `TODO(sheng)`       | `config/strings.ts`, `Hud.tsx`                      | A native speaker's pass over the draft                                       |
+
+`src/assets3d/` sits just above `state`: it loads the lightweight copies of the uploaded models in `public/assets/drive/lite/` and walks the uploaded characters.

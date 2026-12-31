@@ -1,12 +1,117 @@
 /** Mapped signs and simple two-axis signal lights. */
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { Box3, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Shape, ShapeGeometry, Vector3 } from 'three'
 import { runtime } from '../../state/runtime'
 import { greenAxis } from '../../core/trafficSignals'
 import { CanvasTexture, MeshBasicMaterial, SRGBColorSpace } from 'three'
 import type { LoadedZone } from '../zone/loadZone'
 
 export function StreetFurniture({ zone }: { zone: LoadedZone }) {
+  const signBundle = useGLTF('/assets/drive/imported/road_signs_pack.glb')
+  const roadPack = useGLTF('/assets/drive/imported/road_modular_city_pack.glb')
+  const stopSign = useMemo(() => {
+    signBundle.scene.updateMatrixWorld(true)
+    // Some export pipelines flatten/remove the named parent while keeping its sign mesh.
+    // Search the imported hierarchy by label before falling back to a procedural stop sign,
+    // so a packaging/name mismatch can never crash the whole world render.
+    let source = signBundle.scene.getObjectByName('Stop Sign Parent') ?? signBundle.scene.getObjectByName('Stop Sign')
+    if (!source) {
+      signBundle.scene.traverse((node) => {
+        if (!source && /stop\s*sign/i.test(node.name)) source = node
+      })
+    }
+    if (!source) return createFallbackStopSign()
+    const object = clone(source)
+    object.matrix.copy(source.matrixWorld)
+    object.matrixAutoUpdate = false
+    object.updateMatrixWorld(true)
+    const bounds = new Box3().setFromObject(object)
+    const size = bounds.getSize(new Vector3())
+    const center = bounds.getCenter(new Vector3())
+    const scale = 2.4 / Math.max(size.y, 0.01)
+    const fitted = new Group()
+    fitted.add(object)
+    fitted.scale.setScalar(scale)
+    fitted.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale)
+    fitted.traverse((node) => {
+      if ('isMesh' in node && node.isMesh) {
+        node.castShadow = true
+        node.receiveShadow = true
+      }
+    })
+    return fitted
+  }, [signBundle.scene])
+  const crossingTile = useMemo(() => {
+    roadPack.scene.updateMatrixWorld(true)
+    const source = roadPack.scene.getObjectByName('Object_17')
+    if (!source) throw new Error('Drive road pack is missing its crossing tile')
+    const object = clone(source)
+    object.matrix.copy(source.matrixWorld)
+    object.matrixAutoUpdate = false
+    object.updateMatrixWorld(true)
+    const bounds = new Box3().setFromObject(object)
+    const size = bounds.getSize(new Vector3())
+    const center = bounds.getCenter(new Vector3())
+    const fitted = new Group()
+    fitted.add(object)
+    fitted.position.set(-center.x, -bounds.min.y, -center.z)
+    fitted.traverse((node) => {
+      if ('isMesh' in node && node.isMesh) node.receiveShadow = true
+    })
+    return { object: fitted, width: size.x, length: size.z }
+  }, [roadPack.scene])
+  const crossingTiles = useMemo(() => {
+    const q = zone.file.q
+    return zone.file.pois.filter((poi) => poi.k === 'crossing').map((poi, id) => {
+      let best = { distance: Infinity, dx: 0, dz: 1, width: 7 }
+      for (const road of zone.file.roads) {
+        for (let i = 0; i + 3 < road.p.length; i += 2) {
+          const ax = road.p[i] / q, az = road.p[i + 1] / q
+          const bx = road.p[i + 2] / q, bz = road.p[i + 3] / q
+          const dx = bx - ax, dz = bz - az, lenSq = dx * dx + dz * dz
+          if (lenSq < 0.01) continue
+          const t = Math.max(0, Math.min(1, ((poi.x / q - ax) * dx + (poi.z / q - az) * dz) / lenSq))
+          const distance = Math.hypot(poi.x / q - (ax + dx * t), poi.z / q - (az + dz * t))
+          if (distance < best.distance) best = { distance, dx, dz, width: road.w }
+        }
+      }
+      return {
+        id,
+        x: poi.x / q,
+        z: poi.z / q,
+        yaw: Math.atan2(best.dx, best.dz),
+        width: best.width,
+      }
+    })
+  }, [zone])
+  const crossingSigns = useMemo(() => {
+    const q = zone.file.q
+    return zone.file.pois.filter((poi) => poi.k === 'crossing').map((poi, id) => {
+      let best = { distance: Infinity, dx: 0, dz: 1 }
+      for (const road of zone.file.roads) {
+        for (let i = 0; i + 3 < road.p.length; i += 2) {
+          const ax = road.p[i] / q, az = road.p[i + 1] / q
+          const bx = road.p[i + 2] / q, bz = road.p[i + 3] / q
+          const dx = bx - ax, dz = bz - az, lenSq = dx * dx + dz * dz
+          if (lenSq < 0.01) continue
+          const t = Math.max(0, Math.min(1, ((poi.x / q - ax) * dx + (poi.z / q - az) * dz) / lenSq))
+          const distance = Math.hypot(poi.x / q - (ax + dx * t), poi.z / q - (az + dz * t))
+          if (distance < best.distance) best = { distance, dx, dz }
+        }
+      }
+      const length = Math.max(0.01, Math.hypot(best.dx, best.dz))
+      const side = id % 2 ? 1 : -1
+      return {
+        id,
+        x: poi.x / q + (-best.dz / length) * side * 2.6,
+        z: poi.z / q + (best.dx / length) * side * 2.6,
+        yaw: Math.atan2(best.dx, best.dz),
+      }
+    })
+  }, [zone])
   const entries = useMemo(
     () =>
       zone.file.pois
@@ -58,6 +163,16 @@ export function StreetFurniture({ zone }: { zone: LoadedZone }) {
   )
   return (
     <group name="street-furniture">
+      {crossingTiles.map((p) => (
+        <group key={`drive-crossing-${p.id}`} position={[p.x, 0.025, p.z]} rotation={[0, p.yaw, 0]} scale={[p.width / Math.max(crossingTile.width, 0.01), 1, 3 / Math.max(crossingTile.length, 0.01)]}>
+          <primitive object={clone(crossingTile.object)} />
+        </group>
+      ))}
+      {crossingSigns.map((p) => (
+        <group key={`drive-stop-${p.id}`} position={[p.x, 0, p.z]} rotation={[0, p.yaw, 0]}>
+          <primitive object={clone(stopSign)} />
+        </group>
+      ))}
       {entries.map((p) => (
         <group key={p.id} position={[p.x, 0, p.z]}>
           <mesh position={[0, 1.65, 0]}>
@@ -99,4 +214,46 @@ export function StreetFurniture({ zone }: { zone: LoadedZone }) {
       ))}
     </group>
   )
+}
+
+/** A self-contained roadside STOP sign for model exports that lack the named sign node. */
+function createFallbackStopSign() {
+  const group = new Group()
+  group.name = 'procedural-stop-sign-fallback'
+  const octagon = (radius: number) => {
+    const shape = new Shape()
+    for (let i = 0; i < 8; i++) {
+      const angle = Math.PI / 8 + (i * Math.PI) / 4
+      const x = Math.cos(angle) * radius
+      const y = Math.sin(angle) * radius
+      if (i === 0) shape.moveTo(x, y)
+      else shape.lineTo(x, y)
+    }
+    shape.closePath()
+    return new ShapeGeometry(shape)
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 256
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#c82026'
+  context.fillRect(0, 0, 256, 256)
+  context.fillStyle = '#ffffff'
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  context.font = 'bold 54px sans-serif'
+  context.fillText('STOP', 128, 132)
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  const post = new Mesh(new CylinderGeometry(0.045, 0.055, 2.2, 8), new MeshStandardMaterial({ color: '#777777', roughness: 0.72 }))
+  post.position.y = 1.1
+  post.castShadow = true
+  const rim = new Mesh(octagon(0.57), new MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, side: 2 }))
+  rim.position.set(0, 2.05, 0)
+  rim.castShadow = true
+  const face = new Mesh(octagon(0.49), new MeshStandardMaterial({ map: texture, roughness: 0.5, side: 2 }))
+  face.position.set(0, 2.05, 0.012)
+  face.castShadow = true
+  group.add(post, rim, face)
+  return group
 }

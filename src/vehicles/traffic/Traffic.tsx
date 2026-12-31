@@ -13,12 +13,15 @@ import {
   Color,
   InstancedBufferAttribute,
   InstancedMesh,
+  CapsuleGeometry,
   Matrix4,
   Quaternion,
   Vector3,
   Euler,
 } from 'three'
 import { honkAt, updateEngines } from '../../audio/ambience'
+import { FLEET_MODELS } from '../../assets3d/fleetModels'
+import { useModels } from '../../assets3d/parts'
 import { LIVERIES, VEHICLES } from '../../config/vehicles'
 import { useGame, useQuality } from '../../state/gameStore'
 import { runtime } from '../../state/runtime'
@@ -36,8 +39,19 @@ import {
   vehicleAhead,
 } from './colliders'
 
-const KINDS = ['car', 'matatu', 'boda'] as const
+const KINDS = ['car', 'matatu', 'boda', 'nganya'] as const
 const RANGE = { low: 120, medium: 180, high: 240 }
+
+/** Choose only supplied GLBs for ambient traffic; patrol agents get marked police models. */
+function trafficModelIndex(agent: TrafficAgent): number {
+  const police = agent.patrol === true
+  const candidates = FLEET_MODELS.flatMap((entry, index) => {
+    if (entry.kind !== agent.kind) return []
+    if (entry.name.startsWith('police_') !== police) return []
+    return Array.from({ length: entry.weight }, () => index)
+  })
+  return candidates.length ? candidates[(agent.seed * 7 + 3) % candidates.length] : -1
+}
 
 /**
  * Junction discovery walks every pair of nearby roads (about a fifth of a second for the
@@ -55,6 +69,7 @@ function crossingsFor(zone: LoadedZone): Crossing[] {
 
 export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number; z: number } }) {
   const quality = useQuality()
+  const uploaded = useModels(FLEET_MODELS)
   const { world, rapier } = useRapier()
   const colliders = useRef<Collider[]>([])
   const group = useRef<import('three').Group>(null)
@@ -62,6 +77,26 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     const buildingAt = (x: number, z: number) => zone.index.buildingAt(x, z)
     const graph = buildRoadGraph(zone.file, buildingAt)
     const agents = makeTraffic(graph, start, undefined, buildingAt)
+    const agentModels = agents.map(trafficModelIndex)
+    const dressed = FLEET_MODELS.map((entry, index) => {
+      const spec = VEHICLES[entry.kind]
+      const source = uploaded[index]
+      const scale = Math.min(
+        spec.length / Math.max(source.size.z, 0.01),
+        (spec.width * 1.3) / Math.max(source.size.x, 0.01),
+      ) * (entry.scale ?? 1)
+      const fit = new Matrix4().makeRotationY(Math.PI).scale(new Vector3(scale, scale, scale))
+      const meshes = source.parts.map(({ geometry, material }) => {
+        const mesh = new InstancedMesh(geometry, material, Math.max(1, agents.length))
+        mesh.count = 0
+        mesh.frustumCulled = false
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+        mesh.name = `ambient:${entry.name}`
+        return mesh
+      })
+      return { entry, fit, meshes, count: 0 }
+    })
     const crossings = crossingsFor(zone)
     const signalised = signalCrossings(zone.file, graph, crossings)
     const simulation = new TrafficSimulation(graph, agents, { signalised })
@@ -101,42 +136,10 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     ctx.fillText('POLICE', 64, 24)
     const signTexture = new CanvasTexture(signCanvas)
     const patrolParts = [
-      {
-        name: 'patrol-rider',
-        geometry: new BoxGeometry(0.42, 0.6, 0.26),
-        material: new MeshLambertMaterial({ color: '#17335c' }),
-        x: 0,
-        y: 1.27,
-        z: 0.13,
-      },
-      {
-        name: 'patrol-helmet',
-        geometry: new BoxGeometry(0.3, 0.3, 0.3),
-        material: new MeshLambertMaterial({ color: '#eff2ed' }),
-        x: 0,
-        y: 1.73,
-        z: 0.08,
-      },
-      {
-        name: 'patrol-light',
-        geometry: new BoxGeometry(0.16, 0.15, 0.16),
-        material: new MeshLambertMaterial({
-          color: '#2399f5',
-          emissive: '#0051aa',
-          emissiveIntensity: 0.8,
-        }),
-        x: 0,
-        y: 1.08,
-        z: 0.9,
-      },
-      {
-        name: 'patrol-sign',
-        geometry: new PlaneGeometry(0.4, 0.15),
-        material: new MeshBasicMaterial({ map: signTexture }),
-        x: 0,
-        y: 1.31,
-        z: 0.265,
-      },
+      { name: 'police-lightbar-red', geometry: new BoxGeometry(0.42, 0.12, 0.2), material: new MeshLambertMaterial({ color: '#df2434', emissive: '#8b0012', emissiveIntensity: 0.7 }), x: -0.24, y: 1.53, z: 0 },
+      { name: 'police-lightbar-blue', geometry: new BoxGeometry(0.42, 0.12, 0.2), material: new MeshLambertMaterial({ color: '#2588ff', emissive: '#003a9a', emissiveIntensity: 0.7 }), x: 0.24, y: 1.53, z: 0 },
+      { name: 'police-door-marking-left', geometry: new PlaneGeometry(0.78, 0.2), material: new MeshBasicMaterial({ map: signTexture, side: 2 }), x: -0.89, y: 0.93, z: 0.02, yaw: -Math.PI / 2 },
+      { name: 'police-door-marking-right', geometry: new PlaneGeometry(0.78, 0.2), material: new MeshBasicMaterial({ map: signTexture, side: 2 }), x: 0.89, y: 0.93, z: 0.02, yaw: Math.PI / 2 },
     ].map((part) => ({
       ...part,
       mesh: new InstancedMesh(part.geometry, part.material, agents.length),
@@ -149,6 +152,15 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     const wheels = new InstancedMesh(wheel, wheelMaterial, agents.length * 4)
     wheels.count = 0
     wheels.frustumCulled = false
+    // Small articulated-looking crowd figures at stage stops: a pair alights, then four board.
+    const passengers = new InstancedMesh(
+      new CapsuleGeometry(0.18, 0.62, 3, 6),
+      new MeshLambertMaterial({ color: '#d7a96b' }),
+      agents.length * 6,
+    )
+    passengers.count = 0
+    passengers.frustumCulled = false
+    passengers.name = 'stage-passengers-boarding-alighting'
     return {
       graph,
       agents,
@@ -157,15 +169,21 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       wheelMaterial,
       wheel,
       bodies,
+      dressed,
+      agentModels,
+      wheelSpin: new Float32Array(agents.length),
       wheels,
+      passengers,
       patrolParts,
       signTexture,
     }
-  }, [zone, start])
+  }, [zone, start, uploaded])
   useEffect(() => {
     const root = group.current
     for (const b of scene.bodies) root?.add(b.mesh)
+    for (const body of scene.dressed) for (const mesh of body.meshes) root?.add(mesh)
     root?.add(scene.wheels)
+    root?.add(scene.passengers)
     for (const part of scene.patrolParts) root?.add(part.mesh)
     return () => {
       for (const part of scene.patrolParts) {
@@ -175,6 +193,12 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         part.material.dispose()
       }
       scene.signTexture.dispose()
+      for (const body of scene.dressed) {
+        for (const mesh of body.meshes) {
+          root?.remove(mesh)
+          mesh.dispose()
+        }
+      }
       for (const b of scene.bodies) {
         root?.remove(b.mesh)
         b.mesh.dispose()
@@ -182,6 +206,10 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         b.model.body.dispose()
       }
       root?.remove(scene.wheels)
+      root?.remove(scene.passengers)
+      scene.passengers.geometry.dispose()
+      scene.passengers.material.dispose()
+      scene.passengers.dispose()
       scene.wheels.dispose()
       scene.wheel.dispose()
       scene.material.dispose()
@@ -229,9 +257,18 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
   useFrame(({ camera }, delta) => {
     const playing = useGame.getState().phase === 'playing'
     if (playing) runtime.trafficTime += Math.min(delta, 0.05)
-    const counts = [0, 0, 0]
+    const policeFlash = Math.sin(runtime.trafficTime * 18) > 0
+    for (const part of scene.patrolParts) {
+      const material = part.material
+      if (!(material instanceof MeshLambertMaterial)) continue
+      if (part.name === 'police-lightbar-red') material.emissiveIntensity = policeFlash ? 1.8 : 0.08
+      if (part.name === 'police-lightbar-blue') material.emissiveIntensity = policeFlash ? 0.08 : 1.8
+    }
+    const counts = [0, 0, 0, 0]
+    for (const body of scene.dressed) body.count = 0
     let wheelCount = 0,
-      patrolCount = 0
+      patrolCount = 0,
+      passengerCount = 0
     // Candidates for an engine note: the nearest handful, gathered while drawing them.
     const heard: { id: number; x: number; z: number; speed: number; kind: string }[] = []
     const { matrix, local, root, position, scale, rotation, euler, color } = tools
@@ -268,9 +305,12 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
         RANGE[quality] ** 2
       )
         continue
+      const agentIndex = scene.agents.indexOf(agent)
+      scene.wheelSpin[agentIndex] += (agent.speed / Math.max(VEHICLES[agent.kind].wheelRadius, 0.05)) * Math.min(delta, 0.05)
       const k = KINDS.indexOf(agent.kind),
         body = scene.bodies[k],
-        slot = counts[k]++,
+        modelIndex = scene.agentModels[agentIndex],
+        slot = modelIndex < 0 ? counts[k]++ : -1,
         spec = VEHICLES[agent.kind]
       heard.push({
         // The agent's seed is stable for the life of the simulation, which is all the
@@ -284,26 +324,57 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       if (agent.horn) {
         // One-shot: a matatu has pulled up at a stage.
         agent.horn = false
-        honkAt(pose.x, pose.z, agent.kind === 'matatu' ? 'matatu' : 'car')
+        honkAt(pose.x, pose.z, agent.kind === 'matatu' || agent.kind === 'nganya' ? 'matatu' : 'car')
       }
       root.compose(
         position.set(pose.x, 0, pose.z),
         rotation.setFromEuler(euler.set(0, pose.yaw, 0)),
         scale.set(1, 1, 1),
       )
-      body.mesh.setMatrixAt(slot, root)
+      if (modelIndex >= 0) {
+        const uploadedBody = scene.dressed[modelIndex]
+        const dressedRoot = matrix.multiplyMatrices(root, uploadedBody.fit)
+        const dressedSlot = uploadedBody.count++
+        for (const mesh of uploadedBody.meshes) mesh.setMatrixAt(dressedSlot, dressedRoot)
+      } else {
+        body.mesh.setMatrixAt(slot, root)
+      }
+      if ((agent.kind === 'matatu' || agent.kind === 'nganya') && agent.stopped && agent.wait > 0) {
+        const phase = 1 - agent.wait / 8
+        const rightX = Math.cos(pose.yaw), rightZ = -Math.sin(pose.yaw)
+        const forwardX = -Math.sin(pose.yaw), forwardZ = -Math.cos(pose.yaw)
+        const putPassenger = (side: number, forward: number, t: number, boarding: boolean) => {
+          const doorX = pose.x + rightX * side * (spec.width / 2 + 0.22) + forwardX * forward
+          const doorZ = pose.z + rightZ * side * (spec.width / 2 + 0.22) + forwardZ * forward
+          const curbX = pose.x + rightX * side * (spec.width / 2 + 1.6) + forwardX * forward
+          const curbZ = pose.z + rightZ * side * (spec.width / 2 + 1.6) + forwardZ * forward
+          const blend = boarding ? 1 - t : t
+          const x = curbX + (doorX - curbX) * blend
+          const z = curbZ + (doorZ - curbZ) * blend
+          local.compose(position.set(x, 0.53, z), rotation.setFromEuler(euler.set(0, pose.yaw, 0)), scale.set(1, 1, 1))
+          scene.passengers.setMatrixAt(passengerCount++, local)
+        }
+        // Passengers leave first, then the waiting queue boards through the passenger door.
+        if (phase < 0.34) {
+          for (let n = 0; n < 2; n++) putPassenger(1, -0.45 + n * 0.9, Math.min(1, phase / 0.34), false)
+        } else if (phase < 0.98) {
+          for (let n = 0; n < 4; n++) putPassenger(1, -1.2 + n * 0.8, Math.min(1, (phase - 0.34) / 0.64), true)
+        }
+      }
       const livery = agent.patrol
         ? { base: '#e9edf1', accent: '#143766', pattern: 3 }
         : LIVERIES[agent.kind][agent.seed % LIVERIES[agent.kind].length]
-      body.mesh.setColorAt(slot, color.set(livery.base))
-      const a = body.geo.getAttribute('livery') as InstancedBufferAttribute
-      color.set(livery.accent)
-      a.setXYZW(slot, color.r, color.g, color.b, livery.pattern)
+      if (slot >= 0) {
+        body.mesh.setColorAt(slot, color.set(livery.base))
+        const a = body.geo.getAttribute('livery') as InstancedBufferAttribute
+        color.set(livery.accent)
+        a.setXYZW(slot, color.r, color.g, color.b, livery.pattern)
+      }
       if (agent.patrol) {
         for (const part of scene.patrolParts) {
           local.compose(
             position.set(part.x, part.y, part.z),
-            rotation.identity(),
+            rotation.setFromEuler(euler.set(0, part.yaw ?? 0, 0)),
             scale.set(1, 1, 1),
           )
           matrix.multiplyMatrices(root, local)
@@ -314,11 +385,17 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       for (const mount of body.model.wheels) {
         local.compose(
           position.set(mount.x, spec.wheelRadius, -mount.forward),
-          rotation.identity(),
+          rotation.setFromEuler(euler.set(-scene.wheelSpin[agentIndex], 0, 0)),
           scale.set(spec.wheelWidth, spec.wheelRadius * 2, spec.wheelRadius * 2),
         )
         matrix.multiplyMatrices(root, local)
         scene.wheels.setMatrixAt(wheelCount++, matrix)
+      }
+    }
+    for (const body of scene.dressed) {
+      for (const mesh of body.meshes) {
+        mesh.count = body.count
+        mesh.instanceMatrix.needsUpdate = true
       }
     }
     for (let i = 0; i < KINDS.length; i++) {
@@ -334,6 +411,8 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     }
     scene.wheels.count = wheelCount
     scene.wheels.instanceMatrix.needsUpdate = true
+    scene.passengers.count = passengerCount
+    scene.passengers.instanceMatrix.needsUpdate = true
     // Only the nearest few get an engine: a dozen at once is a din, not a city.
     if (heard.length) {
       heard.sort(

@@ -29,6 +29,9 @@ export const PARTS = [
   'torso',
   'neck',
   'head',
+  'eyes',
+  'brows',
+  'mouth',
   'hair',
   'upperArm',
   'forearm',
@@ -48,6 +51,9 @@ export const MESHES = [
   { part: 'torso', side: -1 },
   { part: 'neck', side: -1 },
   { part: 'head', side: -1 },
+  { part: 'eyes', side: -1 },
+  { part: 'brows', side: -1 },
+  { part: 'mouth', side: -1 },
   { part: 'hair', side: -1 },
   { part: 'upperArm', side: 0 },
   { part: 'upperArm', side: 1 },
@@ -69,20 +75,23 @@ export const MESH = {
   torso: 0,
   neck: 1,
   head: 2,
-  hair: 3,
-  upperArmL: 4,
-  upperArmR: 5,
-  forearmL: 6,
-  forearmR: 7,
-  handL: 8,
-  handR: 9,
-  thighL: 10,
-  thighR: 11,
-  shinL: 12,
-  shinR: 13,
-  footL: 14,
-  footR: 15,
-  bag: 16,
+  eyes: 3,
+  brows: 4,
+  mouth: 5,
+  hair: 6,
+  upperArmL: 7,
+  upperArmR: 8,
+  forearmL: 9,
+  forearmR: 10,
+  handL: 11,
+  handR: 12,
+  thighL: 13,
+  thighR: 14,
+  shinL: 15,
+  shinR: 16,
+  footL: 17,
+  footR: 18,
+  bag: 19,
 } as const
 
 /** How tall a reference adult is, in metres. Every proportion below is a share of this. */
@@ -208,6 +217,10 @@ export function partSize(part: PartName, body: Body): [number, number, number] {
       ]
     case 'head':
       return [BUILD.headWidth * w * s, PROPORTIONS.head * body.height, BUILD.headDepth * w * s]
+    case 'eyes':
+    case 'brows':
+    case 'mouth':
+      return [BUILD.headWidth * w * s, PROPORTIONS.head * body.height, BUILD.headDepth * w * s]
     case 'hair':
       return [
         BUILD.headWidth * 1.04 * w * s,
@@ -241,6 +254,9 @@ export function jointHeight(part: PartName, body: Body): number {
     case 'neck':
       return JOINTS.neck * s
     case 'head':
+    case 'eyes':
+    case 'brows':
+    case 'mouth':
       return JOINTS.head * s
     case 'hair':
       return (JOINTS.head + PROPORTIONS.head * 0.42) * s
@@ -295,14 +311,49 @@ export interface WalkPose {
    * Forward lean of the whole torso, radians.
    *
    * A runner leans into the run, a standing person does not, and someone whose matatu has
-   * just been cancelled leans on a post. Until now the torso only ever rotated about y
-   * (`twist`), which no amount of walking speed could turn into a lean, so the jogger was
-   * a walker with a longer stride.
+   * just been cancelled leans on a post. Without it the torso only ever rotates about y
+   * (`twist`), which no amount of walking speed could turn into a lean, so a jogger is a
+   * walker with a longer stride.
    */
   lean: number
+  /** Optional shoulder abduction for a wave or conversational gesture. */
+  armTiltL?: number
+  armTiltR?: number
+  headYaw?: number
 }
 
 const TAU = Math.PI * 2
+
+/** Smoothly blend standing and walking poses; `weight` is clamped to [0, 1]. */
+export function blendWalkPose(idle: WalkPose, walking: WalkPose, weight: number): WalkPose {
+  const t = Math.max(0, Math.min(1, weight))
+  const mix = (a = 0, b = 0) => a + (b - a) * t
+  return {
+    thighL: mix(idle.thighL, walking.thighL),
+    thighR: mix(idle.thighR, walking.thighR),
+    kneeL: mix(idle.kneeL, walking.kneeL),
+    kneeR: mix(idle.kneeR, walking.kneeR),
+    armL: mix(idle.armL, walking.armL),
+    armR: mix(idle.armR, walking.armR),
+    elbowL: mix(idle.elbowL, walking.elbowL),
+    elbowR: mix(idle.elbowR, walking.elbowR),
+    bob: mix(idle.bob, walking.bob),
+    twist: mix(idle.twist, walking.twist),
+    lean: mix(idle.lean, walking.lean),
+    headYaw:
+      idle.headYaw === undefined && walking.headYaw === undefined
+        ? undefined
+        : mix(idle.headYaw, walking.headYaw),
+    armTiltL:
+      idle.armTiltL === undefined && walking.armTiltL === undefined
+        ? undefined
+        : mix(idle.armTiltL, walking.armTiltL),
+    armTiltR:
+      idle.armTiltR === undefined && walking.armTiltR === undefined
+        ? undefined
+        : mix(idle.armTiltR, walking.armTiltR),
+  }
+}
 
 /** A smooth pulse in [0, 1]: 0 at both ends, 1 in the middle. */
 function pulse(t: number): number {
@@ -359,11 +410,11 @@ export function walkPose(phase: number, speed = 1.2, carry = 1): WalkPose {
 
   // A knee bends only as its leg comes through, and most on the swing-forward half.
   const kneeOf = (t: number) => {
-    const s = Math.sin(t * TAU)
+    const swingPhase = Math.sin(t * TAU)
     // The lift is not a smooth arc either: a knee bends briskly as the foot leaves the
     // ground, holds that bend while the leg passes under the body, and straightens as the
     // leg reaches. `** 0.8` fills the first half of the swing out and softens the top.
-    const bend = Math.max(0, s) ** 0.8 * 0.9 + Math.max(0, -s) * 0.12
+    const bend = Math.max(0, swingPhase) ** 0.8 * 0.9 + Math.max(0, -swingPhase) * 0.12
     return bend * (0.55 + Math.min(1, speed / 2) * 0.5)
   }
 
@@ -371,7 +422,8 @@ export function walkPose(phase: number, speed = 1.2, carry = 1): WalkPose {
   // 45 degrees against 135 of flexion -- so the two halves of its swing are not the same
   // size. Scaling each half by a positive factor keeps the arm opposite its own leg, which
   // is the invariant the tests hold it to.
-  const armOf = (lean: number) => (lean > 0 ? lean : lean * 0.6) * swing * 0.8 * carry
+  const armOf = (swingPhase: number) =>
+    (swingPhase > 0 ? swingPhase : swingPhase * 0.6) * swing * 0.8 * carry
 
   return {
     thighL: left * swing,
@@ -383,10 +435,12 @@ export function walkPose(phase: number, speed = 1.2, carry = 1): WalkPose {
     armR: armOf(-right),
     elbowL: 0.25 + Math.max(0, -left) * 0.45,
     elbowR: 0.25 + Math.max(0, -right) * 0.45,
-    // Two rises per stride, over each planted leg. Measured on the warped phase, or the
-    // body would be at its highest somewhere other than over the foot that is holding it.
-    bob: (pulse((((q * 2) % 1) + 1) % 1) - 0.5) * 0.035 * (0.6 + speed * 0.3),
-    twist: left * 0.12,
+    // Two rises per stride, over each planted leg. Left on the unwarped phase on purpose: the
+    // footfall the body rises over is a quarter of a stride, and the warp moves the limbs
+    // within that, not the beat itself.
+    bob: Math.abs(Math.sin(p * TAU)) * 0.045,
+    // The shoulder line twists against the hip/leg drive instead of rotating as a block.
+    twist: -left * 0.12,
     // Lean grows with speed but saturates: a 3 m/s jog is not a sprint start.
     lean: Math.min(0.22, speed * 0.045),
   }
@@ -495,6 +549,40 @@ export function idlePose(seconds: number, stance: number): WalkPose {
     twist: sway * 2,
     lean: 0,
   }
+}
+
+export type PedestrianRole = 'hailer' | 'vendor' | 'pair'
+
+/** Deterministic social poses layered on the same lightweight instanced skeleton. */
+export function rolePose(
+  pose: WalkPose,
+  role: PedestrianRole | undefined,
+  seconds: number,
+): WalkPose {
+  if (role === 'hailer') {
+    return {
+      ...pose,
+      armR: -0.2 + Math.sin(seconds * 6.2) * 0.16,
+      elbowR: 0.28,
+      armTiltR: 2.45 + Math.sin(seconds * 6.2) * 0.12,
+      headYaw: Math.sin(seconds * 1.5) * 0.2,
+      twist: -0.08,
+    }
+  }
+  if (role === 'vendor') {
+    const gesture = Math.sin(seconds * 2.1)
+    return {
+      ...pose,
+      armL: -0.45 + gesture * 0.12,
+      armR: -0.35 - gesture * 0.12,
+      elbowL: 0.35,
+      elbowR: 0.25,
+      armTiltL: -0.48 + gesture * 0.15,
+      armTiltR: 0.42 - gesture * 0.15,
+      twist: gesture * 0.08,
+    }
+  }
+  return pose
 }
 
 /** A person who is sitting: used at the bus stages and on the matatu benches. */

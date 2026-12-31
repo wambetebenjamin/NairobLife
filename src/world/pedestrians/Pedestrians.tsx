@@ -18,7 +18,6 @@
  * the roadmap says so.
  */
 import { useFrame } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
 import { useEffect, useMemo, useRef } from 'react'
 import {
   BufferAttribute,
@@ -29,23 +28,25 @@ import {
   MeshLambertMaterial,
   Quaternion,
   Vector3,
-  Group,
 } from 'three'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { useGame, useQuality } from '../../state/gameStore'
+import { runtime } from '../../state/runtime'
+import { playCombatImpact } from '../../audio/combatImpact'
 import type { LoadedZone } from '../zone/loadZone'
 import {
   BUILD,
+  blendWalkPose,
   JOINTS,
   MESH,
   MESHES,
   PROPORTIONS,
   STANDARD_HEIGHT,
+  armCarry,
   idlePose,
   jogPose,
-  partSize,
   queuePose,
+  rolePose,
+  partSize,
   sittingPose,
   strideLength,
   waitPose,
@@ -56,11 +57,11 @@ import {
 } from './body'
 import { allPartGeometry, type PartMesh } from './figures'
 import { makeBody, tintOf } from './appearance'
-import { pedestrianPose, planPedestrians, planStageWaiters, type WalkingPath } from './paths'
-import { armCarry } from './body'
+import { NearPeople } from './NearPeople'
+import { NEAR_COUNT } from './nearConfig'
+import { pedestrianPose, planPedestrians, planStageWaiters } from './paths'
 
 const RANGES = { high: 180, medium: 140, low: 100 }
-
 /** A BufferGeometry from one part's plain arrays. */
 function toGeometry(mesh: PartMesh): BufferGeometry {
   const geometry = new BufferGeometry()
@@ -81,12 +82,9 @@ function toGeometry(mesh: PartMesh): BufferGeometry {
  */
 interface Joint {
   at: [number, number, number]
-  /** Rotation about x: a forward swing for limbs, a forward lean for the torso. */
   turn?: number
-  /** Rotation about z: a splay out to the side. */
   tilt?: number
-  /** Rotation about y: the shoulders turning against the hips. */
-  spin?: number
+  yaw?: number
   part?: PartName
   mesh?: number
   children?: Joint[]
@@ -103,7 +101,7 @@ function skeleton(body: Body, gait: WalkPose, s: number): Joint[] {
   const arm = (side: 0 | 1): Joint => ({
     at: [side === 0 ? -shoulderX : shoulderX, PROPORTIONS.torso * body.height * 0.93, 0],
     turn: side === 0 ? gait.armL : gait.armR,
-    tilt: side === 0 ? -0.05 : 0.05,
+    tilt: side === 0 ? (gait.armTiltL ?? -0.05) : (gait.armTiltR ?? 0.05),
     part: 'upperArm',
     mesh: side === 0 ? MESH.upperArmL : MESH.upperArmR,
     children: [
@@ -162,10 +160,12 @@ function skeleton(body: Body, gait: WalkPose, s: number): Joint[] {
     // The hips: a pivot, and the torso that hangs from it.
     {
       at: [0, torsoY, 0],
-      // Forward lean, about x. This is what makes a jogger read as a runner rather than
-      // as someone walking very fast with their arms out.
+      // Forward lean, about x: what makes a jogger read as a runner rather
+      // than as someone walking very fast with their arms out.
       turn: gait.lean,
-      spin: gait.twist,
+      // The shoulder line turning against the hips, about y -- not a lean, which is what
+      // applying it as `turn` did.
+      yaw: gait.twist,
       part: 'torso',
       mesh: MESH.torso,
       children: [
@@ -179,7 +179,11 @@ function skeleton(body: Body, gait: WalkPose, s: number): Joint[] {
           at: [0, (PROPORTIONS.torso + PROPORTIONS.neck + PROPORTIONS.head * 0.5) * body.height, 0],
           part: 'head',
           mesh: MESH.head,
+          yaw: gait.headYaw,
           children: [
+            { at: [0, 0, 0], part: 'eyes', mesh: MESH.eyes },
+            { at: [0, 0, 0], part: 'brows', mesh: MESH.brows },
+            { at: [0, 0, 0], part: 'mouth', mesh: MESH.mouth },
             ...(body.hasHair
               ? [
                   {
@@ -227,8 +231,8 @@ const ONE = new Vector3(1, 1, 1)
 const QUATERNION = new Quaternion()
 const AT = new Matrix4()
 const TURN = new Matrix4()
+const YAW = new Matrix4()
 const TILT = new Matrix4()
-const SPIN = new Matrix4()
 const SCALED = new Matrix4()
 const POSITION = new Vector3()
 const COLOUR = new Color()
@@ -280,28 +284,28 @@ export function Pedestrians({
   // One CC0, textured character gives the opening crowd a higher-detail human while the
   // rest remain instanced. Choose a clear walking-path midpoint close to the start; the
   // generated pedestrian at that slot is omitted so the two models never overlap.
-  const heroIndex = useMemo(() => {
-    let best = -1
-    let bestDistance = Infinity
-    for (let i = 0; i < paths.length; i++) {
-      const path = paths[i]
-      const x = (path.ax + path.bx) * 0.5
-      const z = (path.az + path.bz) * 0.5
-      const distance = Math.hypot(x - start.x, z - start.z)
-      if (distance >= 18 && distance <= 55 && distance < bestDistance) {
-        best = i
-        bestDistance = distance
-      }
-    }
-    return best
-  }, [paths, start])
+  /** The people closest to the camera, drawn by NearPeople instead of as instances. */
+  const near = useRef(new Set<number>())
   const refs = useRef<(InstancedMesh | null)[]>([])
   const elapsed = useRef(0)
+  /** Crowd response envelopes shared with the close-up character rendering. */
+  const reactionTime = useRef(new Float32Array(paths.length))
+  const recoilX = useRef(new Float32Array(paths.length))
+  const recoilZ = useRef(new Float32Array(paths.length))
+  const reactionYaw = useRef(new Float32Array(paths.length))
+  const lastStrike = useRef(0)
   /** Per person: how far they have walked, so the gait keeps up with the ground. */
   const tread = useRef(new Float32Array(paths.length))
+  const moveBlend = useRef(new Float32Array(paths.length))
 
   useEffect(() => {
     tread.current = new Float32Array(paths.length)
+    moveBlend.current = new Float32Array(paths.length)
+    reactionTime.current = new Float32Array(paths.length)
+    recoilX.current = new Float32Array(paths.length)
+    recoilZ.current = new Float32Array(paths.length)
+    reactionYaw.current = new Float32Array(paths.length)
+    lastStrike.current = 0
   }, [paths])
 
   const assets = useMemo(() => {
@@ -343,20 +347,86 @@ export function Pedestrians({
 
     const range = RANGES[quality] ** 2
     let count = 0
+    const strike = runtime.strike
+    if (strike.id !== lastStrike.current) {
+      lastStrike.current = strike.id
+      let landed = false
+      if (performance.now() <= strike.expiresAt) {
+        const fx = -Math.sin(strike.yaw),
+          fz = -Math.cos(strike.yaw)
+        for (let i = 0; i < paths.length; i++) {
+          const pose = pedestrianPose(paths[i], elapsed.current)
+          const dx = pose.x - strike.x,
+            dz = pose.z - strike.z
+          const forward = dx * fx + dz * fz
+          const lateral = Math.abs(dx * fz - dz * fx)
+          const reach = strike.kind === 'kick' ? 2.05 : 1.8
+          const distance = Math.hypot(dx, dz)
+          if (forward > 0 && forward <= reach && lateral < 0.92 && distance <= reach) {
+            reactionTime.current[i] = 0.82
+            const awayX = dx / Math.max(distance, 0.1),
+              awayZ = dz / Math.max(distance, 0.1)
+            recoilX.current[i] = awayX * 0.9
+            recoilZ.current[i] = awayZ * 0.9
+            reactionYaw.current[i] = Math.atan2(-(strike.x - pose.x), -(strike.z - pose.z))
+            landed = true
+            // Nearby pedestrians flinch and shuffle back, then turn toward the commotion.
+            for (let j = 0; j < paths.length; j++) {
+              if (j === i) continue
+              const bystander = pedestrianPose(paths[j], elapsed.current)
+              const bx = bystander.x - pose.x,
+                bz = bystander.z - pose.z
+              const d = Math.hypot(bx, bz)
+              if (d > 0.15 && d < 5.2) {
+                reactionTime.current[j] = Math.max(reactionTime.current[j], 0.48)
+                recoilX.current[j] = (bx / d) * 0.35
+                recoilZ.current[j] = (bz / d) * 0.35
+                reactionYaw.current[j] = Math.atan2(
+                  -(strike.x - bystander.x),
+                  -(strike.z - bystander.z),
+                )
+              }
+            }
+          }
+        }
+      }
+      if (landed) playCombatImpact()
+    }
 
+    const step = Math.min(delta, 0.05)
     for (let i = 0; i < paths.length; i++) {
-      if (i === heroIndex) continue
+      reactionTime.current[i] = Math.max(0, reactionTime.current[i] - step)
+      recoilX.current[i] *= Math.exp(-step * 4.5)
+      recoilZ.current[i] *= Math.exp(-step * 4.5)
+      if (near.current.has(i)) continue
       const path = paths[i]
       const body = bodies[i]
-      const pose = pedestrianPose(path, elapsed.current)
+      const basePose = pedestrianPose(path, elapsed.current)
+      const pose = {
+        ...basePose,
+        x: basePose.x + recoilX.current[i],
+        z: basePose.z + recoilZ.current[i],
+        yaw: reactionTime.current[i] > 0 ? reactionYaw.current[i] : basePose.yaw,
+      }
       if ((pose.x - camera.position.x) ** 2 + (pose.z - camera.position.z) ** 2 > range) continue
 
-      const step = Math.min(delta, 0.05)
-      // The tread is fed by the pose's speed, not the path's, so a figure eases out of its stride
-      // as it comes into a corner instead of running on the spot while the route slows down.
+      // The tread is fed by the pose's speed, not the path's: a route that turns a corner is
+      // walked slower through the corner, and the stride has to slow with it or the feet run on
+      // the spot while the body eases.
       tread.current[i] += pose.speed * step
       const clock = elapsed.current + path.seed * 3.1
-      const gait =
+      const reacting = reactionTime.current[i] > 0
+      const targetMove = pose.walking && !reacting ? 1 : 0
+      moveBlend.current[i] += (targetMove - moveBlend.current[i]) * (1 - Math.exp(-step / 0.18))
+      const idle = idlePose(clock, body.stance)
+      // `armCarry` is the per-person amount of arm swing, from the same seed every frame, so one
+      // walker always swings the same way and the crowd is not one person drawn 480 times.
+      const walking = walkPose(
+        tread.current[i] / strideLength(pose.speed),
+        pose.speed,
+        armCarry(path.seed),
+      )
+      const gait = rolePose(
         path.activity === 'jog'
           ? jogPose((tread.current[i] / strideLength(pose.speed)) * 1.35, pose.speed)
           : path.activity === 'wait'
@@ -365,13 +435,10 @@ export function Pedestrians({
               ? queuePose(clock, body.stance)
               : path.activity === 'sit'
                 ? sittingPose()
-                : pose.walking
-                  ? walkPose(
-                      tread.current[i] / strideLength(pose.speed),
-                      pose.speed,
-                      armCarry(path.seed),
-                    )
-                  : idlePose(clock, body.stance)
+                : blendWalkPose(idle, walking, moveBlend.current[i]),
+        path.role,
+        clock,
+      )
 
       // The root: the person, on the ground, facing along their path.
       scratch.compose(
@@ -401,7 +468,17 @@ export function Pedestrians({
   if (!paths.length) return null
   return (
     <group name="pedestrians">
-      {heroIndex >= 0 && <DetailedPedestrian path={paths[heroIndex]} quality={quality} />}
+      <NearPeople
+        paths={paths}
+        bodies={bodies}
+        elapsed={elapsed}
+        near={near}
+        count={NEAR_COUNT[quality]}
+        reactionTime={reactionTime}
+        recoilX={recoilX}
+        recoilZ={recoilZ}
+        reactionYaw={reactionYaw}
+      />
       {MESHES.map((entry, i) => (
         <instancedMesh
           key={`${entry.part}-${entry.side}`}
@@ -433,8 +510,7 @@ function poseJoints(
   for (const joint of joints) {
     const local = nextMatrix().multiplyMatrices(parent, AT.makeTranslation(...joint.at))
     local.multiply(TURN.makeRotationX(joint.turn ?? 0))
-    // Twist about the vertical, which is how the shoulders turn against the hips.
-    if (joint.spin) local.multiply(SPIN.makeRotationY(joint.spin))
+    if (joint.yaw) local.multiply(YAW.makeRotationY(joint.yaw))
     if (joint.tilt) local.multiply(TILT.makeRotationZ(joint.tilt))
 
     if (joint.part && joint.mesh !== undefined) {
@@ -455,46 +531,4 @@ function poseJoints(
     }
     if (joint.children) poseJoints(joint.children, local, meshes, index, body, paint)
   }
-}
-
-/** A single rigged CC0 model used as a static person waiting on a city pavement. */
-function DetailedPedestrian({
-  path,
-  quality,
-}: {
-  path: WalkingPath
-  quality: 'low' | 'medium' | 'high' | 'auto'
-}) {
-  const { scene } = useGLTF('/assets/characters/rosa.glb', true, true, (loader) =>
-    loader.setMeshoptDecoder(MeshoptDecoder),
-  )
-  const model = useMemo(() => {
-    const object = clone(scene)
-    object.traverse((node) => {
-      if ('isMesh' in node && node.isMesh) {
-        node.castShadow = true
-        node.receiveShadow = true
-      }
-    })
-    return object
-  }, [scene])
-  const root = useRef<Group>(null)
-  const x = (path.ax + path.bx) * 0.5
-  const z = (path.az + path.bz) * 0.5
-  const yaw = Math.atan2(-(path.bx - path.ax), -(path.bz - path.az))
-
-  useFrame(({ camera }) => {
-    const range = RANGES[quality === 'auto' ? 'high' : quality]
-    if (root.current) {
-      const dx = camera.position.x - x
-      const dz = camera.position.z - z
-      root.current.visible = dx * dx + dz * dz < range * range
-    }
-  })
-
-  return (
-    <group ref={root} position={[x, 0, z]} rotation={[0, yaw, 0]} name="cc0-detailed-pedestrian">
-      <primitive object={model} scale={0.95} />
-    </group>
-  )
 }

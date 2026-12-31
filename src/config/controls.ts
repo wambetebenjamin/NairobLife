@@ -14,16 +14,19 @@ export type HeldAction = 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'cro
 export type TapAction =
   | 'teleport'
   | 'camera'
+  | 'engineVoice'
+  | 'streetAudio'
   | 'hud'
   | 'quality'
   | 'haze'
   | 'weather'
+  | 'night'
   | 'timeBack'
   | 'timeForward'
   | 'fullscreen'
   | 'enterVehicle'
-  /** E: the lift. Step in from the doorway, step out at a floor that has one. */
-  | 'lift'
+  | 'nganyaRide'
+  | 'nganyaMusic'
   // Reserved for a later phase so muscle memory carries over.
   | 'reconPulse'
 
@@ -50,30 +53,21 @@ export type MenuAction = 'pause'
 
 export const TAP_KEYS: Record<string, TapAction> = {
   KeyT: 'teleport',
-  KeyM: 'teleport',
-  KeyV: 'camera',
+  KeyM: 'nganyaMusic',
+  KeyB: 'camera',
+  KeyV: 'engineVoice',
+  KeyX: 'streetAudio',
   KeyH: 'hud',
-  KeyG: 'quality',
+  KeyG: 'nganyaRide',
+  KeyO: 'quality',
   KeyL: 'haze',
-  KeyN: 'weather',
+  KeyN: 'night',
+  KeyY: 'weather',
   BracketLeft: 'timeBack',
   BracketRight: 'timeForward',
-  KeyK: 'fullscreen',
+  KeyU: 'fullscreen',
   KeyF: 'enterVehicle',
-  KeyE: 'lift',
   KeyQ: 'reconPulse',
-}
-
-/**
- * Page Up / Page Down: the floor buttons of the lift you are standing in.
- *
- * Not in `TAP_KEYS`, because they are not an action with a name. The lift reads them once per
- * frame as a nudge of one floor, and key repeat would otherwise fly a rider past every floor
- * between here and the top before they could let go.
- */
-export const FLOOR_KEYS: Readonly<Record<string, 1 | -1>> = {
-  PageUp: 1,
-  PageDown: -1,
 }
 
 export interface ControlsRow {
@@ -89,17 +83,24 @@ export const CONTROLS_HELP: readonly ControlsRow[] = [
   { keys: ['Mouse'], label: 'Look' },
   { keys: ['Shift'], label: 'Sprint' },
   { keys: ['Space'], label: 'Jump' },
+  { keys: ['J'], label: 'Punch' },
+  { keys: ['K'], label: 'High kick' },
   { keys: ['F'], label: 'Drive / get out' },
-  { keys: ['E'], label: 'Lift in / out' },
-  { keys: ['PgUp', 'PgDn'], label: 'Lift floor' },
   { keys: ['C'], label: 'Crouch' },
   { keys: ['T'], label: 'Teleport / map' },
-  { keys: ['V'], label: 'Camera' },
+  { keys: ['V'], label: 'Cycle car engine voice' },
+  { keys: ['X'], label: 'Toggle Nairobi street audio' },
+  { keys: ['B'], label: 'Camera' },
   { keys: ['[', ']'], label: 'Time of day' },
   { keys: ['L'], label: 'Haze' },
-  { keys: ['N'], label: 'Weather' },
-  { keys: ['G'], label: 'Graphics' },
+  { keys: ['N'], label: 'Toggle day / night' },
+  { keys: ['Y'], label: 'Weather' },
+  { keys: ['G'], label: 'Board Nganya' },
+  { keys: ['M'], label: 'Nganya music' },
+  { keys: ['P'], label: 'Optional drone tour' },
+  { keys: ['O'], label: 'Graphics' },
   { keys: ['H'], label: 'Hide HUD' },
+  { keys: ['U'], label: 'Fullscreen' },
   { keys: ['Esc'], label: 'Pause' },
   { keys: ['Pad'], label: 'Controller' },
 ]
@@ -111,6 +112,8 @@ export const DRIVING_HELP: readonly ControlsRow[] = [
   { keys: ['Space'], label: 'Handbrake' },
   { keys: ['F'], label: 'Get out' },
   { keys: ['Mouse'], label: 'Look around' },
-  { keys: ['V'], label: 'Camera' },
-  { keys: ['T'], label: 'Teleport / map' },
+  { keys: ['V'], label: 'Cycle car engine voice' },
+  { keys: ['X'], label: 'Toggle Nairobi street audio' },
+  { keys: ['B'], label: 'Camera' },
+  { keys: ['T'], label: 'Teleport / map' }
 ]

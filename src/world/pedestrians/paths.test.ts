@@ -23,11 +23,16 @@ describe('ambient pedestrians', () => {
   it('places a bounded and deterministic crowd across the city and near the start', () => {
     expect(paths.length).toBeGreaterThan(100)
     expect(paths.some((path) => path.seed < 0)).toBe(true)
-    expect(paths.length).toBeLessThanOrEqual(300)
+    expect(paths.length).toBeLessThanOrEqual(480)
     expect(paths).toEqual(planPedestrians(zone, index, trees, start))
     expect(
       paths.filter((p) => Math.hypot(p.ax - start.x, p.az - start.z) < 120).length,
     ).toBeGreaterThan(4)
+  })
+  it('includes staged hailers, kiosk/shop vendors, and walking pairs', () => {
+    expect(paths.some((path) => path.role === 'hailer')).toBe(true)
+    expect(paths.some((path) => path.role === 'vendor')).toBe(true)
+    expect(paths.some((path) => path.role === 'pair')).toBe(true)
   })
   it('keeps sampled route points out of building footprints', () => {
     // Every leg of the route, not the chord between its ends: a route that turns a corner has a

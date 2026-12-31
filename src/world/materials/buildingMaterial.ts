@@ -15,7 +15,8 @@
  * TODO(art): signage. The ground-floor bands already carry hand-painted shop-sign
  * colours; real text ("M-PESA", hardware, salon) could come from a small atlas.
  */
-import { Color, MeshLambertMaterial } from 'three'
+import { Color, MeshStandardMaterial } from 'three'
+import { createNairobiFacadeTextures, applyFacadeTextures } from '../nairobiBuildingTextures'
 
 /** Shared by every building material; Environment.tsx updates them once per frame. */
 export const facadeUniforms = {
@@ -166,8 +167,12 @@ const FRAGMENT_MAIN = /* glsl */ `
 }
 `
 
-export function createBuildingMaterial(): MeshLambertMaterial {
-  const material = new MeshLambertMaterial({ vertexColors: true })
+export function createBuildingMaterial(): MeshStandardMaterial {
+  const sets = createNairobiFacadeTextures()
+  const material = new MeshStandardMaterial({ vertexColors: true, color: '#ffffff' })
+  applyFacadeTextures(material, sets.glass)
+  material.userData.facadeTextures = sets
+  // The CPU facade attributes and shader continue to distinguish glass, shops and concrete.
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uLit = facadeUniforms.uLit
     shader.uniforms.uGlass = facadeUniforms.uGlass

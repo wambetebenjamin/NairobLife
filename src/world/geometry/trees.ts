@@ -51,7 +51,7 @@ export const TREE_STRIDE = 11
 export const treeGust = (seed: number): number => hash01(seed, 500) * Math.PI * 2
 
 /** The shapes of tree. The numbers are stored in the zone data, so never renumber them. */
-export const TREE_STYLE = { round: 0, acacia: 1, columnar: 2, palm: 3 } as const
+export const TREE_STYLE = { round: 0, acacia: 1, columnar: 2, palm: 3, jacaranda: 4 } as const
 export type TreeStyle = (typeof TREE_STYLE)[keyof typeof TREE_STYLE]
 
 /** Trunk radius at the ground, in metres, for a tree of the given height. */
@@ -90,6 +90,27 @@ export function treeStyle(seed: number): TreeStyle {
 interface Polygon {
   outer: number[]
   holes: number[][]
+}
+
+const JACARANDA_AVENUE =
+  /uhuru highway|harambee avenue|parliament road|city hall way|kenyatta avenue|kicc/i
+
+/** Only existing mapped verge trees beside the named CBD avenues are specialised. */
+function onJacarandaAvenue(x: number, z: number, zone: ZoneFile): boolean {
+  const q = zone.q
+  for (const road of zone.roads) {
+    if (!road.n || !JACARANDA_AVENUE.test(road.n)) continue
+    for (let i = 0; i + 3 < road.p.length; i += 2) {
+      const ax = road.p[i]! / q,
+        az = road.p[i + 1]! / q
+      const bx = road.p[i + 2]! / q,
+        bz = road.p[i + 3]! / q
+      const verge = road.w / 2 + 2.2
+      // Existing tree points are already filtered against road-width clearance by blocked().
+      if (distToSegmentSq(x, z, ax, az, bx, bz) <= (verge + 22) ** 2) return true
+    }
+  }
+  return false
 }
 
 export function scatterTrees(zone: ZoneFile): Float32Array {
@@ -146,29 +167,49 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
     })
     return close
   }
-  const plant = (x: number, z: number, seed: number, wild: boolean, kind = 0) => {
-    const style = styleOfKind(kind, seed)
+  /**
+   * Plant one tree.
+   *
+   * `kind` is what OpenStreetMap classified the node as; `jacaranda` is whether it stands on one
+   * of the avenues the city is named for. The avenue wins where both speak, because the avenue
+   * is a fact about the street and the tag is a fact about a tree someone happened to map.
+   */
+  const plant = (
+    x: number,
+    z: number,
+    seed: number,
+    wild: boolean,
+    kind = 0,
+    jacaranda = false,
+  ) => {
+    const style = jacaranda ? TREE_STYLE.jacaranda : styleOfKind(kind, seed)
     const height =
-      style === TREE_STYLE.palm
-        ? 9 + hash01(seed, 31) * 7
-        : style === TREE_STYLE.columnar
-          ? 7 + hash01(seed, 31) * 6
-          : 6 + hash01(seed, 31) * (wild ? 9 : 6)
-    const radius =
-      style === TREE_STYLE.columnar
-        ? height * 0.16
+      style === TREE_STYLE.jacaranda
+        ? 8 + hash01(seed, 31) * 6
         : style === TREE_STYLE.palm
-          ? height * 0.2
-          : height * (0.34 + hash01(seed, 32) * 0.12)
+          ? 9 + hash01(seed, 31) * 7
+          : style === TREE_STYLE.columnar
+            ? 7 + hash01(seed, 31) * 6
+            : 6 + hash01(seed, 31) * (wild ? 9 : 6)
+    const radius =
+      style === TREE_STYLE.jacaranda
+        ? height * 0.48
+        : style === TREE_STYLE.columnar
+          ? height * 0.16
+          : style === TREE_STYLE.palm
+            ? height * 0.2
+            : height * (0.34 + hash01(seed, 32) * 0.12)
     const roll = hash01(seed, 33)
     const base =
-      style === TREE_STYLE.palm
-        ? pick(TREE_GREENS, seed, 34)
-        : roll < (wild ? 0.04 : 0.1)
-          ? pick(TREE_JACARANDA, seed, 34)
-          : roll > 0.985
-            ? TREE_FLAME[0]
-            : pick(TREE_GREENS, seed, 34)
+      style === TREE_STYLE.jacaranda
+        ? pick(TREE_JACARANDA, seed, 34)
+        : style === TREE_STYLE.palm
+          ? pick(TREE_GREENS, seed, 34)
+          : roll < (wild ? 0.04 : 0.1)
+            ? pick(TREE_JACARANDA, seed, 34)
+            : roll > 0.985
+              ? TREE_FLAME[0]
+              : pick(TREE_GREENS, seed, 34)
     const c = scale(base, 0.85 + hash01(seed, 35) * 0.3)
     out.push(
       x,
@@ -195,7 +236,8 @@ export function scatterTrees(zone: ZoneFile): Float32Array {
     // Mapped positions are trusted, but not blindly: OpenStreetMap has a few street trees
     // whose node sits in the middle of the carriageway next to them, and a trunk growing out
     // of a traffic lane looks like a bug in this game rather than in the map.
-    if (!tooClose(x, z) && !blocked(x, z)) plant(x, z, i + 1, false, zone.treeKinds?.[k] ?? 0)
+    if (!tooClose(x, z) && !blocked(x, z))
+      plant(x, z, i + 1, false, zone.treeKinds?.[k] ?? 0, onJacarandaAvenue(x, z, zone))
   }
 
   zone.areas.forEach((area, index) => {
@@ -472,9 +514,9 @@ class SubMesh {
    * A lumpy blob of leaves: an icosahedron stretched to the given radii, its corners
    * pushed in and out by a seeded jitter, and coloured a little darker underneath and
    * lighter on top. Overlapping a handful of these is what makes a canopy read as
-   * foliage rather than as a ball.
+   * foliage rather than as a ball. A restrained wobble keeps the foliage silhouette smooth.
    */
-  blob(centre: P, radii: P, seed: number, colour: RGB, jitter = 0.32): void {
+  blob(centre: P, radii: P, seed: number, colour: RGB, jitter = 0.08): void {
     const base: number[] = []
     for (let v = 0; v < ICO_VERTICES.length; v++) {
       const unit = normalise(ICO_VERTICES[v])
@@ -631,7 +673,9 @@ export function buildTreeMesh(
     // per-tree bearing, size and gust phase only exists if it goes into the vertices.
     builder.tree(x, z, yaw, size, treeGust(seed))
 
-    if (style === TREE_STYLE.palm) {
+    if (style === TREE_STYLE.jacaranda) {
+      jacaranda(builder, x, z, height, radius, seed, leaf)
+    } else if (style === TREE_STYLE.palm) {
       palm(builder, x, z, height, radius, seed, leaf)
     } else if (style === TREE_STYLE.columnar) {
       columnar(builder, x, z, height, radius, seed, leaf)
@@ -718,6 +762,54 @@ function round(
   }
 }
 
+/** Purple/lavender jacaranda blossoms in three canopy tiers and a fallen-petal carpet. */
+function jacaranda(
+  b: MeshBuilder,
+  x: number,
+  z: number,
+  height: number,
+  radius: number,
+  seed: number,
+  _leaf: RGB,
+): void {
+  const purple = hexToLinear('#7e22ce')
+  const lavender = hexToLinear('#9333ea')
+  const trunk = trunkRadius(height)
+  const forkY = height * 0.62
+  b.tube(
+    [
+      [x, -0.3, z],
+      [x, height * 0.34, z],
+      [x, forkY, z],
+    ],
+    [trunk * 1.4, trunk, trunk * 0.7],
+    8,
+    BARK,
+  )
+  // Three clean upper limbs support three overlapping, softly faceted blossom masses.
+  for (let limb = 0; limb < 3; limb++) {
+    const angle = limb * ((Math.PI * 2) / 3) + hash01(seed, 211 + limb) * 0.12
+    b.tube(
+      [
+        [x, forkY, z],
+        [x + Math.cos(angle) * radius * 0.35, height * 0.8, z + Math.sin(angle) * radius * 0.35],
+      ],
+      [trunk * 0.55, trunk * 0.2],
+      6,
+      BARK,
+    )
+    b.blob(
+      [x + Math.cos(angle) * radius * 0.38, height * 0.82, z + Math.sin(angle) * radius * 0.38],
+      [radius * 0.7, radius * 0.34, radius * 0.7],
+      seed + limb * 37,
+      limb === 1 ? lavender : purple,
+      0.04,
+    )
+  }
+  // A flat petal disc follows the mapped tree location without a spiky canopy footprint.
+  b.blob([x, 0.035, z], [radius * 0.72, 0.025, radius * 0.72], seed + 701, lavender, 0.02)
+}
+
 /** An acacia: a low fork into two or three long limbs, and a flat umbrella on top. */
 function acacia(
   b: MeshBuilder,
@@ -769,7 +861,7 @@ function acacia(
   }
 
   // The umbrella: a wide, flat disc of blobs at the very top.
-  const blobs = 7 + Math.floor(hash01(seed, 60) * 3)
+  const blobs = 3
   for (let i = 0; i < blobs; i++) {
     const angle = hash01(seed, 70 + i) * Math.PI * 2
     const reach = radius * (0.25 + hash01(seed, 80 + i) * 0.75)

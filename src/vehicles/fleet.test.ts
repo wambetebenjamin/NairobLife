@@ -76,6 +76,17 @@ describe('Fleet', () => {
     expect(10 - hit!.timeOfImpact).toBeCloseTo(VEHICLES.car.height, 2)
   })
 
+  it('falls back to a valid livery for a stale or out-of-range paint index', () => {
+    const world = createWorld()
+    const fleet = new Fleet(world, RAPIER, [
+      { ...park('car', 0, 0), paint: -1 },
+      { ...park('car', 8, 0), paint: 10_000 },
+      park('car', 16, 0, 0),
+    ])
+    expect(fleet.vehicles[0].paint).toEqual(fleet.vehicles[2].paint)
+    expect(fleet.vehicles[1].paint.every(Number.isFinite)).toBe(true)
+  })
+
   it('wakes a vehicle to drive it, moves its collision box along, and lets it sleep again', () => {
     const world = createWorld()
     const fleet = new Fleet(world, RAPIER, [park('car', 0, 0)])

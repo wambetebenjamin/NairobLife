@@ -4,6 +4,7 @@
  * each action behaves the same wherever it is triggered from.
  */
 import type { TapAction } from '../config/controls'
+import type { CarVoiceMode } from '../audio/useCarEngineVoices'
 import { TIME } from '../config/game'
 import { getLandmark, type Landmark } from '../config/landmarks'
 import { translate, type StringKey } from '../config/strings'
@@ -12,7 +13,7 @@ import { attachPointer } from '../input/pointer'
 import { resolveLandmark } from '../player/teleport'
 import { HAZE_ORDER, QUALITY_ORDER, WEATHER_ORDER, cycle, useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
-import type { RideRoute } from '../vehicles/ride/routes'
+import { buildRideNetwork, planRide, type RideRoute } from '../vehicles/ride/routes'
 
 let canvas: HTMLCanvasElement | null = null
 let welcomed = false
@@ -124,11 +125,56 @@ export function beginRide(route: RideRoute): void {
     destination: { x, z, yaw: runtime.camera.yaw, onTop: false },
   }
   game().setRide({ from: route.from.name, to: route.to.name })
+  game().setNganyaMusic(true)
   if (game().phase === 'paused') game().setPhase('playing')
   closeTeleport()
   unlockPointer()
   input.reset()
   curtain(180)
+}
+
+/** Board the nearest mapped Nganya stage and ride to the shortest useful reachable stage. */
+export function boardNganya(): void {
+  const zone = game().zone
+  if (game().phase !== 'playing' || !zone || runtime.driving >= 0 || runtime.flight) return
+  if (runtime.ride) {
+    finishRide(false)
+    return
+  }
+  const network = buildRideNetwork(zone.file)
+  const player = runtime.player
+  const from = network.stops.reduce<(typeof network.stops)[number] | null>((best, stop) => {
+    const distance = Math.hypot(stop.x - player.x, stop.z - player.z)
+    return distance < Math.hypot((best?.x ?? Infinity) - player.x, (best?.z ?? Infinity) - player.z) ? stop : best
+  }, null)
+  if (!from || Math.hypot(from.x - player.x, from.z - player.z) > 90) {
+    game().toast('Move closer to a mapped Nganya stage to board.')
+    return
+  }
+  const routes = network.stops
+    .filter((to) => to.id !== from.id)
+    .map((to) => planRide(network.graph, from, to))
+    .filter((route): route is RideRoute => !!route && route.length > 500)
+    .sort((a, b) => a.length - b.length)
+  if (!routes.length) {
+    game().toast('No connected Nganya stage is nearby.')
+    return
+  }
+  beginRide(routes[0])
+}
+
+export function toggleDroneTour(): void {
+  const state = game()
+  if (state.phase !== 'playing' || runtime.flight || runtime.driving >= 0 || runtime.ride) return
+  state.setDroneTourActive(!state.droneTourActive)
+}
+
+export function toggleNganyaMusic(): void {
+  if (!runtime.ride) {
+    game().toast('Board a Nganya ride first to use its bass audio.')
+    return
+  }
+  game().setNganyaMusic(!game().nganyaMusic)
 }
 
 /** Arrive now, or cancel and return to where the ride was requested. */
@@ -138,6 +184,7 @@ export function finishRide(arrive: boolean): void {
   runtime.teleport = arrive ? ride.destination : ride.origin
   runtime.ride = null
   game().setRide(null)
+  game().setNganyaMusic(false)
   input.reset()
   curtain(220, () => game().toast(arrive ? `Arrived: ${ride.route.to.name}` : 'Ride cancelled'))
 }
@@ -185,6 +232,13 @@ export function toggleHud(): void {
   game().updateSettings({ showHud: !game().settings.showHud })
 }
 
+/** Toggle a clear daylight or Nairobi night view without waiting for the clock. */
+export function toggleNight(): void {
+  const daylight = runtime.time >= 6 && runtime.time < 18
+  runtime.time = daylight ? 20 : 12
+  game().toast(daylight ? 'Nairobi night' : 'Nairobi day')
+}
+
 /** Jump the clock: handy for seeing the city at dusk without waiting for it. */
 export function shiftTime(hours: number): void {
   runtime.time = (((runtime.time + hours) % 24) + 24) % 24
@@ -199,21 +253,22 @@ export function resetTime(): void {
  * on its next physics step (vehicles/driving.ts); this only passes on the request.
  */
 export function enterOrExitVehicle(): void {
-  // Not while riding a lift: you are inside a building, some tens of metres up, and the
-  // nearest car is parked on the street underneath it.
-  if (game().phase === 'playing' && !runtime.ride && !runtime.lift) runtime.enterExit = true
+  if (game().phase === 'playing' && !runtime.ride) runtime.enterExit = true
 }
 
-/**
- * Step into the lift whose doorway you are standing at, or out of the one carrying you.
- *
- * Like `enterOrExitVehicle`, this only passes the request on: `Lifts` owns which lift is near
- * and whether its doors are open, and reads this flag on its own physics frame. So a press in
- * a phase where the lift is not listening — a menu, a cutscene, a guided shuttle — does nothing
- * at all, rather than leaving a request waiting to be consumed on the way back.
- */
-export function callLift(): void {
-  if (game().phase === 'playing' && !runtime.ride && !runtime.teleport) runtime.liftButton = true
+const CAR_VOICES: readonly CarVoiceMode[] = ['OFF', 'SUBARU_BOXER', 'POLICE_V8']
+export function toggleNairobiStreetAudio(): void {
+  const state = game()
+  const enabled = !state.streetAudioEnabled
+  state.setStreetAudioEnabled(enabled)
+  state.toast(`Nairobi street audio ${enabled ? 'on' : 'off'}`)
+}
+
+export function cycleCarEngineVoice(): void {
+  const state = game()
+  const next = CAR_VOICES[(CAR_VOICES.indexOf(state.carVoice) + 1) % CAR_VOICES.length]
+  state.setCarVoice(next)
+  state.toast(`Car voice: ${next === 'OFF' ? 'Off' : next.replace('_', ' ')}`)
 }
 
 export function toggleFullscreen(): void {
@@ -234,6 +289,10 @@ function onTap(action: TapAction): void {
       return openTeleport()
     case 'camera':
       return toggleCamera()
+    case 'engineVoice':
+      return cycleCarEngineVoice()
+    case 'streetAudio':
+      return toggleNairobiStreetAudio()
     case 'hud':
       return toggleHud()
     case 'quality':
@@ -242,6 +301,8 @@ function onTap(action: TapAction): void {
       return cycleHaze()
     case 'weather':
       return cycleWeather()
+    case 'night':
+      return toggleNight()
     case 'timeBack':
       return shiftTime(-1)
     case 'timeForward':
@@ -250,8 +311,10 @@ function onTap(action: TapAction): void {
       return toggleFullscreen()
     case 'enterVehicle':
       return enterOrExitVehicle()
-    case 'lift':
-      return callLift()
+    case 'nganyaRide':
+      return boardNganya()
+    case 'nganyaMusic':
+      return toggleNganyaMusic()
     case 'reconPulse':
       // TODO(gameplay): reserved for a scan/ping ability in later modes.
       return

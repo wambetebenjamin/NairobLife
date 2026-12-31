@@ -115,7 +115,10 @@ export class Fleet {
     placements.forEach((placement, id) => {
       const spec = VEHICLES[placement.kind]
       const liveries = LIVERIES[placement.kind]
-      const livery = liveries[placement.paint % liveries.length]
+      const paintIndex = Number.isInteger(placement.paint) && placement.paint >= 0
+        ? placement.paint % liveries.length
+        : 0
+      const livery = liveries[paintIndex]
       const collider = world.createCollider(
         rapier.ColliderDesc.cuboid(
           spec.width / 2,
