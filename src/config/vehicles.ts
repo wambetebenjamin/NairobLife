@@ -77,12 +77,33 @@ export interface VehicleSpec {
    * bonnet camera: on the centre line, just in front of the windscreen.
    */
   eye: readonly [number, number, number]
-  /** The driver is in the open (and so is drawn) rather than inside a cabin. */
+  /** The driver sits in the open — exposed to weather, and helmeted — rather than in a cabin. */
   openSeat: boolean
-  /** Where the rider's hips go on an open seat: up and forward of the centre. */
-  seat: readonly [number, number]
+  /** Where the driver's body goes, and what it holds on to. See `RiderRig`. */
+  rider: RiderRig
   /** Where the driver steps out: metres to the right of the centre line. Kenya drives on the left, so the wheel is on the right. */
   door: number
+}
+
+/**
+ * The driver's seat, in vehicle-local metres: right of the centre line, up off the ground, forward
+ * of the vehicle's centre — the same frame as `eye` above, and for the same reason.
+ *
+ * These are the points rider IK solves against (see `src/player/riderIK.ts`): the body is placed at
+ * `hips`, then the arms and legs are aimed at `hands` and `feet`. A fixed pose table cannot do that,
+ * because a figure's limbs are however long the figure's rig says they are and a bike's bars are
+ * wherever its model puts them; the two only met by accident, and a rider whose hands hang in the air
+ * beside the bars is what that accident looked like.
+ *
+ * `spread` is half the distance between the two grips, or between a hand and the wheel's rim; `splay`
+ * is how far the knees come apart to clear a tank or a transmission.
+ */
+export interface RiderRig {
+  hips: readonly [number, number, number]
+  hands: readonly [number, number, number]
+  feet: readonly [number, number, number]
+  spread: number
+  splay: number
 }
 
 const deg = (degrees: number) => (degrees * Math.PI) / 180
@@ -124,7 +145,9 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     camera: { distance: 7.4, height: 1.75 },
     eye: [0, 1.1, 1.1],
     openSeat: false,
-    seat: [0, 0],
+    // A saloon: the driver is on the right (Kenya drives on the left), hips just behind the centre
+    // line, hands on the near side of the rim rather than at the hub, feet in the footwell.
+    rider: { hips: [0.34, 0.58, -0.16], hands: [0.34, 0.92, 0.21], feet: [0.34, 0.18, 0.42], spread: 0.14, splay: 0.1 },
     door: 1.55,
   },
 
@@ -159,7 +182,9 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     camera: { distance: 5.6, height: 1.6 },
     eye: [0, 1.56, -0.02],
     openSeat: true,
-    seat: [0.8, -0.22],
+    // A boda: the same saddle the old two-number `seat` described, with bars the hands can reach
+    // ahead of the shoulders and pegs below and slightly behind the hips.
+    rider: { hips: [0, 0.8, -0.22], hands: [0, 1.04, 0.28], feet: [0, 0.36, -0.06], spread: 0.15, splay: 0.2 },
     door: 0.95,
   },
 
@@ -193,7 +218,8 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     camera: { distance: 10.3, height: 2.8 },
     eye: [0, 1.95, 2.8],
     openSeat: false,
-    seat: [0, 0],
+    // A 14-seater: up on the cab floor beside the entry, knees forward rather than under the hips.
+    rider: { hips: [0.45, 1.28, 1.35], hands: [0.45, 1.62, 1.85], feet: [0.45, 0.78, 1.78], spread: 0.18, splay: 0.14 },
     door: 1.65,
   },
 
@@ -231,7 +257,8 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     camera: { distance: 12.6, height: 3.4 },
     eye: [0, 2.2, 3.5],
     openSeat: false,
-    seat: [0, 0],
+    // A nganya: the driver's seat is a step above the front axle, and the wheel is a bus wheel.
+    rider: { hips: [0.5, 1.46, 1.55], hands: [0.5, 1.84, 2.06], feet: [0.5, 0.99, 1.99], spread: 0.18, splay: 0.14 },
     door: 1.9,
   },
 }

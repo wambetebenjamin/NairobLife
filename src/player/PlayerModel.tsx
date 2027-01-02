@@ -23,6 +23,7 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   type Group,
+  Vector3,
 } from 'three'
 import { PLAYER } from '../config/game'
 import { VEHICLES } from '../config/vehicles'
@@ -30,24 +31,30 @@ import { clamp, damp, lerp } from '../core/math'
 import { useGame, useQuality } from '../state/gameStore'
 import { runtime } from '../state/runtime'
 import { createCharacter, HEIGHTS, STAND, useCharacterSources } from '../assets3d/character'
+import {
+  figureJoints,
+  poseRider,
+  riderJoints,
+  riderKeys,
+  seatOf,
+  type RiderPose,
+} from './riderIK'
 import { CROUCH_DROP } from './rig'
 import { applyVehiclePose } from '../vehicles/view/vehiclePose'
 
 const HIP_HEIGHT = 0.9
 const THIGH = 0.42
 
-/** Riding pose: thighs forward along the seat, knees bent, arms out to the bars. */
-const RIDE = {
-  thigh: 1.22,
-  /** Knees apart, to straddle the tank. */
-  splay: 0.24,
-  knee: -1.5,
-  torso: -0.36,
-  head: 0.3,
-  arm: 1.0,
-  armOut: 0.2,
-  elbow: 0.42,
-}
+/**
+ * How far forward a rider sits on the bars before IK is asked to close any gap.
+ *
+ * The limbs themselves are no longer tabulated here: `src/player/riderIK.ts` solves them against the
+ * vehicle's own contacts, so what is left is the *posture* — a relaxed forward fold of the torso, and
+ * the small amount of head-lift that keeps the eyes looking down the road instead of at the tank. The
+ * fold is the one number IK cannot choose for itself, because two riders of different heights reach
+ * the same handlebar by folding different amounts.
+ */
+const RIDE = { lean: 0.2, gaze: 0.06 }
 
 const COLOURS = {
   skin: '#6b4226',
@@ -67,6 +74,32 @@ export function PlayerModel() {
 
   const sources = useCharacterSources()
   const man = useMemo(() => createCharacter(sources[0], HEIGHTS[0]), [sources])
+  /**
+   * The body this figure has, measured off its own skeleton.
+   *
+   * Rider IK aims at the vehicle's contacts from here, which is the only way a hand can land on a bar
+   * that stays put while the rider changes: `rosa`, `michael_m` and a child do not have the same arm,
+   * and a pose table can only ever fit one of them.
+   */
+  const body = useMemo(() => {
+    const measured = man.joints()
+    const joints = measured ? riderJoints(measured) : figureJoints(HEIGHTS[0])
+    // The figure's own hip height rather than the constant the file used to guess with: it decides
+    // where the pelvis lands on a saddle, and the arms are aimed from there.
+    const hip = measured?.hips.y ?? HIP_HEIGHT
+    // Where the neck is, so the helmet sits on the skull instead of on the stand-in group's origin —
+    // and so the torso below folds at the spine, which is the pivot the solver assumed.
+    const at = new Vector3()
+    const neck = man.head ? man.root.worldToLocal(man.head.getWorldPosition(at)) : null
+    return {
+      joints,
+      hip,
+      spine: [0, joints.spine.up, -joints.spine.forward] as const,
+      // Three's z, not the config's forward: the torso group above this one already sits at the
+      // spine, so this is the difference between the two joints, in the frame the scene uses.
+      neck: neck ? [neck.x, neck.y - joints.spine.up, neck.z + joints.spine.forward] as const : null,
+    }
+  }, [man])
   const root = useRef<Group>(null)
   const hips = useRef<Group>(null)
   const torso = useRef<Group>(null)
@@ -130,7 +163,19 @@ export function PlayerModel() {
   }, [man, firstPerson])
 
   /** Animation state, smoothed between frames. */
-  const anim = useRef({ phase: 0, crouch: 0, air: 0, move: 0, run: 0, ride: 0, time: 0 }).current
+  const anim = useRef({
+    phase: 0,
+    crouch: 0,
+    air: 0,
+    move: 0,
+    run: 0,
+    ride: 0,
+    time: 0,
+    /** Which seat the body is currently solved against, so the fold resets when it changes. */
+    seat: '',
+    /** How far the torso is folded into the controls. IK moves it; see `riderIK.poseRider`. */
+    lean: RIDE.lean,
+  }).current
   const combat = useRef<{ move: 'punch' | 'kick' | null; elapsed: number; hitSent: boolean }>({ move: null, elapsed: 0, hitSent: false })
 
   useEffect(() => {
@@ -154,11 +199,17 @@ export function PlayerModel() {
     }
     // ---- where the figure is: on its feet, on a saddle, or out of sight inside a cabin
     const vehicle = runtime.driving >= 0 ? runtime.vehicle : null
-    const seat = vehicle && VEHICLES[vehicle.kind].openSeat ? VEHICLES[vehicle.kind].seat : null
-    if (vehicle && !seat) {
-      root.current.visible = false
-      anim.ride = 0
-      return
+    const seat = vehicle ? seatOf(VEHICLES[vehicle.kind].rider) : null
+    if (vehicle) {
+      // The fold is eased from frame to frame by the solver, so it belongs to one machine: getting onto
+      // a different one is a new body position, not a continuation of the last.
+      if (anim.seat !== vehicle.kind) {
+        anim.seat = vehicle.kind
+        anim.lean = RIDE.lean
+      }
+    } else {
+      anim.seat = ''
+      anim.lean = RIDE.lean
     }
     if (vehicle) {
       // Sit square on the bike: turn, tip and lean with it. The same helper the car itself is drawn
@@ -197,6 +248,29 @@ export function PlayerModel() {
     const sin = Math.sin(phase)
     const cos = Math.cos(phase)
 
+    // ---- rider IK: aim the body at the vehicle's own contacts
+    //
+    // Every contact is a point on the machine (config/vehicles.ts `rider`), and every limb is the
+    // length this figure actually has, so a child on a boda and a two-metre man in a Saloon both end
+    // up with hands on the bars and boots on the pegs instead of at whatever angle the last pose
+    // table happened to look right at. The solve runs in the vehicle's own frame, which is also the
+    // frame the rider's root is posed in, so lean, pitch and roll carry the body and its contacts
+    // together: a bike on its knee in a corner keeps the rider's hands on the bars through it.
+    let rider: RiderPose | null = null
+    if (seat && vehicle) {
+      const solved = poseRider(body.joints, seat, seat.hips, anim.lean)
+      // Not reaching is a reason to fold into the machine, which is what a rider does; it is not a
+      // reason to let a hand float. The fold eases toward whatever closes the gap, and every anchor
+      // in the config is reachable at `RIDE.lean` by every shipped figure, so this settles at the
+      // posture instead of running away — it only moves for a body the vehicle genuinely does not
+      // fit, and `riderIK.test.ts` is what keeps that true.
+      rider = solved
+      anim.lean = damp(anim.lean, clamp(RIDE.lean + solved.strain * 1.8, RIDE.lean, 0.62), 7, dt)
+    }
+    // The rig's own key names, so the two counts that differ — a knee, and the head's absolute tilt —
+    // are turned over in `riderKeys` once rather than at every assignment below.
+    const keys = rider ? riderKeys(rider, anim.lean, RIDE.gaze) : null
+
     // ---- legs: thighs swing opposite each other; a knee bends while its leg comes forward
     const swing = (0.5 + 0.38 * run) * move * (1 - 0.45 * crouch)
     let thighL = swing * sin
@@ -219,48 +293,61 @@ export function PlayerModel() {
     kneeL = lerp(kneeL, -1.1, air)
     kneeR = lerp(kneeR, -0.5, air)
 
-    legL.current!.rotation.x = lerp(thighL, RIDE.thigh, ride)
-    legR.current!.rotation.x = lerp(thighR, RIDE.thigh, ride)
-    legL.current!.rotation.z = -RIDE.splay * ride
-    legR.current!.rotation.z = RIDE.splay * ride
-    shinL.current!.rotation.x = lerp(kneeL, RIDE.knee, ride)
-    shinR.current!.rotation.x = lerp(kneeR, RIDE.knee, ride)
+    legL.current!.rotation.x = lerp(thighL, keys ? keys.legL : thighL, ride)
+    legR.current!.rotation.x = lerp(thighR, keys ? keys.legR : thighR, ride)
+    legL.current!.rotation.z = -(keys?.splay ?? 0) * ride
+    legR.current!.rotation.z = (keys?.splay ?? 0) * ride
+    // The solver's knee is the backwards fold itself; the rig below counts it positive, and the sign
+    // is turned back at the pose call, which reads `kneeL` off this group's X.
+    shinL.current!.rotation.x = lerp(kneeL, keys ? -keys.kneeL : kneeL, ride)
+    shinR.current!.rotation.x = lerp(kneeR, keys ? -keys.kneeR : kneeR, ride)
 
     // ---- hips: bounce twice per stride, drop when crouching; on a saddle, sit on it
     const bounce = Math.abs(sin) * 0.045 * move
     const breathe = Math.sin(anim.time * 1.7) * 0.004 * (1 - move)
-    const standing = HIP_HEIGHT - CROUCH_DROP * crouch - THIGH * 0.04 * move + bounce + breathe
-    hips.current.position.y = lerp(standing, seat ? seat[0] : standing, ride)
+    const standing = body.hip - CROUCH_DROP * crouch - THIGH * 0.04 * move + bounce + breathe
+    hips.current.position.y = lerp(standing, seat ? seat.hips.up : standing, ride)
+    // A car's driver sits over the right-hand seat, not on the centre line.
+    hips.current.position.x = (seat ? seat.hips.right : 0) * ride
     // The model faces -Z, so "forward of the vehicle's centre" is negative z.
-    hips.current.position.z = seat ? -seat[1] * ride : 0
+    hips.current.position.z = seat ? -seat.hips.forward * ride : 0
 
     // ---- torso: lean into a run, fold in a crouch, twist against the legs
     torso.current.rotation.x = lerp(
       -(0.08 * move + 0.14 * run + 0.5 * crouch) + 0.1 * air,
-      RIDE.torso,
+      keys?.lean ?? -anim.lean,
       ride,
     )
     torso.current.rotation.y = -0.12 * sin * move * onFoot
-    head.current!.rotation.x = lerp(
-      0.04 * move + 0.14 * run + 0.38 * crouch - 0.1 * air,
-      RIDE.head,
-      ride,
-    )
-    if (helmet.current) helmet.current.visible = ride > 0.5
+
+    // The head is a child of the torso in the stand-ins above but an absolute angle on the rig, so
+    // this group holds the difference: the helmet rides the skull instead of swinging under it.
+    head.current!.rotation.x =
+      lerp(
+        0.04 * move + 0.14 * run + 0.38 * crouch - 0.1 * air,
+        // Counter-rotate the fold: a rider leaning into the bars still looks down the road.
+        keys?.head ?? anim.lean + RIDE.gaze,
+        ride,
+      ) - torso.current.rotation.x
+    // A helmet for the seats that are out in the weather. `openSeat` is the config saying which
+    // machines those are, and a driver inside a Saloon wearing a moto helmet is not what it means.
+    if (helmet.current) helmet.current.visible = ride > 0.5 && !!vehicle && VEHICLES[vehicle.kind].openSeat
 
     // ---- arms: swing opposite the legs with bent elbows; thrown up when falling
     const armSwing = (0.45 + 0.55 * run) * move
     const falling = clamp(-p.verticalSpeed / 14, 0, 1) * air
     const reach = 0.25 * crouch
-    armL.current!.rotation.x = lerp(lerp(-armSwing * sin + reach, -0.5, air), RIDE.arm, ride)
-    armR.current!.rotation.x = lerp(lerp(armSwing * sin + reach, 0.9, air), RIDE.arm, ride)
-    const armOut = lerp(0.06 + 0.35 * air + 1.5 * falling, RIDE.armOut, ride)
+    armL.current!.rotation.x = lerp(lerp(-armSwing * sin + reach, -0.5, air), keys?.armL ?? reach, ride)
+    armR.current!.rotation.x = lerp(lerp(armSwing * sin + reach, 0.9, air), keys?.armR ?? reach, ride)
+    // The arm group's Z is the rig's own abduction, so it carries the side with it: negative out to
+    // the left, positive out to the right, which is what `riderKeys` already signed.
+    const armOut = lerp(0.06 + 0.35 * air + 1.5 * falling, -(keys?.armTiltL ?? 0), ride)
     armL.current!.rotation.z = -armOut
-    armR.current!.rotation.z = armOut
+    armR.current!.rotation.z = lerp(0.06 + 0.35 * air + 1.5 * falling, keys?.armTiltR ?? 0, ride)
     // This rig's positive forearm angle flexes the elbow toward the chest.
-    const elbow = lerp(0.35 * move + 0.8 * run + 0.35 * crouch, RIDE.elbow, ride)
-    foreL.current!.rotation.x = elbow + 0.25 * armSwing * Math.max(0, -sin)
-    foreR.current!.rotation.x = elbow + 0.25 * armSwing * Math.max(0, sin)
+    const elbow = lerp(0.35 * move + 0.8 * run + 0.35 * crouch, 0.42, ride)
+    foreL.current!.rotation.x = lerp(elbow, keys?.elbowL ?? elbow, ride) + 0.25 * armSwing * Math.max(0, -sin)
+    foreR.current!.rotation.x = lerp(elbow, keys?.elbowR ?? elbow, ride) + 0.25 * armSwing * Math.max(0, sin)
 
     // Quick upper-body strikes. These are pose-only and never replace the project’s
     // camera-relative movement or collision controller.
@@ -300,7 +387,7 @@ export function PlayerModel() {
         ...STAND,
         lean: torso.current.rotation.x,
         twist: torso.current.rotation.y,
-        head: head.current?.rotation.x ?? 0,
+        head: (head.current?.rotation.x ?? 0) + torso.current.rotation.x,
         armL: armL.current?.rotation.x ?? 0,
         armR: armR.current?.rotation.x ?? 0,
         elbowL: foreL.current?.rotation.x ?? 0,
@@ -310,18 +397,36 @@ export function PlayerModel() {
         kneeL: -(shinL.current?.rotation.x ?? 0),
         kneeR: -(shinR.current?.rotation.x ?? 0),
         splay: legR.current?.rotation.z ?? 0,
+        // The rig keeps a forearm in its upper arm's plane (see `foreTilt` in assets3d/character),
+        // which is the same single-plane arm that riderIK solves against: pass the arm's own tilt and
+        // the solved hand is where the hand is drawn.
+        armTiltL: armL.current?.rotation.z ?? 0,
+        armTiltR: armR.current?.rotation.z ?? 0,
       },
-      hips.current.position.y - HIP_HEIGHT,
+      hips.current.position.y - body.hip,
     )
+    // The seat's lateral and fore-aft offset has nowhere else to go. `pose` moves the pelvis by `lift`
+    // alone, so without this a car's driver sits on the centre line while their hands are aimed at a
+    // wheel 34 cm to the right, which is the same class of miss the whole module exists to fix.
+    man.root.position.set(hips.current.position.x, 0, hips.current.position.z)
   })
 
   return (
     <group ref={root}>
       {/* The pose maths above writes to these stand-ins; the uploaded man copies them. */}
       <group ref={hips}>
-        <group ref={torso}>
-          <group ref={head}>
-            <mesh ref={helmet} geometry={assets.box} material={assets.helmet} visible={false} />
+        {/* The spine's own origin, so leaning turns the torso where the figure turns it and carries the
+            shoulders — and the helmet — on the arc the solver aimed the arms from. */}
+        <group ref={torso} position={body.spine}>
+          <group ref={head} position={body.neck ?? [0, 0.5, 0]}>
+            <mesh
+              ref={helmet}
+              geometry={assets.box}
+              material={assets.helmet}
+              scale={[0.31, 0.27, 0.32]}
+              position-y={0.04}
+              visible={false}
+            />
           </group>
           <group ref={armL}>
             <group ref={foreL} />

@@ -45,6 +45,18 @@ export interface Limbs {
   headYaw?: number
   armTiltL?: number
   armTiltR?: number
+  /**
+   * Abduction of the forearm, which by default continues its upper arm's plane.
+   *
+   * A real elbow only hinge-bends, so an arm leaned out to the side keeps that lean all the way to
+   * the wrist. Rider IK (`src/player/riderIK.ts`) aims an arm as a single plane, and with a fixed
+   * forearm tilt a solved hand lands centimetres inside the bar it was solved onto — enough to see,
+   * which is the entire thing this is trying to fix. Figures that name no arm tilt are unaffected:
+   * the shoulder then falls back to its standing angle and the forearm follows it, which is the
+   * taper the pose table already drew.
+   */
+  foreTiltL?: number
+  foreTiltR?: number
 }
 
 export const STAND: Limbs = {
@@ -122,9 +134,41 @@ export const IRIS_DEPTH = EYE_DEPTH + EYE_BALL - 0.75 * IRIS_BALL
 
 export type FaceExpression = 'neutral' | 'smile' | 'focused'
 
+/**
+ * Where a figure's joints are, at rest, in its own frame: right of centre, up off the sole, forward
+ * of it. The figure faces -z, so `forward` here is the negative of three's z.
+ *
+ * This is published rather than assumed because limb lengths are a property of the *file*, not of the
+ * code: `rosa` and a 1.85 m man have different shoulders, elbows and knees, and anything that aims a
+ * limb at a fixed point in the world — a handlebar, a steering wheel, a grab rail — has to know the
+ * reach it is working with. Assuming it is what made a rider's hands stop short of the bars.
+ */
+export interface FigureJoints {
+  hips: Vector3
+  /** The pivot the torso folds about: the spine bone's origin, or the pelvis when there is no spine. */
+  spine: Vector3
+  shoulderL: Vector3
+  shoulderR: Vector3
+  elbowL: Vector3
+  elbowR: Vector3
+  wristL: Vector3
+  wristR: Vector3
+  hipL: Vector3
+  hipR: Vector3
+  kneeL: Vector3
+  kneeR: Vector3
+  ankleL: Vector3
+  ankleR: Vector3
+}
+
 export interface Character {
   root: Group
   head: Object3D | undefined
+  /**
+   * The skeleton of this figure, or null when the file is too incomplete to measure. Read once at
+   * rest: the bones have not been posed yet, and the answer does not change when they are.
+   */
+  joints: () => FigureJoints | null
   setExpression: (expression: FaceExpression) => void
   /** `height` of the hips above standing, in metres; then the limb angles. */
   pose: (limbs: Limbs, lift: number) => void
@@ -303,9 +347,63 @@ export function createCharacter(source: Object3D, height: number): Character {
     j.bone.updateWorldMatrix(false, false)
   }
 
+  /**
+   * The skeleton, in the figure's own frame at rest.
+   *
+   * Measured once, before anything has posed it: `worldToLocal` needs no animation, only the bind pose
+   * the file arrived in. Parking the root at the origin first makes world space the figure's own
+   * space, so the answer is the same whether the rider is standing on Matatu Road or sat on a bike
+   * leaning into a corner — which is the property rider IK needs, because it solves in one frame and
+   * then lets the vehicle move the whole body.
+   *
+   * Null when the file is missing a joint the solver would otherwise have to invent. A figure that
+   * cannot be measured is a figure whose hands would be aimed from a guess, and that guess is exactly
+   * what used to leave them short of the bars.
+   */
+  let rest: FigureJoints | null = null
+  const measure = (): FigureJoints | null => {
+    if (rest) return rest
+    const bone = (role: keyof typeof RIG) => {
+      const name = rig[role]
+      return name ? bones.get(name) : undefined
+    }
+    const wanted = ['hips', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'thighL', 'thighR', 'kneeL', 'kneeR', 'footL', 'footR'] as const
+    for (const role of wanted) if (!bone(role)) return null
+    const position = root.position.clone()
+    const rotation = root.quaternion.clone()
+    root.position.set(0, 0, 0)
+    root.quaternion.identity()
+    root.updateMatrixWorld(true)
+    const at = (role: keyof typeof RIG): Vector3 =>
+      root.worldToLocal(bone(role)!.getWorldPosition(new Vector3()))
+    const hipsHere = at('hips')
+    const spineBone = bone('spine')
+    rest = {
+      hips: hipsHere,
+      spine: spineBone ? root.worldToLocal(spineBone.getWorldPosition(new Vector3())) : hipsHere.clone(),
+      shoulderL: at('armL'),
+      shoulderR: at('armR'),
+      elbowL: at('elbowL'),
+      elbowR: at('elbowR'),
+      wristL: at('handL'),
+      wristR: at('handR'),
+      hipL: at('thighL'),
+      hipR: at('thighR'),
+      kneeL: at('kneeL'),
+      kneeR: at('kneeR'),
+      ankleL: at('footL'),
+      ankleR: at('footR'),
+    }
+    root.position.copy(position)
+    root.quaternion.copy(rotation)
+    root.updateMatrixWorld(true)
+    return rest
+  }
+
   return {
     root,
     head: head?.bone,
+    joints: measure,
     setExpression,
     pose(a, lift) {
       // Solve in the root's frame, then put the root back where it was.
@@ -337,9 +435,9 @@ export function createCharacter(source: Object3D, height: number): Character {
         head.bone.quaternion.copy(parentWorld.invert()).multiply(swing).multiply(head.restWorld)
       }
       aim(limbs.armL, a.armL, a.armTiltL ?? -0.09)
-      aim(limbs.foreL, a.armL + a.elbowL, -0.05)
+      aim(limbs.foreL, a.armL + a.elbowL, a.foreTiltL ?? (a.armTiltL ?? -0.09))
       aim(limbs.armR, a.armR, a.armTiltR ?? 0.09)
-      aim(limbs.foreR, a.armR + a.elbowR, 0.05)
+      aim(limbs.foreR, a.armR + a.elbowR, a.foreTiltR ?? (a.armTiltR ?? 0.09))
       aim(limbs.legL, a.legL, -a.splay)
       aim(limbs.shinL, a.legL - a.kneeL, -a.splay)
       aim(limbs.legR, a.legR, a.splay)
