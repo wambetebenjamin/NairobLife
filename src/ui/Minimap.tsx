@@ -6,11 +6,38 @@ import { useEffect, useRef } from 'react'
 import { LANDMARKS } from '../config/landmarks'
 import { WORLD_ORIGIN } from '../config/zones'
 import { createProjection } from '../core/geo'
+import { GPS_COLOUR, type NavRoute } from '../gameplay/navigation'
 import { runtime } from '../state/runtime'
 import type { MapImage } from './mapImage'
 
 /** Metres from the centre of the radar to its rim. */
 const RANGE = 150
+
+/**
+ * A route line in map metres, dashed.
+ *
+ * `width` and `dash` are in screen pixels, not metres: the caller has already scaled the context,
+ * so a line that stayed 2.5 map units wide would be a ribbon at 1:1 and a hairline zoomed out.
+ */
+function drawRoute(
+  ctx: CanvasRenderingContext2D,
+  points: readonly { x: number; z: number }[],
+  colour: string,
+  width: number,
+  zoom: number,
+  dash: readonly number[],
+): void {
+  ctx.beginPath()
+  ctx.moveTo(points[0].x, points[0].z)
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].z)
+  ctx.strokeStyle = colour
+  ctx.lineWidth = width / zoom
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.setLineDash(dash.map((value) => value / zoom))
+  ctx.stroke()
+  ctx.setLineDash([])
+}
 
 const projection = createProjection(WORLD_ORIGIN)
 const PINS = LANDMARKS.filter((landmark) => !landmark.onTop).map((landmark) => {
@@ -23,15 +50,24 @@ export function Minimap({
   size,
   target,
   route,
+  pin,
+  pinRoute,
 }: {
   map: MapImage
   size: number
   target?: { x: number; z: number }
   route?: readonly { x: number; z: number }[]
+  /** The player's own dropped pin, and the street route to it. Drawn under the tour's gold. */
+  pin?: { x: number; z: number } | null
+  pinRoute?: NavRoute | null
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const routeRef = useRef(route)
   routeRef.current = route
+  const pinRef = useRef(pin)
+  pinRef.current = pin
+  const pinRouteRef = useRef(pinRoute)
+  pinRouteRef.current = pinRoute
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -91,18 +127,34 @@ export function Minimap({
         ctx.arc(pin.x, pin.z, 3.2 / zoom, 0, Math.PI * 2)
         ctx.fill()
       }
+      // The player's own destination first, so the tour's gold reads over it where both run.
+      const gpsPin = pinRef.current
+      const gpsRoute = pinRouteRef.current?.points
+      if (gpsPin && gpsRoute && gpsRoute.length > 1) {
+        drawRoute(ctx, gpsRoute, GPS_COLOUR, 2.2, zoom, [6, 4])
+        const pulse = 1 + 0.14 * Math.sin(performance.now() / 260)
+        ctx.beginPath()
+        ctx.arc(gpsPin.x, gpsPin.z, (5.4 * pulse) / zoom, 0, Math.PI * 2)
+        ctx.fillStyle = 'rgba(57, 211, 255, 0.24)'
+        ctx.fill()
+        // A diamond, not a second dot: the tour's target is a circle and these two can be on
+        // screen together, and no player should have to guess which one they asked for.
+        const d = 4.6 / zoom
+        ctx.beginPath()
+        ctx.moveTo(gpsPin.x, gpsPin.z - d)
+        ctx.lineTo(gpsPin.x + d, gpsPin.z)
+        ctx.lineTo(gpsPin.x, gpsPin.z + d)
+        ctx.lineTo(gpsPin.x - d, gpsPin.z)
+        ctx.closePath()
+        ctx.fillStyle = GPS_COLOUR
+        ctx.strokeStyle = '#08131a'
+        ctx.lineWidth = 1.6 / zoom
+        ctx.fill()
+        ctx.stroke()
+      }
       const routePoints = routeRef.current
       if (routePoints && routePoints.length > 1) {
-        ctx.beginPath()
-        ctx.moveTo(routePoints[0].x, routePoints[0].z)
-        for (let i = 1; i < routePoints.length; i++) ctx.lineTo(routePoints[i].x, routePoints[i].z)
-        ctx.strokeStyle = 'rgba(255, 201, 60, 0.92)'
-        ctx.lineWidth = 2.5 / zoom
-        ctx.lineCap = 'round'
-        ctx.lineJoin = 'round'
-        ctx.setLineDash([7 / zoom, 5 / zoom])
-        ctx.stroke()
-        ctx.setLineDash([])
+        drawRoute(ctx, routePoints, 'rgba(255, 201, 60, 0.92)', 2.5, zoom, [7, 5])
       }
       if (target && Math.abs(target.x - x) <= reach && Math.abs(target.z - z) <= reach) {
         const pulse = 1 + 0.18 * Math.sin(performance.now() / 220)
@@ -153,6 +205,8 @@ export function Minimap({
     }
     draw()
     return () => cancelAnimationFrame(frame)
+    // `pin`, `pinRoute` and `route` are read through refs inside the loop, so a new route line does
+    // not tear down the animation frame; only the canvas itself (a palette change) needs that.
   }, [map, size, target])
 
   return (

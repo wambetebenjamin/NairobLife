@@ -62,7 +62,16 @@ import { runtime } from '../state/runtime'
 import { input } from '../input/input'
 import { useQuality } from '../state/gameStore'
 import { crash } from '../vehicles/drivingState'
-import { damageWords, gaugesFor, warnsAt } from './dashboard'
+import { legOf, useFares } from '../gameplay/fareMissions'
+import { headingFor, useNav } from '../gameplay/navigation'
+import {
+  damageWords,
+  fareReadout,
+  gaugesFor,
+  walletText,
+  warnsAt,
+  type FareReadout,
+} from './dashboard'
 import { revsOf } from '../vehicles/gearing'
 import { Cap } from './Caps'
 import { ControlsCard } from './ControlsCard'
@@ -169,7 +178,24 @@ interface Sample {
   driven: Driven | null
   /** Which device to name in the prompts. */
   device: PromptDevice
+  /** The wallet, and whichever of the two jobs is asking for the line. */
+  fare: FareReadout
 }
+
+/** The wallet line, from the two optional-activity stores and where the player now is. */
+function readFareLine(x: number, z: number): FareReadout {
+  const fares = useFares.getState()
+  return fareReadout(fares, legOf(fares), useNav.getState(), { x, z })
+}
+
+/**
+ * How often the route to a dropped pin is re-worked.
+ *
+ * The street tree only has to be rebuilt when the pin moves, but the route through it changes with
+ * every step the player takes. Half a second is the compromise: quicker than a driver turns, slower
+ * than the 4 Hz the rest of the HUD already samples at.
+ */
+const GUIDANCE_MS = 500
 
 const ToolScope = createContext<{
   tools: string[]
@@ -198,6 +224,9 @@ export function Hud() {
   const droneTourActive = useGame((state) => state.droneTourActive)
   const nearVehicle = useGame((state) => state.nearVehicle)
   const nearLift = useGame((state) => state.nearLift)
+  const pin = useNav((state) => state.pin)
+  const pinRoute = useNav((state) => state.route)
+  const setRoute = useNav((state) => state.setRoute)
   const tourActive = useCityChallenge((state) => state.active)
   const tourNextStop = useCityChallenge((state) => state.nextStop)
   const tourGuidance = useCityChallenge((state) => state.guidance)
@@ -206,6 +235,32 @@ export function Hud() {
     () => (zone ? getMapImage(zone.file, colourBlindMap) : null),
     [zone, colourBlindMap],
   )
+
+  // The dropped pin's route, worked out the same way the landmark tour's is: a street tree rooted at
+  // the destination, rebuilt only when the pin moves, read from whenever the player has moved.
+  const pinPlanner = useMemo(() => {
+    if (!pin || !zone || zone.id !== 'nairobi-cbd') return null
+    const graph = buildRoadGraph(zone.file, (x, z) => zone.index.buildingAt(x, z))
+    return createFootRoute(graph, pin)
+  }, [pin, zone])
+  useEffect(() => {
+    if (!pin) {
+      setRoute(null)
+      return
+    }
+    const update = (): void => {
+      const from = { x: runtime.player.x, z: runtime.player.z }
+      const found = pinPlanner?.(from)
+      setRoute(
+        found
+          ? { ...found, onStreets: true }
+          : { points: [from, pin], onStreets: false, ...headingFor(from, pin) },
+      )
+    }
+    update()
+    const timer = window.setInterval(update, GUIDANCE_MS)
+    return () => window.clearInterval(timer)
+  }, [pin, pinPlanner, setRoute])
 
   const [sample, setSample] = useState<Sample | null>(null)
   const quality = useQuality()
@@ -270,6 +325,10 @@ export function Hud() {
             }
           : null,
         device: pickDevice({ touch: useGame.getState().touch, pad: input.usingPad() }),
+        // The fare stores are read here rather than subscribed to, because this is the tick that
+        // knows where the player is: the distance on the wallet line has to come from the same
+        // instant as the coordinates the rest of the sample is reporting.
+        fare: readFareLine(p.x, p.z),
       })
     }
     read()
@@ -434,6 +493,8 @@ export function Hud() {
               size={plan.radarSize}
               target={tourTarget}
               route={tourGuidance?.points}
+              pin={pin}
+              pinRoute={pinRoute}
             />
           </div>
         )}
@@ -476,6 +537,7 @@ export function Hud() {
             showClock={shown('realtime')}
             showFacts={shown('facts')}
             showCredit={shown('credit')}
+            showFare={shown('fare')}
             sweep={!reduceMotion && quality !== 'low'}
           />
         )}
@@ -552,6 +614,7 @@ function Cluster({
   showClock,
   showFacts,
   showCredit,
+  showFare,
   sweep,
 }: {
   driving: VehicleTag | null
@@ -563,9 +626,11 @@ function Cluster({
   showClock: boolean
   showFacts: boolean
   showCredit: boolean
+  showFare: boolean
   sweep: boolean
 }) {
   const t = useT()
+  const wallet = useGame((state) => state.wallet)
   const language = useGame((state) => state.settings.language)
   const word = (key: StringKey): string => translate(language, key)
   const dial = useRef<HTMLDivElement>(null)
@@ -596,6 +661,8 @@ function Cluster({
           <VehicleName vehicle={driving} />
         </div>
       )}
+
+      {showFare && <FareLine readout={sample.fare} shillings={wallet.shillings} />}
 
       <div className="cluster__speed" ref={dial} style={{ ['--revs' as string]: gauge.revs }}>
         <strong>{driven ? gauge.kmh : sample.speed}</strong>
@@ -753,6 +820,49 @@ function CityTourPanel({ mode, style }: { mode: 'panel' | 'strip'; style?: CSSPr
         </>
       )}
     </section>
+  )
+}
+
+/**
+ * The wallet line: what the fares have paid, and where the next one wants you.
+ *
+ * Two lines in a 190-pixel column, which is why both are allowed to be cut off with an ellipsis
+ * rather than wrapped: the pause menu and the map screen say the whole thing. The numbers come from
+ * `ui/dashboard.ts`, the words from the binding-free string table, and the arrow is `compassPoint`,
+ * the same eight-point abbreviation the heading readout above uses.
+ */
+function FareLine({ readout, shillings }: { readout: FareReadout; shillings: number }) {
+  const t = useT()
+  const wallet = walletText(shillings)
+  const doing =
+    readout.tone === 'idle'
+      ? t('faresRing')
+      : readout.doing === 'drop'
+        ? `${t('faresDrop')} ${readout.place}`
+        : readout.doing === 'pin'
+          ? `${t('gpsTo')} ${readout.place}`
+          : `${t('faresPickup')} ${readout.place}`
+  return (
+    <div
+      className={`cluster__fare cluster__fare--${readout.tone}`}
+      title={`${t('wallet')} · ${t('fares')}`}
+    >
+      <span className="cluster__wallet">
+        <strong>KSh {wallet.kes}</strong>
+        <em>
+          {wallet.coins} {t('coins')}
+        </em>
+      </span>
+      <span className="cluster__next">
+        {doing}
+        {readout.tone !== 'idle' && (
+          <b>
+            {' '}
+            · {readout.metres.toLocaleString('en-KE')} m {compassPoint(readout.bearing)}
+          </b>
+        )}
+      </span>
+    </div>
   )
 }
 

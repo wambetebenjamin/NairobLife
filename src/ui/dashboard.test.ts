@@ -9,14 +9,18 @@
 import { describe, expect, it } from 'vitest'
 import { DRIVING, VEHICLES, VEHICLE_KINDS } from '../config/vehicles'
 import { gearPhase, revsOf } from '../vehicles/gearing'
+import { IDLE_PROGRESS, legOf, spotById } from '../gameplay/fareMissions'
+import type { GpsPin, NavRoute } from '../gameplay/navigation'
 import {
   damageOf,
   damageWords,
   DAMAGED_WARN_AT,
+  fareReadout,
   gaugesFor,
   gearsOf,
   pullLeft,
   speedKmh,
+  walletText,
   warnsAt,
 } from './dashboard'
 
@@ -133,5 +137,77 @@ describe('the gauges the game refuses to draw', () => {
         expect(gaugesFor({ kind, speed, damage: undefined }).wanted).toBeNull()
       }
     }
+  })
+})
+
+describe('the wallet line', () => {
+  const pin: GpsPin = { x: 200, z: -300, name: 'Under the jacaranda' }
+  const route: NavRoute = {
+    points: [{ x: 0, z: 0 }, pin],
+    distance: 360.6,
+    bearing: 147,
+    onStreets: true,
+  }
+  const at = { x: 0, z: 0 }
+  const nothing = { pin: null, route: null }
+
+  it('prints the money in groups, and the coins under it', () => {
+    expect(walletText(0)).toEqual({ kes: '0', coins: 0 })
+    expect(walletText(1240).kes).toBe('1,240')
+    expect(walletText(1240).coins).toBe(12)
+    // A hand-edited save must not print an amount the game cannot have paid.
+    expect(walletText(-5)).toEqual({ kes: '0', coins: 0 })
+    expect(walletText(Number.NaN)).toEqual({ kes: '0', coins: 0 })
+    expect(walletText(Number.MAX_SAFE_INTEGER + 1).kes).toBe('0')
+  })
+
+  it('asks about the fare it is working, not the pin from earlier', () => {
+    const queued = { ...IDLE_PROGRESS, on: true }
+    const leg = legOf(queued)
+    expect(fareReadout(queued, leg, { pin, route }, at)).toMatchObject({
+      tone: 'fare',
+      doing: 'pickup',
+      place: leg.pickup.name,
+    })
+    const aboard = { ...queued, stage: 'aboard' as const }
+    const dropped = fareReadout(aboard, legOf(aboard), nothing, at)
+    expect(dropped).toMatchObject({ tone: 'fare', doing: 'drop', place: legOf(aboard).drop.name })
+  })
+
+  it('falls back to the dropped pin, and to nothing', () => {
+    expect(fareReadout(IDLE_PROGRESS, legOf(IDLE_PROGRESS), { pin, route }, at)).toMatchObject({
+      tone: 'gps',
+      doing: 'pin',
+      place: pin.name,
+      metres: 361,
+      bearing: 147,
+    })
+    // A pin with no route yet says nothing about distance it has not worked out.
+    expect(
+      fareReadout(IDLE_PROGRESS, legOf(IDLE_PROGRESS), { pin, route: null }, at),
+    ).toMatchObject({
+      tone: 'idle',
+    })
+    expect(fareReadout(IDLE_PROGRESS, legOf(IDLE_PROGRESS), nothing, at)).toEqual({
+      tone: 'idle',
+      place: '',
+    })
+  })
+
+  it('measures from where the player is, not from the middle of the map', () => {
+    // Standing on the ring, the line says 0 m: it is the distance still to go, not the length of
+    // the leg. 100 m south of it, the line says 100 m and points north.
+    const leg = legOf(IDLE_PROGRESS)
+    const ring = spotById(IDLE_PROGRESS.pickupId)
+    const standing = fareReadout({ ...IDLE_PROGRESS, on: true }, leg, nothing, ring)
+    expect(standing.tone).toBe('fare')
+    if (standing.tone === 'fare') expect(standing.metres).toBe(0)
+    const south = fareReadout({ ...IDLE_PROGRESS, on: true }, leg, nothing, {
+      x: ring.x,
+      z: ring.z + 100,
+    })
+    if (south.tone !== 'fare') throw new Error('expected the fare to own the line')
+    expect(south.metres).toBe(100)
+    expect(south.bearing).toBeCloseTo(0, 6)
   })
 })

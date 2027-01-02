@@ -114,7 +114,22 @@
         color: #b9b4a8;
         font-size: 15px;
       }
+      .boot__meter {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      /* The number, not just the bar: "Downloading the city" with no idea how far it has got is
+         the difference between a loading screen and a hung tab. Tabular figures so it does not jog. */
+      .boot__percent {
+        min-width: 4ch;
+        text-align: right;
+        color: #9c978c;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
       .boot__bar {
+        flex: 1;
         height: 8px;
         border-radius: 4px;
         background: rgba(255, 255, 255, 0.1);
@@ -168,7 +183,10 @@
         </div>
         <h1 class="boot__title"><small>ka</small><span>NAIRO</span></h1>
         <p class="boot__tag">Free-roam Nairobi. No download.</p>
-        <div class="boot__bar"><i id="boot-bar"></i></div>
+        <div class="boot__meter">
+          <div class="boot__bar"><i id="boot-bar"></i></div>
+          <span class="boot__percent" id="boot-percent">0%</span>
+        </div>
         <p class="boot__status" id="boot-status">Loading</p>
         <p class="boot__tip" id="boot-tip"></p>
         <noscript><p>kaNAIRO needs JavaScript to run.</p></noscript>

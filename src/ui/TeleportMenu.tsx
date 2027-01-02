@@ -1,13 +1,25 @@
 /**
- * Teleport: pick a landmark from the list or from the map.
+ * Teleport: pick a landmark from the list, from the map, or click your own destination.
  *
- * TODO(map): street search and a walking route line, like a sat-nav.
+ * The map is the baked street picture from `ui/mapImage.ts`, so a click on it can be turned back
+ * into game metres exactly — and from there into a GPS pin that the radar and the HUD both start
+ * guiding to. The route line to that pin is not computed here: `ui/Hud.tsx` works it out from the
+ * street graph, because it has to keep working it out while the player moves.
+ *
+ * TODO(map): street search, so a typed name can become a pin rather than a landmark.
  */
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { LANDMARKS, type Landmark } from '../config/landmarks'
 import { WORLD_ORIGIN, ZONES } from '../config/zones'
-import { createProjection } from '../core/geo'
+import { compassPoint, createProjection } from '../core/geo'
 import { beginRide, closeTeleport, teleportTo } from '../game/actions'
+import {
+  GPS_COLOUR,
+  PIN_NAME,
+  insideMappedArea,
+  mapPointToWorld,
+  useNav,
+} from '../gameplay/navigation'
 import { buildRideNetwork, planRide } from '../vehicles/ride/routes'
 import type { LoadedZone } from '../world/zone/loadZone'
 import { useGame } from '../state/gameStore'
@@ -35,6 +47,11 @@ export function TeleportMenu() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [offMap, setOffMap] = useState(false)
+  const pin = useNav((state) => state.pin)
+  const navRoute = useNav((state) => state.route)
+  const dropPin = useNav((state) => state.drop)
+  const clearPin = useNav((state) => state.clear)
   const [scenic, setScenic] = useState<ScenicKind | null>(null)
   const scenicLauncher = useRef<HTMLButtonElement | null>(null)
   const closeScenic = () => {
@@ -60,6 +77,33 @@ export function TeleportMenu() {
     top: `${((z - map.originZ) / map.height) * 100}%`,
   })
   const here = place(runtime.player.x, runtime.player.z)
+  const there = pin ? place(pin.x, pin.z) : null
+
+  /**
+   * A click on the map is a destination, not a teleport: the player keeps driving.
+   *
+   * The landmark pins are children of the same box, so anything that is already a button wins and
+   * the click is left alone — otherwise choosing "Uhuru Park" from the map would also drop a pin
+   * three metres away, and the two lines would fight on the radar.
+   */
+  const pinFromClick = (event: MouseEvent<HTMLDivElement>): void => {
+    if ((event.target as HTMLElement).closest('button, .atlas__gps')) return
+    const box = event.currentTarget.getBoundingClientRect()
+    if (!box.width || !box.height) return
+    const point = mapPointToWorld(
+      map,
+      (event.clientX - box.left) / box.width,
+      (event.clientY - box.top) / box.height,
+    )
+    if (!insideMappedArea(map, point)) {
+      setOffMap(true)
+      return
+    }
+    setOffMap(false)
+    const name =
+      zone.index.placeAt(point.x, point.z) ?? zone.index.streetAt(point.x, point.z) ?? PIN_NAME
+    dropPin({ ...point, name })
+  }
   const planned = ZONES.filter((def) => def.status !== 'live')
   const normalizedSearch = search.trim().toLocaleLowerCase()
   const visibleLandmarks = LANDMARKS.filter(
@@ -182,8 +226,67 @@ export function TeleportMenu() {
           </div>
 
           <div className="teleport__map">
-            <div className="atlas">
+            <div className="atlas atlas--clickable" onClick={pinFromClick} title={t('gpsHint')}>
               <canvas ref={canvasRef} />
+
+              {/* The player's own route, drawn in map metres: 7 units of a 2,000-unit map is a line
+                  that stays the same thickness in the world as the picture scales to the dialog. */}
+              {(navRoute?.points.length ?? 0) > 1 && (
+                <svg
+                  className="atlas__gps"
+                  viewBox={`0 0 ${map.width} ${map.height}`}
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <polyline
+                    points={(navRoute?.points ?? [])
+                      .map((point) => `${point.x - map.originX},${point.z - map.originZ}`)
+                      .join(' ')}
+                    fill="none"
+                    stroke={GPS_COLOUR}
+                    strokeWidth={7}
+                    strokeOpacity={0.9}
+                    strokeDasharray="16 11"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {pin && (
+                    <g>
+                      <circle
+                        cx={pin.x - map.originX}
+                        cy={pin.z - map.originZ}
+                        r={26}
+                        fill={GPS_COLOUR}
+                        fillOpacity={0.16}
+                      />
+                      <circle
+                        cx={pin.x - map.originX}
+                        cy={pin.z - map.originZ}
+                        r={9}
+                        fill={GPS_COLOUR}
+                        stroke="#04121a"
+                        strokeWidth={3}
+                      />
+                    </g>
+                  )}
+                </svg>
+              )}
+
+              {pin && there && (
+                <div className="atlas__gps-chip" style={there}>
+                  <strong>{pin.name}</strong>
+                  {navRoute && (
+                    <span>
+                      {Math.round(navRoute.distance).toLocaleString('en-KE')} m ·{' '}
+                      {compassPoint(navRoute.bearing)}
+                      {!navRoute.onStreets && ` · ${t('gpsLost')}`}
+                    </span>
+                  )}
+                  <button type="button" onClick={clearPin}>
+                    {t('gpsClear')}
+                  </button>
+                </div>
+              )}
               {visibleLandmarks.map((landmark) => {
                 const [x, z] = projection.toWorld(landmark.spawn.lat, landmark.spawn.lon)
                 return (
@@ -203,6 +306,9 @@ export function TeleportMenu() {
               <span className="atlas__north">
                 N <NorthIcon />
               </span>
+              <p className="atlas__hint" role="status">
+                {offMap ? t('gpsOffMap') : t('gpsHint')}
+              </p>
             </div>
           </div>
         </div>
