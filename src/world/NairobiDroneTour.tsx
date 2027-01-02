@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { CatmullRomCurve3, Vector3 } from 'three'
 import { useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
@@ -13,26 +13,20 @@ const TARGET_POINTS = [
   [14, 68, -12], [14, 106, -13], [14, 106, -13], [14, 102, -10], [5, 45, 20],
 ].map(([x, y, z]) => new Vector3(x, y, z))
 
-/** Optional 48-second cinema loop. It is never active on game start; P hands control back. */
+/**
+ * Optional 48-second cinema loop. It is never active on game start; P hands control back.
+ *
+ * The key comes in through `config/controls.ts` → `game/actions.ts` like every other one, so the
+ * toolbar cap, the controls card and the pause guards are all talking about the same press. This
+ * component used to add its own `keydown` listener, which answered P even with the teleport map open
+ * and was invisible to anything that reads the table — including the HUD.
+ */
 export function NairobiDroneTour() {
   const active = useGame((state) => state.droneTourActive)
   const progress = useRef(0)
   const look = useRef(new Vector3(14, 35, -12))
   const path = useMemo(() => new CatmullRomCurve3(CAMERA_POINTS, true, 'catmullrom', 0.5), [])
   const targets = useMemo(() => new CatmullRomCurve3(TARGET_POINTS, true, 'catmullrom', 0.5), [])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.code !== 'KeyP' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
-      if (useGame.getState().phase !== 'playing' || runtime.flight || runtime.driving >= 0 || runtime.ride) return
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      const game = useGame.getState()
-      game.setDroneTourActive(!game.droneTourActive)
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
 
   useFrame(({ camera, clock }, delta) => {
     if (!active || useGame.getState().phase !== 'playing') return

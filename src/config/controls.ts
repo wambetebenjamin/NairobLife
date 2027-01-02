@@ -30,6 +30,7 @@ export type TapAction =
   | 'liftDown'
   | 'nganyaRide'
   | 'nganyaMusic'
+  | 'droneTour'
   // Reserved for a later phase so muscle memory carries over.
   | 'reconPulse'
 
@@ -77,54 +78,107 @@ export const TAP_KEYS: Record<string, TapAction> = {
   PageUp: 'liftUp',
   PageDown: 'liftDown',
   KeyQ: 'reconPulse',
+  // The cinema tour used to listen for P on its own, outside this table, which is how a key
+  // ends up printed on a button and honoured by nothing when the game is paused.
+  KeyP: 'droneTour',
 }
 
+/**
+ * Keys a component listens for on its own, without going through the tables above.
+ *
+ * The table is meant to be the only place a binding lives, and `scripts/input-table.test.ts` fails
+ * if another `event.code` comparison shows up in `src/` that is not bound here or named below. These
+ * are the exceptions that exist today, each with the reason it stayed local: the browser keeps
+ * Escape to itself during pointer lock, melee is read against the animation state frame by frame,
+ * and `R` means something only inside a cockpit. Every one of them is a prompt the HUD cannot
+ * derive from a table, which is why they are written down rather than discovered.
+ */
+export const OFF_TABLE_KEYS: Record<string, string> = {
+  Escape:
+    'Pause, listened for in game/actions.ts. While the pointer is locked the browser keeps Escape for itself, so it cannot arrive through the table.',
+  KeyJ: 'Punch, decoded in player/PlayerModel.tsx against the combat state machine.',
+  KeyK: 'High kick, same place.',
+  KeyR: 'Rotorcraft engine, world/Eurocopter5YTXM.tsx. No pad button, no phone button.',
+}
+
+/** Every name the game listens for, from the tables plus the exceptions above. */
+export function listenedCodes(): string[] {
+  return [...Object.keys(HELD_KEYS), ...Object.keys(TAP_KEYS), ...Object.keys(OFF_TABLE_KEYS)]
+}
+
+/**
+ * One line of the controls card.
+ *
+ * A row names the *action*, and `input/prompts.ts` prints whatever key, button or thumb movement the
+ * tables above currently bind for it. That is why no row carries a key string: a card that remembers
+ * `F` is a card that can be wrong, and it was — the row for the drone tour advertised `P` for a key
+ * the table had never heard of, because a component was listening for it on its own.
+ */
 export interface ControlsRow {
-  keys: string[]
   label: string
-  /** Greyed out until its phase ships. */
+  /** The bindings to print. More than one means "any of these", as with the lift floors. */
+  actions?: readonly (HeldAction | TapAction | MenuAction)[]
+  /**
+   * A control with no action behind it: the mouse, or a swipe. Nothing is promised for a device that
+   * the row does not mention.
+   */
+  manual?: { keyboard?: string; pad?: string; touch?: string }
+  /**
+   * A key held outside the tables (see `OFF_TABLE_KEYS`), printed as a key cap on a keyboard and as
+   * nothing anywhere else — which is the truth: punch has no button on a controller.
+   */
+  offTable?: readonly string[]
+  /** The feature is not in yet, so the row is printed greyed out. */
   soon?: boolean
 }
 
-/** What the controls card shows on foot. The first rows are the ones the HUD keeps on screen. */
+/** On foot. The order is the order of the card: what you do first, at the top. */
 export const CONTROLS_HELP: readonly ControlsRow[] = [
-  { keys: ['W', 'A', 'S', 'D'], label: 'Move' },
-  { keys: ['Mouse'], label: 'Look' },
-  { keys: ['Shift'], label: 'Sprint' },
-  { keys: ['Space'], label: 'Jump' },
-  { keys: ['J'], label: 'Punch' },
-  { keys: ['K'], label: 'High kick' },
-  { keys: ['F'], label: 'Drive / get out' },
-  { keys: ['E'], label: 'Ride the KICC lift' },
-  { keys: ['PgUp', 'PgDn'], label: 'Lift: choose a floor' },
-  { keys: ['C'], label: 'Crouch' },
-  { keys: ['T'], label: 'Teleport / map' },
-  { keys: ['V'], label: 'Cycle car engine voice' },
-  { keys: ['X'], label: 'Toggle Nairobi street audio' },
-  { keys: ['B'], label: 'Camera' },
-  { keys: ['[', ']'], label: 'Time of day' },
-  { keys: ['L'], label: 'Haze' },
-  { keys: ['N'], label: 'Toggle day / night' },
-  { keys: ['Y'], label: 'Weather' },
-  { keys: ['G'], label: 'Board Nganya' },
-  { keys: ['M'], label: 'Nganya music' },
-  { keys: ['P'], label: 'Optional drone tour' },
-  { keys: ['O'], label: 'Graphics' },
-  { keys: ['H'], label: 'Hide HUD' },
-  { keys: ['U'], label: 'Fullscreen' },
-  { keys: ['Esc'], label: 'Pause' },
-  { keys: ['Pad'], label: 'Controller' },
+  // The order is the diamond the keys make, not the order the actions are declared: the card prints
+  // its prompts in this order, and W A S D is what a player looks for.
+  { label: 'Move', actions: ['forward', 'left', 'back', 'right'] },
+  {
+    label: 'Look around',
+    manual: { keyboard: 'Mouse', pad: 'Right stick', touch: 'Drag the right side' },
+  },
+  { label: 'Sprint', actions: ['sprint'] },
+  { label: 'Jump', actions: ['jump'] },
+  { label: 'Duck', actions: ['crouch'] },
+  { label: 'Punch', offTable: ['KeyJ'] },
+  { label: 'High kick', offTable: ['KeyK'] },
+  { label: 'Drive / get out', actions: ['enterVehicle'] },
+  { label: 'Ride the KICC lift', actions: ['interact'] },
+  { label: 'Lift: choose a floor', actions: ['liftUp', 'liftDown'] },
+  { label: 'Board a Nganya ride', actions: ['nganyaRide'] },
+  { label: 'Nganya music', actions: ['nganyaMusic'] },
+  { label: 'Teleport / map', actions: ['teleport'] },
+  { label: 'Camera', actions: ['camera'] },
+  { label: 'Drone tour', actions: ['droneTour'] },
+  { label: 'Cycle car engine voice', actions: ['engineVoice'] },
+  { label: 'Nairobi street audio', actions: ['streetAudio'] },
+  { label: 'Time of day', actions: ['timeBack', 'timeForward'] },
+  { label: 'Air', actions: ['haze'] },
+  { label: 'Weather', actions: ['weather'] },
+  { label: 'Day / night', actions: ['night'] },
+  { label: 'Graphics', actions: ['quality'] },
+  { label: 'Hide HUD', actions: ['hud'] },
+  { label: 'Fullscreen', actions: ['fullscreen'] },
+  { label: 'Pause', actions: ['pause'] },
 ]
 
-/** The same keys at the wheel: what the HUD shows instead while driving. */
+/** At the wheel. The same actions, with the words a driver looks for. */
 export const DRIVING_HELP: readonly ControlsRow[] = [
-  { keys: ['W', 'S'], label: 'Drive / brake' },
-  { keys: ['A', 'D'], label: 'Steer' },
-  { keys: ['Space'], label: 'Handbrake' },
-  { keys: ['F'], label: 'Get out' },
-  { keys: ['Mouse'], label: 'Look around' },
-  { keys: ['V'], label: 'Cycle car engine voice' },
-  { keys: ['X'], label: 'Toggle Nairobi street audio' },
-  { keys: ['B'], label: 'Camera' },
-  { keys: ['T'], label: 'Teleport / map' }
+  { label: 'Drive / brake', actions: ['forward', 'back'] },
+  { label: 'Steer', actions: ['left', 'right'] },
+  { label: 'Handbrake', actions: ['jump'] },
+  { label: 'Get out', actions: ['enterVehicle'] },
+  {
+    label: 'Look around',
+    manual: { keyboard: 'Mouse', pad: 'Right stick', touch: 'Drag the right side' },
+  },
+  { label: 'Cycle car engine voice', actions: ['engineVoice'] },
+  { label: 'Nairobi street audio', actions: ['streetAudio'] },
+  { label: 'Camera', actions: ['camera'] },
+  { label: 'Teleport / map', actions: ['teleport'] },
+  { label: 'Pause', actions: ['pause'] },
 ]

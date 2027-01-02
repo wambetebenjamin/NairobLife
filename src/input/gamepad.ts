@@ -18,7 +18,11 @@
  *
  * The mapping is the standard one (the W3C "standard gamepad"), which is what an Xbox
  * pad and most others report: left stick to move, right stick to look, A to jump, B to
- * sprint, X to crouch, Y to get in and out of a car, D-pad up to the map, Start to pause.
+ * sprint, X to crouch, Y to get in and out of a car, LB for whatever is in front of you
+ * (the KICC lift), RB for a Nganya ride, D-pad up to the map, Start to pause.
+ *
+ * `input/prompts.ts` reads these tables backwards, so a prompt says the button that is really
+ * bound here; it also fails the tests if a binding is added without telling it.
  *
  * A pad with no right stick still works: the D-pad's left and right arrows turn the
  * camera when the right stick is exactly at rest. That is not a fallback anyone would
@@ -45,6 +49,13 @@ export const PAD_BUTTONS: Record<number, HeldAction> = {
 /** Buttons that fire once, on the press. */
 export const PAD_TAPS: Record<number, TapAction> = {
   3: 'enterVehicle',
+  /**
+   * The lift, and a Nganya ride. Both were keyboard-and-mouse only: standing at the KICC doors
+   * with a pad in hand, `E` does not exist and there was nothing else to press. Shoulder buttons
+   * because they are the two the pad has left free, and because neither takes a foot off a pedal.
+   */
+  4: 'interact',
+  5: 'nganyaRide',
   12: 'teleport',
   13: 'camera',
 }

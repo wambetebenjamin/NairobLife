@@ -8,6 +8,7 @@
  */
 import { DRIVING } from '../config/vehicles'
 import { translate, type StringKey } from '../config/strings'
+import { drivingHint, pickDevice } from '../input/prompts'
 import { input } from '../input/input'
 import { useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
@@ -20,6 +21,9 @@ const say = (key: StringKey) => {
   const game = useGame.getState()
   game.toast(translate(game.settings.language, key))
 }
+
+/** For a line that is assembled from the bindings rather than stored in the strings file. */
+const sayLine = (line: string) => useGame.getState().toast(line)
 
 /** Complaints such as "slow down" are worth saying once, not on every press of the key. */
 function refuse(key: StringKey): void {
@@ -41,7 +45,14 @@ export function beginDriving(fleet: Fleet, vehicle: Vehicle): void {
   game.setDriving({ kind: vehicle.kind, name: vehicle.name, label: vehicle.label })
   if (!helpShown) {
     helpShown = true
-    say(game.touch ? 'drivingHelpTouch' : 'drivingHelp')
+    // The keys in this sentence come from the binding tables, so a player with a controller is told
+    // the button they have, not the letter on a keyboard they do not.
+    const language = game.settings.language
+    sayLine(
+      drivingHint(pickDevice({ touch: game.touch, pad: input.usingPad() }), (key: StringKey) =>
+        translate(language, key),
+      ),
+    )
   }
 }
 
