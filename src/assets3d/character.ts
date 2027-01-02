@@ -15,6 +15,7 @@ import {
   Group,
   Matrix4,
   Mesh,
+  type Material,
   MeshStandardMaterial,
   Quaternion,
   SphereGeometry,
@@ -71,6 +72,7 @@ const IRIS = new SphereGeometry(IRIS_BALL, 10, 8)
 const NOSE = new SphereGeometry(0.007, 10, 8)
 const BROW = new BoxGeometry(0.026, 0.004, 0.004)
 const MOUTH = new BoxGeometry(0.012, 0.003, 0.003)
+const FOCUSED_MOUTH = new BoxGeometry(0.025, 0.0035, 0.003)
 const WHITE_MAT = new MeshStandardMaterial({ color: '#f4e8d7', roughness: 0.78 })
 const IRIS_MAT = new MeshStandardMaterial({ color: '#21150f', roughness: 0.62 })
 const BROW_MAT = new MeshStandardMaterial({ color: '#251811', roughness: 0.9 })
@@ -126,10 +128,34 @@ export interface Character {
   setExpression: (expression: FaceExpression) => void
   /** `height` of the hips above standing, in metres; then the limb angles. */
   pose: (limbs: Limbs, lift: number) => void
+  /** 0 = not drawn at all, 1 = fully there. See ../world/pedestrians/nearConfig.ts. */
+  fade: (alpha: number) => void
+  /** Frees what this character cloned from the shared figure. The figure itself survives. */
+  dispose: () => void
 }
 
 export function createCharacter(source: Object3D, height: number): Character {
   const model = clone(source)
+  /**
+   * Materials this figure owns outright.
+   *
+   * `SkeletonUtils.clone` reuses geometries and materials by reference, which is what makes fifty
+   * people in one shirt cheap to draw — and what would make a dissolve impossible, since setting
+   * `opacity` on a shared material fades everyone wearing it at once. So each character takes a copy
+   * of the handful of materials it actually uses.
+   *
+   * `transparent` is switched on once, here, and never again: three compiles a different shader for
+   * a transparent material, so toggling it as a figure came and went would stutter every dissolve.
+   * Only `opacity` moves afterwards, and the root goes invisible below the threshold instead.
+   */
+  const painted: Material[] = []
+  const own = (material: Material): Material => {
+    const copy = material.clone()
+    copy.transparent = true
+    copy.opacity = 0
+    painted.push(copy)
+    return copy
+  }
   const root = new Group()
   const turned = new Group()
   // The files face +z; the game's people face -z.
@@ -147,6 +173,10 @@ export function createCharacter(source: Object3D, height: number): Character {
       bounds.union(box.clone().applyMatrix4(skinned.matrixWorld))
       skinned.frustumCulled = false
       skinned.castShadow = true
+      const mesh = skinned as unknown as Mesh
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map((material) => own(material))
+        : own(mesh.material)
     }
   })
   const size = height / Math.max(0.01, bounds.max.y - bounds.min.y)
@@ -210,8 +240,9 @@ export function createCharacter(source: Object3D, height: number): Character {
     face.name = 'expressive-face'
 
     face.position.set(0, 0.055, 0.085)
-    const browL = new Mesh(BROW, BROW_MAT)
-    const browR = new Mesh(BROW, BROW_MAT)
+    const brow = own(BROW_MAT)
+    const browL = new Mesh(BROW, brow)
+    const browR = new Mesh(BROW, brow)
     browL.position.set(-0.026, 0.025, 0.012)
     browR.position.set(0.026, 0.025, 0.012)
     const mouthSmile = new Group()
@@ -221,25 +252,25 @@ export function createCharacter(source: Object3D, height: number): Character {
       [0.012, -0.018, 0.12],
     ] as const
     for (const [x, y, tilt] of smileParts) {
-      const mark = new Mesh(MOUTH, MOUTH_MAT)
+      const mark = new Mesh(MOUTH, own(MOUTH_MAT))
       mark.position.set(x, y, 0.012)
       mark.rotation.z = tilt
       mark.scale.x = 1.15
       mouthSmile.add(mark)
     }
-    const mouthFocused = new Mesh(new BoxGeometry(0.025, 0.0035, 0.003), MOUTH_MAT)
+    const mouthFocused = new Mesh(FOCUSED_MOUTH, own(MOUTH_MAT))
     mouthFocused.position.set(0, -0.02, 0.012)
     mouthFocused.visible = false
     for (const side of [-1, 1]) {
-      const eye = new Mesh(EYE_WHITE, WHITE_MAT)
+      const eye = new Mesh(EYE_WHITE, own(WHITE_MAT))
       eye.name = side < 0 ? 'EyeL' : 'EyeR'
       eye.position.set(side * 0.026, 0.006, EYE_DEPTH)
-      const iris = new Mesh(IRIS, IRIS_MAT)
+      const iris = new Mesh(IRIS, own(IRIS_MAT))
       iris.name = side < 0 ? 'IrisL' : 'IrisR'
       iris.position.set(side * 0.026, 0.006, IRIS_DEPTH)
       face.add(eye, iris)
     }
-    const nose = new Mesh(NOSE, SKIN_FEATURE_MAT)
+    const nose = new Mesh(NOSE, own(SKIN_FEATURE_MAT))
     nose.position.set(0, -0.003, 0.02)
     face.add(browL, browR, nose, mouthSmile, mouthFocused)
     // A child of the head bone, so walk, run and the head's own yaw carry the face with them:
@@ -317,6 +348,19 @@ export function createCharacter(source: Object3D, height: number): Character {
       root.quaternion.copy(rotation)
       root.scale.copy(scale)
       root.parent = parent
+    },
+    fade(alpha) {
+      if (alpha <= 0) {
+        root.visible = false
+        return
+      }
+      root.visible = true
+      for (const material of painted) material.opacity = alpha
+    },
+    dispose() {
+      // The geometries and the source figure belong to the loader; these copies do not.
+      for (const material of painted) material.dispose()
+      painted.length = 0
     },
   }
 }
