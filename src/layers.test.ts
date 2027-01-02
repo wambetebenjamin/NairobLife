@@ -11,6 +11,11 @@ const LAYERS = [
   'core',
   'config',
   'state',
+  // What the player can be asked to do for a living: the rules of optional activities — fares,
+  // destinations, payouts — as plain data and a store. Nothing above it is needed to describe them,
+  // and nothing below them knows they exist, which is why the world can draw a pickup ring for a
+  // rule it does not own.
+  'gameplay',
   'assets3d',
   'input',
   'audio',

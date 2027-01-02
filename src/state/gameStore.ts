@@ -79,6 +79,35 @@ export interface Toast {
   text: string
 }
 
+/**
+ * What the player has earned in the CBD, in Kenyan shillings.
+ *
+ * One number is stored, because a shilling is the only thing a fare is really paid in. The coin
+ * count the HUD prints is derived from it (`coinsOf`): a coin is a hundred bob, the same way the
+ * city counts a large note. Keeping both would be two numbers that can disagree.
+ */
+export interface Wallet {
+  shillings: number
+}
+
+/** One coin is this many shillings. Chosen so a cross-town fare is a handful of coins. */
+export const SHILLINGS_PER_COIN = 100
+
+/**
+ * The coin count a wallet is worth, rounded down: no fractional coins, no negative coins, and no
+ * NaN escaping into a readout — a figure the HUD prints has to be a number a player can read.
+ */
+export function coinsOf(shillings: number): number {
+  if (!Number.isFinite(shillings)) return 0
+  return Math.max(0, Math.floor(shillings / SHILLINGS_PER_COIN))
+}
+
+/** A wallet read off storage, where anything can have been written by hand. */
+export function walletOf(saved: unknown): Wallet {
+  const shillings = (saved as Partial<Wallet> | undefined)?.shillings
+  return { shillings: Number.isSafeInteger(shillings) && shillings! >= 0 ? shillings! : 0 }
+}
+
 /** A vehicle as the HUD needs to know it: what it is and, for a matatu, where it runs. */
 /** What a lift offers the player standing in front of it. See `nearLift`. */
 export interface LiftOffer {
@@ -129,6 +158,8 @@ interface GameState {
   streetAudioEnabled: boolean
   /** Load progress, 0..1, and what is being loaded, for the loading screen. */
   progress: { value: number; label: string }
+  /** Money earned on CBD fares and deliveries. Saved on this device, like the settings. */
+  wallet: Wallet
   toasts: Toast[]
   /**
    * What "auto" quality currently resolves to. Starts from a guess about the device and
@@ -154,10 +185,21 @@ interface GameState {
   setCarVoice: (voice: CarVoiceMode) => void
   setStreetAudioEnabled: (enabled: boolean) => void
   setProgress: (value: number, label: string) => void
+  /**
+   * Add a fare to the wallet, in shillings. Only whole, positive amounts count, so a caller that
+   * worked a payout out from a distance cannot subtract money by accident.
+   */
+  pay: (shillings: number) => void
   updateSettings: (patch: Partial<Settings>) => void
   setAutoQuality: (quality: Exclude<Quality, 'auto'>) => void
   toast: (text: string) => void
   dismissToast: (id: number) => void
+}
+
+/** What survives a reload: how the game looks, and what the fares earned. */
+interface Persisted {
+  settings: Settings
+  wallet: Wallet
 }
 
 let nextToastId = 1
@@ -192,6 +234,7 @@ export const useGame = create<GameState>()(
       carVoice: 'OFF',
       streetAudioEnabled: false,
       progress: { value: 0, label: '' },
+      wallet: { shillings: 0 },
       toasts: [],
       autoQuality: guessQuality(),
 
@@ -222,6 +265,14 @@ export const useGame = create<GameState>()(
       setCarVoice: (carVoice) => set({ carVoice }),
       setStreetAudioEnabled: (streetAudioEnabled) => set({ streetAudioEnabled }),
       setProgress: (value, label) => set({ progress: { value, label } }),
+      pay: (shillings) =>
+        set((state) => ({
+          wallet: {
+            shillings:
+              state.wallet.shillings +
+              (Number.isFinite(shillings) ? Math.max(0, Math.round(shillings)) : 0),
+          },
+        })),
       updateSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch } })),
       setAutoQuality: (autoQuality) => set({ autoQuality }),
       toast: (text) =>
@@ -230,16 +281,19 @@ export const useGame = create<GameState>()(
     }),
     {
       name: 'kanairo-settings',
-      version: 1,
-      // Only settings are saved; everything else is session state.
-      partialize: (state) => ({ settings: state.settings }),
-      merge: (saved, current) => ({
-        ...current,
-        settings: {
-          ...DEFAULT_SETTINGS,
-          ...((saved as Partial<GameState> | undefined)?.settings ?? {}),
-        },
-      }),
+      // Version 2 added the wallet. An older payload has settings only, which is fine: every field
+      // is checked on the way in by `merge`, so a half-written save cannot break the game.
+      version: 2,
+      partialize: (state): Persisted => ({ settings: state.settings, wallet: state.wallet }),
+      migrate: (saved) => (saved ?? {}) as Partial<Persisted> as Persisted,
+      merge: (saved, current) => {
+        const stored = (saved ?? {}) as Partial<Persisted>
+        return {
+          ...current,
+          settings: { ...DEFAULT_SETTINGS, ...(stored.settings ?? {}) },
+          wallet: walletOf(stored.wallet),
+        }
+      },
     },
   ),
 )

@@ -95,6 +95,31 @@ const en = {
   gear: 'Gear',
   revs: 'Engine revs',
   drivingHelpTouch: 'Stick to drive and steer · Brake for the handbrake',
+  // ---- Nairobi fares: the optional job, and the wallet it fills
+  fares: 'Nairobi fares',
+  faresEyebrow: 'OPTIONAL JOB',
+  faresHint: 'Roll into a glowing green ring and the fare is yours.',
+  faresStart: 'Start fares',
+  faresStop: 'Stop fares',
+  faresOn: 'Fares on',
+  faresOff: 'Fares off',
+  faresPickup: 'Pick up at',
+  faresDrop: 'Take them to',
+  faresAboard: 'Fare aboard',
+  faresRing: 'Find a green ring',
+  faresPaid: 'Fare paid',
+  faresEarned: 'earned on this device',
+  faresStopped: 'Fares off. The rings stay on the map.',
+  wallet: 'Wallet',
+  coins: 'coins',
+  // ---- a destination of your own, clicked onto the map
+  gpsPin: 'Dropped pin',
+  gpsSet: 'Pin set',
+  gpsClear: 'Clear pin',
+  gpsHint: 'Click anywhere on the map to drop a pin. The route shows here and on the radar.',
+  gpsTo: 'GPS to',
+  gpsOffMap: 'That is outside the mapped CBD. Try again closer in.',
+  gpsLost: 'No mapped street reaches that pin yet.',
 }
 
 export type StringKey = keyof typeof en
@@ -161,6 +186,31 @@ const sheng: Partial<Record<StringKey, string>> = {
   weatherLongRains: 'Masika',
   weatherShortRains: 'Vuli',
   weatherOff: 'Kiangazi',
+  // ---- Fares na shughuli za tao
+  fares: 'Fares za Kanairo',
+  faresEyebrow: 'SHUGHULI YA HIARI',
+  faresHint: 'Ingia kwenye ringi ya kijani, fare ikuwe.',
+  faresStart: 'Anza fares',
+  faresStop: 'Simamisha fares',
+  faresOn: 'Fares ziwash',
+  faresOff: 'Fares zimezim',
+  faresPickup: 'Chukua kwa',
+  faresDrop: 'Mpeleke',
+  faresAboard: 'Mteja yuko ndani',
+  faresRing: 'Tafuta ringi ya kijani',
+  faresPaid: 'Fare imelipwa',
+  faresEarned: 'zimepatikana kwenye kifaa hiki',
+  faresStopped: 'Fares zimezimwa. Ringi zitabaki kwenye ramani.',
+  wallet: 'Pochi',
+  coins: 'koins',
+  // ---- Destination yako mwenyewe
+  gpsPin: 'Pin uliyoweka',
+  gpsSet: 'Pin iko ndani',
+  gpsClear: 'Ondoa pin',
+  gpsHint: 'Bonyeza ramani kupiga pin. Njia itatokea hapa na kwenye radar.',
+  gpsTo: 'GPS kwenda',
+  gpsOffMap: 'Nje ya ramani ya tao. Jaribu karibu zaidi.',
+  gpsLost: 'Hakuna barabara iliyopangiwa inafika kwenye pin hii.',
 }
 
 export type Language = 'en' | 'sheng'
@@ -176,13 +226,80 @@ export function translate(language: Language, key: StringKey): string {
   return TABLES[language][key] ?? en[key]
 }
 
-/** Shown one at a time on the loading screen. Keep them true and short. */
-export const LOADING_TIPS: readonly string[] = [
-  'Nairobi comes from the Maasai "Enkare Nyrobi": the place of cool waters.',
-  'The CBD sits about 1,660 m above sea level. The altimeter in the HUD is real.',
-  'KICC opened in 1973. Teleport to its helipad for the best view in town.',
-  'Every street here comes from OpenStreetMap. Map a missing building and it shows up in the game.',
-  'Hold Shift to sprint. Press T to jump between landmarks.',
-  'October and November are jacaranda season. Look for the purple trees.',
-  'Press [ and ] to move the sun. Nairobi at dusk is worth a look.',
+/**
+ * Shown one at a time on the loading screen. Keep them true and short.
+ *
+ * Both halves are written together, on purpose: a tip that only exists in English is a tip that
+ * silently disappears for a player who picked Sheng, and the rotation would look like it was
+ * stuttering. `strings.test.ts` counts the two halves and the keys each one names.
+ */
+export interface LoadingTip {
+  en: string
+  sheng: string
+}
+
+export const LOADING_TIPS: readonly LoadingTip[] = [
+  {
+    en: 'Nairobi comes from the Maasai "Enkare Nyrobi": the place of cool waters.',
+    sheng: 'Nairobi imetoka kwa Maasai "Enkare Nyrobi": mahali pa maji baridi.',
+  },
+  {
+    en: 'The CBD sits about 1,660 m above sea level. The altimeter in the HUD is real.',
+    sheng: 'Tao liko takriban 1,660 m juu ya bahari. Alimeta kwenye HUD ni halisi.',
+  },
+  {
+    en: 'KICC opened in 1973 and was for years the tallest building in the city.',
+    sheng: 'KICC ilifunguliwa 1973 na kwa miaka ilikuwa jengo refu zaidi Kanairo.',
+  },
+  {
+    en: 'Every street here comes from OpenStreetMap. Map a missing building and it shows up in the game.',
+    sheng:
+      'Kila barabara imetoka OpenStreetMap. Panga jengo lililokosekana, litatokea kwenye game.',
+  },
+  {
+    en: 'Hold Shift to sprint. Press T to open the map and jump between landmarks.',
+    sheng: 'Shikilia Shift ili kwenda mbio. Bonyeza T kufungua ramani na kuruka kwenye landmarks.',
+  },
+  {
+    en: 'October and November are jacaranda season. Look for the purple trees along the avenues.',
+    sheng: 'Oktoba na Novemba ni msimu wa jacaranda. Tafuta miti ya zambarau kando ya avenues.',
+  },
+  {
+    en: 'Press [ and ] to move the sun. Nairobi at dusk is worth a look.',
+    sheng: 'Bonyeza [ na ] kusogeza jua. Kanairo saa ya dusk ni thamani ya kuangalia.',
+  },
+  {
+    en: 'Press G near a Nganya to ride inside with its music on.',
+    sheng: 'Bonyeza G karibu na nganya ili kupanda ndani na muziki waka.',
+  },
+  {
+    en: "Walk to KICC's street entrance and press E for the lift to the roof deck.",
+    sheng: 'Tembea hadi mlango wa KICC wa barabarani, bonyeza E kwa lifti ya kwenda juu.',
+  },
+  {
+    en: 'Press V to cycle the engine note — the Subaru Boxer rumble is in there.',
+    sheng: 'Bonyeza V kubadili sauti ya injini — Boxer ya Subaru iko ndani.',
+  },
+  {
+    en: 'Roll into a glowing green ring at Kencom, KICC or the Railway Station and the fare is yours.',
+    sheng: 'Ingia kwenye ringi ya kijani kwenye Kencom, KICC au Station na fare ikuwe yako.',
+  },
+  {
+    en: 'Press T, then click anywhere on the map: that pin becomes your GPS destination.',
+    sheng: 'Bonyeza T kufungua ramani, kisha gusa popote: pin hiyo inakuwa destination yako.',
+  },
+  {
+    en: 'A boda is quicker through traffic but pays less per fare than an nganya.',
+    sheng: 'Nduthi ni ya haraka kwenye foleni lakini malipo yake ni madogo kuliko nganya.',
+  },
+  {
+    en: 'Press F next to any vehicle to get in, and again to get out — even a matatu.',
+    sheng: 'Bonyeza F karibu na gari lolote kuingia, na tena kushuka — hata matatu.',
+  },
 ]
+
+/** The tip for a slot in the rotation. Missing translations fall back to English. */
+export function loadingTip(language: Language, index: number): string {
+  const tip = LOADING_TIPS[Math.abs(Math.trunc(index)) % LOADING_TIPS.length]
+  return language === 'sheng' ? tip.sheng : tip.en
+}

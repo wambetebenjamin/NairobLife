@@ -119,6 +119,7 @@ export function hudSpace(view: Viewport, largeHud: boolean): Viewport {
 export const MIN_WIDTH: Record<string, number> = {
   street: 140,
   vehicle: 120,
+  fare: 140,
   facts: 160,
   realtime: 140,
   tour: 180,
@@ -151,6 +152,10 @@ export const PANEL_PRIORITY: readonly string[] = [
   'facts',
   'realtime',
   'brand',
+  // Last, and deliberately: the wallet line is the one readout a player can live without, because the
+  // map screen says the same thing at greater length. Being last also means being placed last, so a
+  // screen that cannot afford it loses the line rather than losing something important to it.
+  'fare',
 ]
 
 /**
@@ -172,6 +177,8 @@ export const SIZES = {
   /** `.cluster { gap }` in `ui.css`: the space between the rows of the instrument stack. */
   cluster: { gap: 6 },
   vehicle: { width: 190, height: 20 },
+  /** The wallet line: what the fares paid, and where the next one is going. */
+  fare: { width: 190, height: 38 },
   facts: { width: 230, rows: 3, rowHeight: 18, padding: 14 },
   realtime: { width: 168, height: 22 },
   credit: { width: 200, height: 14, line: 13 },
@@ -299,7 +306,7 @@ function toolbarBox(view: Viewport, toolLabels: boolean, count: number, clock: n
 }
 
 /** The readouts stacked inside the cluster, top row first — the order `Hud.tsx` renders them. */
-export const CLUSTER_ROWS = ['vehicle', 'speed', 'realtime', 'facts', 'credit'] as const
+export const CLUSTER_ROWS = ['fare', 'vehicle', 'speed', 'realtime', 'facts', 'credit'] as const
 export type ClusterRow = (typeof CLUSTER_ROWS)[number]
 
 /**
@@ -342,7 +349,15 @@ interface Wants {
  * cluster and its readouts bottom-right, mission card under the toolbar, prompt centred above it.
  * A panel with no room to be readable is left out here rather than drawn badly later.
  */
-function want(view: Viewport, plan: Wants): { boxes: Box[]; tooNarrow: string[] } {
+function want(
+  view: Viewport,
+  plan: Wants,
+): {
+  boxes: Box[]
+  tooNarrow: string[]
+  /** Rows the stack has no vertical room for, refused against the top edge. */
+  noRoom: string[]
+} {
   const top = PAD + (view.safeTop ?? 0)
   const bottom = view.height - PAD - (view.safeBottom ?? 0)
   const left = PAD + (view.safeLeft ?? 0)
@@ -350,6 +365,7 @@ function want(view: Viewport, plan: Wants): { boxes: Box[]; tooNarrow: string[] 
   const sides = sideBudgets(view)
   const boxes: Box[] = []
   const tooNarrow: string[] = []
+  const noRoom: string[] = []
   /** A right-anchored panel, no wider than the room left of the protected middle. */
   const rightBox = (id: string, wantedWidth: number, y: number, height: number): Box | null => {
     const width = Math.min(wantedWidth, sides.right)
@@ -421,6 +437,20 @@ function want(view: Viewport, plan: Wants): { boxes: Box[]; tooNarrow: string[] 
     plan.driving ? SIZES.speed.driving + SIZES.speed.damage : SIZES.speed.height,
   )
   if (plan.driving) row('vehicle', SIZES.vehicle.width, SIZES.vehicle.height)
+  // The wallet line goes on top of the stack, where a driver's eye already is. Being last it is also
+  // the row a short screen — a landscape phone under a notch — would push off the top edge, so it is
+  // the one row checked against the ceiling rather than only against the road. Refused is the honest
+  // answer: the same numbers are on the map screen, where anyone who cares will look anyway.
+  const wallet = rightBox(
+    'fare',
+    SIZES.fare.width,
+    clusterBottom - SIZES.fare.height,
+    SIZES.fare.height,
+  )
+  if (wallet && wallet.y >= top - 0.5) {
+    boxes.push(wallet)
+    clusterBottom -= SIZES.fare.height + SIZES.cluster.gap
+  } else if (wallet) noRoom.push('fare')
 
   // The offer sits above the cluster on a tall screen. On a short one that is in the road, so it
   // drops to the bottom edge instead: a prompt the player cannot see is worse than a low one.
@@ -437,7 +467,7 @@ function want(view: Viewport, plan: Wants): { boxes: Box[]; tooNarrow: string[] 
     width: promptWidth,
     height: SIZES.prompt.height,
   })
-  return { boxes, tooNarrow }
+  return { boxes, tooNarrow, noRoom }
 }
 
 /**
@@ -602,6 +632,13 @@ export function planHud(view: Viewport, options: HudOptions): HudPlan {
     if (dropped.includes(id) || kept.some((b) => b.id === id)) continue
     dropped.push(id)
     reasons[id] = 'narrow'
+  }
+  // The same, for a row the instrument stack could not fit under the top edge. 'room', not a new
+  // reason: what ran out was the corner, whichever edge of it it ran into.
+  for (const id of wanted.noRoom) {
+    if (dropped.includes(id) || kept.some((b) => b.id === id)) continue
+    dropped.push(id)
+    reasons[id] = 'room'
   }
 
   return {

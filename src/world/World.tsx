@@ -22,6 +22,7 @@ import { Kicc } from './Kicc'
 import { KiccVisit } from './KiccVisit'
 import { KiccLiftWithPassenger } from './KiccLiftWithPassenger'
 import { NairobiStreetProps } from './NairobiStreetProps'
+import { FareMissions } from './FareMissions'
 import { Eurocopter5YTXM } from './Eurocopter5YTXM'
 import { NairobiSkylineBuildings } from './NairobiSkylineBuildings'
 import { NairobiDroneTour } from './NairobiDroneTour'
@@ -54,6 +55,9 @@ export function World({ zone, start }: { zone: LoadedZone; start: { x: number; z
       {zone.id === 'nairobi-cbd' && <NairobiSkylineBuildings />}
       {zone.id === 'nairobi-cbd' && <NairobiDroneTour />}
       {zone.id === 'nairobi-cbd' && <Parliament />}
+      {/* The fare rings stand on mapped CBD ground only: the loop needs the landmark coordinates in
+          config/landmarks.ts, and no other zone has them yet. */}
+      {zone.id === 'nairobi-cbd' && <FareMissions />}
       <Suspense fallback={null}><DriveProps zone={zone} start={start} /></Suspense>
       <Boundary bounds={zone.index.bounds} />
     </group>

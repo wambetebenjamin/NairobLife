@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { PANEL_PRIORITY } from './layout'
 
 const SOURCES = import.meta.glob<string>(
-  ['./Hud.tsx', './PauseMenu.tsx', './Caps.tsx', './UI.tsx'],
+  ['./Hud.tsx', './PauseMenu.tsx', './Caps.tsx', './UI.tsx', './TeleportMenu.tsx'],
   {
     query: '?raw',
     import: 'default',
@@ -34,7 +34,17 @@ describe('the HUD asks the layout before it draws', () => {
   })
 
   it('gates the panels that can be refused', () => {
-    for (const id of ['tour', 'radar', 'street', 'prompt', 'speed', 'facts', 'credit', 'brand']) {
+    for (const id of [
+      'tour',
+      'radar',
+      'street',
+      'prompt',
+      'speed',
+      'facts',
+      'credit',
+      'brand',
+      'fare',
+    ]) {
       expect(hud, `${id} is drawn without asking whether it fits`).toContain(`shown('${id}')`)
     }
   })
@@ -94,5 +104,82 @@ describe('one place to draw a control', () => {
   it('has no key caps left in the toolbar markup', () => {
     // The cap is a component now; a raw <kbd> in the HUD would be a letter nobody bound.
     expect(hud).not.toMatch(/<kbd>[A-Z<]/)
+  })
+})
+
+describe('the fare and pin readouts', () => {
+  it('ask the layout before drawing the wallet line', () => {
+    // The row is the panel the layout refuses first, so the component has to ask. A cluster that
+    // printed the wallet anyway would be a panel drawn where the plan said there was no room.
+    expect(hud).toContain("shown('fare')")
+    expect(hud).toContain('showFare=')
+    expect(hud).toContain('showFare &&')
+  })
+
+  it('take the money from the store that holds it, and the queue from the one that runs it', () => {
+    // One place per fact: the wallet is gameStore's, the fare queue is gameplay's, and the numbers
+    // between them are dashboard's. A component that did its own arithmetic could disagree with the
+    // pause menu about what the player has earned.
+    expect(hud).toContain("from '../gameplay/fareMissions'")
+    expect(hud).toContain("from '../gameplay/navigation'")
+    expect(hud).toContain('fareReadout')
+    expect(hud).toContain('walletText')
+  })
+
+  it('hands the radar the pin as well as the tour', () => {
+    expect(hud).toContain('pin={pin}')
+    expect(hud).toContain('pinRoute={pinRoute}')
+  })
+
+  it('routes to a dropped pin with the same street graph the tour uses', () => {
+    // Not a straight line: a sat-nav that draws through buildings teaches the player nothing about
+    // the city, and the graph is already built once per landmark tour.
+    expect(hud).toContain('createFootRoute(graph, pin)')
+    expect(hud).toContain('buildRoadGraph(')
+  })
+})
+
+describe('a dropped readout is still reachable', () => {
+  const menu = textOf('PauseMenu.tsx')
+  const map = textOf('TeleportMenu.tsx')
+
+  it('keeps the fares toggle in the pause menu, where the wallet line cannot be needed', () => {
+    // The wallet line is the panel the layout refuses first, so the switch that turns it into a job
+    // has to live somewhere every screen size can reach. `planHud`'s own contract says as much:
+    // what a dropped panel said is still in the pause menu, the settings and the map.
+    expect(menu).toContain("from '../gameplay/fareMissions'")
+    expect(menu).toContain('toggleFares')
+    expect(menu).toContain("t('faresStop')")
+    expect(menu).toContain("t('faresStart')")
+  })
+
+  it('names the destination on the map screen too', () => {
+    // The pin lives in a store, not in a component's state, because three surfaces show it: the
+    // map, the radar and the wallet line. One owner, three readers.
+    expect(map).toContain("from '../gameplay/navigation'")
+    expect(map).toContain('useNav')
+    expect(map).toContain("t('gpsHint')")
+  })
+})
+
+describe('a click on the city map is a destination', () => {
+  const map = textOf('TeleportMenu.tsx')
+
+  it('converts the click through the projection, not by eyeballing pixels', () => {
+    expect(map).toContain('mapPointToWorld(')
+    expect(map).toContain('insideMappedArea(')
+  })
+
+  it('leaves the landmark pins alone', () => {
+    // Without this guard, tapping "Uhuru Park" on the map would teleport the player *and* drop a pin
+    // on top of the landmark, and the radar would show two destinations for one place.
+    expect(map).toContain("closest('button, .atlas__gps')")
+  })
+
+  it('does not move the player', () => {
+    // A GPS destination is a promise about a line, not a fast travel: `teleportTo` is for landmarks.
+    const clicks = map.slice(map.indexOf('const pinFromClick'), map.indexOf('const planned'))
+    expect(clicks).not.toContain('teleportTo(')
+    expect(clicks).toContain('dropPin(')
   })
 })

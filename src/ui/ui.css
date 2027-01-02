@@ -604,6 +604,80 @@ kbd {
   pointer-events: none;
 }
 
+/* ---------------------------------------------------------------- the atlas */
+
+/* A click on the map is a destination, so the cursor has to say it before the click. */
+.atlas--clickable {
+  cursor: crosshair;
+}
+
+/* The route line, drawn in map metres over the picture (see TeleportMenu.tsx). It takes no clicks:
+   the landmark pins underneath are the buttons, and this is only what the sat-nav thinks. */
+.atlas__gps {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.atlas__gps-chip {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  gap: 2px;
+  padding: 6px 9px;
+  border: 1px solid rgba(57, 211, 255, 0.5);
+  border-radius: 9px;
+  background: rgba(8, 18, 26, 0.9);
+  color: #eaf7ff;
+  font-size: 11.5px;
+  line-height: 1.3;
+  transform: translate(-50%, -135%);
+  white-space: nowrap;
+}
+
+.atlas__gps-chip strong {
+  font-weight: 700;
+}
+
+.atlas__gps-chip span {
+  color: #9fd8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas__gps-chip button {
+  margin-top: 2px;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(57, 211, 255, 0.16);
+  color: #cdeefc;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.atlas__gps-chip button:hover {
+  background: rgba(57, 211, 255, 0.28);
+}
+
+.atlas__hint {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  left: 10px;
+  margin: 0;
+  color: #cfcabd;
+  background: rgba(10, 11, 14, 0.72);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* ------------------------------------------------------------------ toasts */
 
 .toasts {
@@ -972,6 +1046,64 @@ kbd {
 
 .cluster__vehicle {
   font-size: 13px;
+}
+
+/*
+ * The wallet line, at the top of the instrument stack: what the CBD fares have paid, and where the
+ * next one wants you. It is the row the layout refuses first, so nothing in it may be load-bearing —
+ * no blur to pay for, no line that has to wrap, and every figure also on the map screen.
+ */
+.cluster__fare {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+  width: 100%;
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: rgba(14, 15, 18, 0.6);
+  font-size: 12px;
+  text-align: right;
+  text-shadow: none;
+}
+
+.cluster__wallet {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cluster__wallet strong {
+  color: #ffd45e;
+  font: 700 15px/1.15 var(--display);
+}
+
+.cluster__wallet em {
+  color: var(--muted);
+  font-style: normal;
+  font-size: 11px;
+}
+
+.cluster__next {
+  max-width: 100%;
+  color: #dfd9cc;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cluster__next b {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* A pin the player dropped themselves reads cooler than a fare the city is paying for. */
+.cluster__fare--gps .cluster__next b {
+  color: #39d3ff;
+}
+
+.cluster__fare--idle .cluster__next {
+  color: var(--muted);
 }
 
 .vehicle-name {

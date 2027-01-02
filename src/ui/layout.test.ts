@@ -16,11 +16,14 @@ import {
   ESSENTIAL_TOOLS,
   MIDDLE_LEFT,
   MIDDLE_RIGHT,
+  MIN_WIDTH,
   PAD,
   PANEL_PRIORITY,
   ROAD_TOP,
   SCREENS,
+  SIZES,
   clearsTheCentre,
+  coversRoad,
   coverage,
   creditHeight,
   overlaps,
@@ -272,6 +275,79 @@ describe('what a phone gets, and what it loses', () => {
     expect(plan.toolKeys).toBe(false)
     expect(plan.toolLabels).toBe(false)
     expect(planHud(laptop, BASE).toolLabels).toBe(true)
+  })
+})
+
+describe('the wallet line the fares added', () => {
+  /**
+   * The row is 190 × 38 CSS pixels, and that is the whole of its budget.
+   *
+   * A new HUD panel is how a layout quietly stops being a layout: someone adds two pixels to a
+   * height every round, and six rounds later the instrument cluster is over the road. Pinned as a
+   * literal, in the file whose job is to notice, so growing it is a decision and not a drift.
+   */
+  it('is exactly as big as it was signed up as', () => {
+    expect(SIZES.fare.width).toBe(190)
+    expect(SIZES.fare.height).toBe(38)
+    expect(MIN_WIDTH.fare).toBe(140)
+  })
+
+  it('costs no more than four percent of a screen it is actually drawn on', () => {
+    // Measured from the box that survived, not from `SIZES`: the column narrows on a phone, and a
+    // row that was refused takes no area at all — which is the point of it being ranked last.
+    for (const testCase of CASES) {
+      const plan = planHud(testCase.view, testCase.options)
+      const fare = plan.boxes.find((box) => box.id === 'fare')
+      if (!fare) continue
+      const share = (fare.width * fare.height) / (plan.space.width * plan.space.height)
+      expect(
+        share,
+        `${testCase.name} spends ${share.toFixed(3)} on the wallet line`,
+      ).toBeLessThanOrEqual(0.04)
+    }
+  })
+
+  it('never reaches the road or the top edge, on any screen', () => {
+    // The row sits at the top of the instrument stack, which is the one place a short landscape
+    // phone can run out of: the claim is that it goes missing there rather than being clipped or
+    // sliding into the middle of the view.
+    for (const testCase of CASES) {
+      const plan = planHud(testCase.view, testCase.options)
+      const fare = plan.boxes.find((box) => box.id === 'fare')
+      if (!fare) {
+        expect(plan.dropped, `fare vanished without a reason on ${testCase.name}`).toContain('fare')
+        expect(['room', 'narrow', 'clash'], `${testCase.name}: ${plan.reasons.fare}`).toContain(
+          plan.reasons.fare,
+        )
+        continue
+      }
+      expect(coversRoad(fare, plan.space), `${testCase.name} drew the line on the road`).toBe(false)
+      expect(fare.y, `${testCase.name} drew the line off the top`).toBeGreaterThanOrEqual(
+        PAD + (plan.space.safeTop ?? 0) - 0.5,
+      )
+    }
+  })
+
+  it('goes first when the instrument stack runs out of room', () => {
+    // A landscape phone with the accessibility zoom on is the tightest corner the game claims to
+    // support. The speed and the map's credit stay; the wallet line does not.
+    const phone = { width: 852, height: 393, safeBottom: 21 }
+    const plan = planHud(phone, { ...BASE, touch: true, largeHud: true })
+    expect(plan.reasons.fare, 'the wallet line was kept somewhere it does not fit').toBeTruthy()
+    expect(plan.dropped).toContain('fare')
+    for (const id of ['speed', 'credit', 'radar']) {
+      expect(
+        plan.boxes.map((box) => box.id),
+        `${id} went before the fare line`,
+      ).toContain(id)
+    }
+  })
+
+  it('is still drawn when there is room for it, and is the last thing refused', () => {
+    const laptop = SCREENS.find((screen) => screen.name === 'Laptop')!.view
+    expect(planHud(laptop, BASE).boxes.map((box) => box.id)).toContain('fare')
+    // Ranked last, so a panel added later cannot be starved by this one.
+    expect(PANEL_PRIORITY[PANEL_PRIORITY.length - 1]).toBe('fare')
   })
 })
 

@@ -54,7 +54,7 @@ describe('the chrome this round added is actually styled', () => {
     const markup = caps + card + hud
     const classes = new Set<string>()
     for (const match of markup.matchAll(
-      /className=\{?["'`](?:[^"'`]*?\b((?:cap|tool|cluster|city-tour|controls-card|panel)[a-z_-]*)\b)/g,
+      /className=\{?["'`](?:[^"'`]*?\b((?:cap|tool|cluster|city-tour|controls-card|panel|atlas)[a-z_-]*)\b)\b/g,
     )) {
       classes.add(match[1])
     }
@@ -62,6 +62,26 @@ describe('the chrome this round added is actually styled', () => {
     for (const name of classes) {
       expect(css, `.${name} is printed by the HUD but has no rule`).toContain(`.${name}`)
     }
+  })
+
+  it('styles the wallet line and the pin overlay it draws', () => {
+    // The row the fares added, and the route the map click added: both are drawn by components whose
+    // class names this file can see, so an unstyled panel is caught here rather than in a screenshot.
+    for (const name of [
+      'cluster__fare',
+      'cluster__wallet',
+      'cluster__next',
+      'atlas__gps',
+      'atlas__gps-chip',
+      'atlas__hint',
+      'atlas--clickable',
+    ]) {
+      expect(css, `.${name} has no rule`).toContain(`.${name}`)
+    }
+    // And the row keeps its promises about size: two lines, cut off rather than wrapped.
+    expect(css.slice(css.indexOf('.cluster__fare'), css.indexOf('.vehicle-name'))).toMatch(
+      /\.cluster__next\s*\{[^}]*text-overflow:\s*ellipsis/,
+    )
   })
 
   it('draws a gear and a rev strip, which is the whole promise of the cluster', () => {

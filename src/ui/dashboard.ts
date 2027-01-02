@@ -17,6 +17,9 @@
  */
 import { DRIVING, VEHICLES, type VehicleKind } from '../config/vehicles'
 import { GEAR_COUNT, gearOf, revsOf, type Gear } from '../vehicles/gearing'
+import { coinsOf } from '../state/gameStore'
+import type { FareLeg, FareProgress } from '../gameplay/fareMissions'
+import type { GpsPin, NavRoute } from '../gameplay/navigation'
 
 export type { Gear }
 
@@ -102,4 +105,66 @@ export function gearsOf(kind: VehicleKind): number {
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value))
+}
+
+/**
+ * The wallet line: what the fares have paid, and where the player is meant to be going.
+ *
+ * Two things can be asking for that line's attention — a fare the loop has queued, and a pin the
+ * player dropped on the map themselves — and a fare wins, because it is the one with a job attached.
+ * With neither, the line is still worth printing: it is the only place the wallet is visible.
+ */
+export type FareReadout =
+  | {
+      tone: 'fare' | 'gps'
+      /** The spot to drive to, straight off the landmark table. */
+      place: string
+      /** Metres and bearing, from the guidance the UI already worked out. */
+      metres: number
+      bearing: number
+      /** For a fare: whether the ring or the beacon is next. For a pin it is always the pin. */
+      doing: 'pickup' | 'drop' | 'pin'
+    }
+  | { tone: 'idle'; place: string }
+
+/** The two figures the wallet prints, as text a player can read at a glance in either language. */
+export function walletText(shillings: number): { kes: string; coins: number } {
+  const safe = Number.isSafeInteger(shillings) && shillings >= 0 ? shillings : 0
+  return { kes: safe.toLocaleString('en-KE'), coins: coinsOf(safe) }
+}
+
+export function fareReadout(
+  fares: FareProgress,
+  leg: FareLeg,
+  nav: { pin: GpsPin | null; route: NavRoute | null },
+  at: { x: number; z: number },
+): FareReadout {
+  if (fares.stage === 'aboard') {
+    return {
+      tone: 'fare',
+      place: leg.drop.name,
+      ...heading(at, leg.drop),
+      doing: 'drop',
+    }
+  }
+  if (fares.on) {
+    return { tone: 'fare', place: leg.pickup.name, ...heading(at, leg.pickup), doing: 'pickup' }
+  }
+  if (nav.pin && nav.route) {
+    return {
+      tone: 'gps',
+      place: nav.pin.name,
+      metres: Math.round(nav.route.distance),
+      bearing: nav.route.bearing,
+      doing: 'pin',
+    }
+  }
+  return { tone: 'idle', place: '' }
+}
+
+function heading(from: { x: number; z: number }, to: { x: number; z: number }) {
+  return {
+    metres: Math.round(Math.hypot(to.x - from.x, to.z - from.z)),
+    bearing: ((Math.atan2(to.x - from.x, -(to.z - from.z)) * 180) / Math.PI + 360) % 360,
+  }
 }
