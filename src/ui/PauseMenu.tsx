@@ -1,5 +1,9 @@
+import { useState } from 'react'
 import { quitToMenu, resumeGame } from '../game/actions'
+import { input } from '../input/input'
 import { useGame } from '../state/gameStore'
+import { ControlsCard } from './ControlsCard'
+import { pickDevice } from '../input/prompts'
 import { useT } from './useT'
 
 export function PauseMenu() {
@@ -7,6 +11,9 @@ export function PauseMenu() {
   const openSettings = useGame((state) => state.setSettingsOpen)
   const openTeleport = useGame((state) => state.setTeleportOpen)
   const ride = useGame((state) => state.ride)
+  const driving = useGame((state) => state.driving)
+  const touch = useGame((state) => state.touch)
+  const [help, setHelp] = useState(false)
 
   return (
     <div className="overlay">
@@ -24,11 +31,23 @@ export function PauseMenu() {
           <button className="button" onClick={() => openSettings(true)}>
             {t('settings')}
           </button>
+          {/* The card the binding tables generate, so it cannot go stale. Reachable from here as well
+              as from the toolbar, because on a small screen the toolbar loses buttons first. */}
+          <button className="button" onClick={() => setHelp(true)}>
+            {t('controls')}
+          </button>
           <button className="button button--quiet" onClick={quitToMenu}>
             {t('backToMenu')}
           </button>
         </div>
       </div>
+      {help && (
+        <ControlsCard
+          detected={pickDevice({ touch, pad: input.usingPad() })}
+          driving={!!driving}
+          onClose={() => setHelp(false)}
+        />
+      )}
     </div>
   )
 }

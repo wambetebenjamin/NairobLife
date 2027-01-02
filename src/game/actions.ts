@@ -145,7 +145,9 @@ export function boardNganya(): void {
   const player = runtime.player
   const from = network.stops.reduce<(typeof network.stops)[number] | null>((best, stop) => {
     const distance = Math.hypot(stop.x - player.x, stop.z - player.z)
-    return distance < Math.hypot((best?.x ?? Infinity) - player.x, (best?.z ?? Infinity) - player.z) ? stop : best
+    return distance < Math.hypot((best?.x ?? Infinity) - player.x, (best?.z ?? Infinity) - player.z)
+      ? stop
+      : best
   }, null)
   if (!from || Math.hypot(from.x - player.x, from.z - player.z) > 90) {
     game().toast('Move closer to a mapped Nganya stage to board.')
@@ -335,6 +337,8 @@ function onTap(action: TapAction): void {
       return boardNganya()
     case 'nganyaMusic':
       return toggleNganyaMusic()
+    case 'droneTour':
+      return toggleDroneTour()
     case 'reconPulse':
       // TODO(gameplay): reserved for a scan/ping ability in later modes.
       return

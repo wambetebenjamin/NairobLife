@@ -246,6 +246,12 @@ export const DRIVING = {
   cameraRecentre: 1.6,
   /** How firmly the camera follows the vehicle round a corner, per second. */
   cameraFollow: 3.4,
+  /**
+   * The share of the engine a wreck still loses: 0.6 means a car at full damage keeps 40% of its
+   * pull. Braking is deliberately untouched — a vehicle that cannot stop is not a damaged vehicle,
+   * it is an unplayable one. `ui/dashboard.ts` prints the same number the sim applies.
+   */
+  damagePull: 0.6,
   /** Extra field of view at top speed, in degrees. */
   speedFovKick: 12,
 } as const

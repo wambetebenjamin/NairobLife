@@ -106,7 +106,7 @@ export function Vehicles({
       // Impact damage weakens acceleration without ever reducing braking authority.
       const hurt = crash.damage.get(driven) ?? 0
       const speed = fleet.vehicles[driven]?.state.speed ?? 0
-      drive.throttle = pedals.throttle * (pedals.throttle * speed >= 0 ? 1 - hurt * 0.6 : 1)
+      drive.throttle = pedals.throttle * (pedals.throttle * speed >= 0 ? 1 - hurt * DRIVING.damagePull : 1)
       drive.steer = pedals.steer
       // The jump key is the handbrake at the wheel. Leaving for the menu pulls it too, so
       // the vehicle does not roll on with nobody watching.

@@ -40,7 +40,7 @@ const en = {
   welcome: 'Welcome to Nairobi',
   arrived: 'Arrived:',
   zoneEdge: 'Edge of the map. More of Nairobi is on the way.',
-  qualityLowered: 'Graphics lowered to keep things smooth. Press G to change.',
+  qualityLowered: 'Graphics lowered to keep things smooth. Press O to change.',
   clickToPlay: 'Click to play',
   tapToPlay: 'Tap to play',
   speed: 'km/h',
@@ -79,6 +79,7 @@ const en = {
   matatu: 'Matatu',
   nganya: 'Nganya',
   drive: 'Drive',
+  steer: 'Steer',
   ride: 'Ride',
   kiccLift: 'KICC lift',
   liftFloors: 'PgUp / PgDn pick the floor',
@@ -89,11 +90,17 @@ const en = {
   handbrake: 'Brake',
   tooFastToExit: 'Slow down to get out.',
   noRoomToExit: 'No room to get out here. Move the vehicle a little.',
-  drivingHelp: 'W S drive · A D steer · Space handbrake · F get out',
+  moveStick: 'Stick',
+  controls: 'Controls',
+  gear: 'Gear',
+  revs: 'Engine revs',
   drivingHelpTouch: 'Stick to drive and steer · Brake for the handbrake',
 }
 
 export type StringKey = keyof typeof en
+
+/** Every word the game can say, for anything that has to check what the UI promises. */
+export const STRING_KEYS = Object.keys(en) as StringKey[]
 
 const sheng: Partial<Record<StringKey, string>> = {
   tagline: 'Zurura Kanairo. Bila download.',
@@ -134,8 +141,12 @@ const sheng: Partial<Record<StringKey, string>> = {
   matatu: 'Mat',
   nganya: 'Nganya',
   drive: 'Endesha',
+  steer: 'Odia',
   ride: 'Panda',
   kiccLift: 'Lifti ya KICC',
+  controls: 'Vidhibiti',
+  gear: 'Gia',
+  revs: 'RPM',
   liftFloors: 'PgUp / PgDn chagua floor',
   getOut: 'Shuka',
   getOff: 'Shuka',

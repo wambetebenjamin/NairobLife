@@ -3,7 +3,8 @@
  */
 import { useEffect } from 'react'
 import { loadWorld } from '../game/loadWorld'
-import { useGame } from '../state/gameStore'
+import { hudBlur } from './layout'
+import { useGame, useQuality } from '../state/gameStore'
 import { hideBoot, setBootProgress, showBootError, startBootTips } from './bootScreen'
 import { AudioListener } from '../audio/AudioListener'
 import { Hud } from './Hud'
@@ -22,9 +23,17 @@ export function UI() {
   const settingsOpen = useGame((state) => state.settingsOpen)
   const touch = useGame((state) => state.touch)
   const ride = useGame((state) => state.ride)
+  const quality = useQuality()
+  const reduceMotion = useGame((state) => state.settings.reduceMotion)
 
   return (
-    <div className={`ui${touch ? ' ui--touch' : ''}`}>
+    <div
+      // The one blur switch for everything drawn over the world: panels, toasts, thumb stick. The same
+      // rule `ui/layout.ts` reports in `plan.blur`, so the HUD cannot be flat while the toasts glow.
+      className={`ui${touch ? ' ui--touch' : ''}${
+        hudBlur({ touch, quality, reduceMotion }) ? '' : ' ui--flat'
+      }`}
+    >
       <BootDriver />
       {phase === 'menu' && <MainMenu />}
       <AudioListener />

@@ -8,7 +8,8 @@
  * street call point has to be the doorway in the lobby wall rather than the shaft behind it.
  */
 import { describe, expect, it } from 'vitest'
-import { CONTROLS_HELP, TAP_KEYS } from '../config/controls'
+import { TAP_KEYS } from '../config/controls'
+import { cardText, helpRows } from '../input/prompts'
 import {
   KICC_DOORWAY,
   KICC_LOBBY,
@@ -39,9 +40,13 @@ describe('the lift key comes from the input table', () => {
   })
 
   it('prints those keys on the controls card, because the HUD reads the same table', () => {
-    const rows = CONTROLS_HELP.map((row) => row.keys)
-    expect(rows).toContainEqual(expect.arrayContaining(['E']))
-    expect(rows).toContainEqual(expect.arrayContaining(['PgUp']))
+    const card = helpRows('keyboard').map((row) => cardText(row))
+    expect(card).toContain('E')
+    expect(card).toContain('PgUp PgDn')
+    // And a controller player is told the truth about what they can press.
+    const pad = helpRows('pad').map((row) => cardText(row))
+    expect(pad).toContain('LB')
+    expect(pad).toContain('—')
   })
 
   it('does not listen for the key itself', () => {
@@ -90,14 +95,20 @@ describe('the street call point', () => {
     expect(fromCentre).toBeCloseTo(KICC_LOBBY.radius, 6)
     // …and on the spoke the wall leaves open, which is the side facing the pavement.
     const angle = Math.atan2(KICC_DOORWAY.z - KICC_TOWER.z, KICC_DOORWAY.x - KICC_TOWER.x)
-    const off = Math.atan2(Math.sin(angle - KICC_LOBBY.entranceAngle), Math.cos(angle - KICC_LOBBY.entranceAngle))
+    const off = Math.atan2(
+      Math.sin(angle - KICC_LOBBY.entranceAngle),
+      Math.cos(angle - KICC_LOBBY.entranceAngle),
+    )
     expect(off).toBeCloseTo(0, 6)
   })
 
   it('is a separate place to stand from the cab', () => {
     // If the doorway landed on top of the shaft, "offered from the street" would be the same
     // test as "offered at the doors" and the walk-in would never be seen.
-    const fromShaft = Math.hypot(KICC_LIFT_STANDING.x - KICC_TOWER.x, KICC_LIFT_STANDING.z - KICC_TOWER.z)
+    const fromShaft = Math.hypot(
+      KICC_LIFT_STANDING.x - KICC_TOWER.x,
+      KICC_LIFT_STANDING.z - KICC_TOWER.z,
+    )
     expect(fromShaft).toBeGreaterThan(6)
     // Outside the doors, on the approach, not inside the foyer.
     expect(KICC_LIFT_STANDING.z).toBeGreaterThan(KICC_DOORWAY.z)
