@@ -76,6 +76,7 @@ const en = {
   crouch: 'Duck',
   car: 'Car',
   boda: 'Boda boda',
+  superbike: 'Superbike',
   matatu: 'Matatu',
   nganya: 'Nganya',
   drive: 'Drive',
@@ -163,6 +164,7 @@ const sheng: Partial<Record<StringKey, string>> = {
   crouch: 'Inama',
   car: 'Ndai',
   boda: 'Nduthi',
+  superbike: 'Moto Kasi',
   matatu: 'Mat',
   nganya: 'Nganya',
   drive: 'Endesha',
@@ -248,6 +250,11 @@ export const LOADING_TIPS: readonly LoadingTip[] = [
     sheng: 'Tao liko takriban 1,660 m juu ya bahari. Alimeta kwenye HUD ni halisi.',
   },
   {
+    en: 'A handful of superbikes wait at fuel stations across the CBD. The fastest thing in Nairobi has two wheels.',
+    sheng:
+      'Superbike chache zinasubiri fuel stops kote CBD. Kasi zaidi Kanairo ina magurudumu mawili.',
+  },
+  {
     en: 'KICC opened in 1973 and was for years the tallest building in the city.',
     sheng: 'KICC ilifunguliwa 1973 na kwa miaka ilikuwa jengo refu zaidi Kanairo.',
   },
@@ -259,6 +266,11 @@ export const LOADING_TIPS: readonly LoadingTip[] = [
   {
     en: 'Hold Shift to sprint. Press T to open the map and jump between landmarks.',
     sheng: 'Shikilia Shift ili kwenda mbio. Bonyeza T kufungua ramani na kuruka kwenye landmarks.',
+  },
+  {
+    en: 'Talanta Sports City seats 60,000 and has no running track. Press Z at the east gate for the tour.',
+    sheng:
+      'Talanta Sports City ina viti 60,000 na hakuna track ya kukimbilia. Fungua Z ukishafika East Gate kwa tour.',
   },
   {
     en: 'October and November are jacaranda season. Look for the purple trees along the avenues.',

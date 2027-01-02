@@ -68,15 +68,32 @@ describe('engine and brakes', () => {
     expect(state.z).toBeLessThan(-500)
   })
 
-  it('is quickest off the line on a boda and slowest in a matatu', () => {
+  it('is quickest off the line on a superbike and slowest in a matatu', () => {
     const fifty = 50 / 3.6
+    const bike = timeTo('superbike', fifty)
     const boda = timeTo('boda', fifty)
     const car = timeTo('car', fifty)
     const matatu = timeTo('matatu', fifty)
+    expect(bike).toBeLessThan(boda)
     expect(boda).toBeLessThan(car)
     expect(car).toBeLessThan(matatu)
     expect(boda).toBeGreaterThan(1) // quick, not a rocket
     expect(matatu).toBeLessThan(6)
+    // 0-50 km/h in under two seconds is the class, and the spec's 9.5 m/s² is the average a real
+    // litre bike manages to 100 km/h. Below about 1.2 s it stops being a vehicle and becomes a
+    // loading screen.
+    expect(bike).toBeGreaterThan(1.2)
+    expect(bike).toBeLessThan(2.5)
+  })
+
+  it('gives the superbike away at the top end, where a rider would have to hold it', () => {
+    // 42 m/s is 150 km/h and the streets are mapped at their real width, so the pull has to fade well
+    // before it: reaching top speed takes far longer than reaching 100 km/h, which is the arcade
+    // equivalent of a gearing wall and a lot of wind.
+    const hundred = timeTo('superbike', 100 / 3.6)
+    const flatOut = timeTo('superbike', VEHICLES.superbike.topSpeed * 0.99)
+    expect(hundred).toBeLessThan(flatOut)
+    expect(flatOut - hundred).toBeGreaterThan(4)
   })
 
   it('brakes to a standstill, and only then backs up', () => {

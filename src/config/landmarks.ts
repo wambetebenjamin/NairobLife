@@ -129,6 +129,16 @@ export const LANDMARKS: readonly Landmark[] = [
     lookAt: { lat: -1.29173, lon: 36.82844 },
   },
   {
+    id: 'talanta-stadium',
+    zone: 'nairobi-cbd',
+    name: 'Talanta Sports City',
+    blurb: 'A 60,000-seat football bowl, built from the numbers in world/talantaStadium.ts.',
+    group: 'Downtown',
+    // Outside the east gate, on the concourse: close enough that the bowl fills the arrival view.
+    spawn: { lat: -1.2911884, lon: 36.8302666 },
+    lookAt: { lat: -1.2911884, lon: 36.8290454 },
+  },
+  {
     id: 'globe',
     zone: 'nairobi-cbd',
     name: 'Globe Roundabout',

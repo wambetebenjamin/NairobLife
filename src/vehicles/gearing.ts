@@ -20,6 +20,9 @@ import { VEHICLES, type VehicleKind } from '../config/vehicles'
 export const GEAR_COUNT: Record<VehicleKind, number> = {
   car: 5,
   boda: 6,
+  // A liter bike has six gears and revs to 14,000, so the note has more rungs to climb than anything
+  // else here — and it needs them, because it also has 42 m/s to cover.
+  superbike: 6,
   matatu: 4,
   nganya: 4,
 }

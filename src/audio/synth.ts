@@ -36,9 +36,14 @@ export function engineLoop(kind: string, rate = SAMPLE_RATE): Float32Array<Array
   const out = new Float32Array(length)
   // Cycles per loop, chosen so the loop is a whole number of firing cycles. A boda idles
   // faster than a matatu, but a few more of them in the loop would break the seam.
-  const cycles = kind === 'boda' ? 8 : kind === 'matatu' ? 5 : 5
+  // A liter bike idles near 3,400 rpm against a boda's 1,000, so its firing cycle is the fastest
+  // thing here — and an inline four fires twice per revolution, which is what turns the thump into a
+  // buzz. Twenty cycles in half a second is 2,400 rpm, the nearest whole number that stays seamless.
+  const cycles = kind === 'superbike' ? 20 : kind === 'boda' ? 8 : kind === 'matatu' ? 5 : 5
   // A boda is a single cylinder and buzzes; a matatu is a diesel and is all low thump.
-  const base = kind === 'boda' ? 0.55 : kind === 'matatu' ? 0.34 : 0.42
+  // A four has less low-end thump per firing and more whine above it, so the pulse is quieter and the
+  // drone below is turned up against a single-cylinder boda's.
+  const base = kind === 'superbike' ? 0.34 : kind === 'boda' ? 0.55 : kind === 'matatu' ? 0.34 : 0.42
   let noise = 0.5
   for (let i = 0; i < length; i++) {
     const phase = (i / length) * cycles
@@ -46,10 +51,14 @@ export function engineLoop(kind: string, rate = SAMPLE_RATE): Float32Array<Array
     const fire = pulse(phase, kind === 'matatu' ? 0.18 : 0.12)
     // A second, weaker pulse one revolution on. Two cylinders out of phase.
     const second = pulse(phase + 0.5, 0.1) * 0.6
-    const drone = Math.sin(phase * Math.PI * 2) * 0.25 + Math.sin(phase * Math.PI * 4) * 0.12
+    const whine = kind === 'superbike' ? Math.sin(phase * Math.PI * 12) * 0.6 : 0
+    const drone =
+      Math.sin(phase * Math.PI * 2) * 0.25 + Math.sin(phase * Math.PI * 4) * 0.12 + whine
     // Cheap white noise, deterministic so the same loop is always the same loop.
     noise = (noise * 9301 + 49297) % 233280
-    const grit = (noise / 233280 - 0.5) * (kind === 'boda' ? 0.3 : 0.16)
+    // An under-seat titanium can on a sportbike is a smooth, high hiss, not a two-stroke's rattle.
+    const grit =
+      (noise / 233280 - 0.5) * (kind === 'boda' ? 0.3 : kind === 'superbike' ? 0.18 : 0.16)
     const envelope = 0.55 + 0.45 * Math.cos(phase * Math.PI * 2)
     out[i] = (fire * base + second * base * 0.5 + drone * base + grit) * envelope
   }

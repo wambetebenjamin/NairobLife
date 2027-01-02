@@ -28,7 +28,7 @@ describe('engine loop', () => {
   })
 
   it('fills the buffer, loudly, without clipping', () => {
-    for (const kind of ['car', 'matatu', 'boda']) {
+    for (const kind of ['car', 'matatu', 'boda', 'superbike']) {
       const { peak, rms, repeats } = shape(engineLoop(kind))
       expect(peak).toBeLessThanOrEqual(1)
       expect(peak).toBeGreaterThan(0.5)
@@ -50,10 +50,45 @@ describe('engine loop', () => {
     const boda = roughness(engineLoop('boda'))
     expect(boda).toBeGreaterThan(roughness(engineLoop('car')))
     expect(boda).toBeGreaterThan(roughness(engineLoop('matatu')))
+    // But an inline four is a balanced machine against a nduthi's single cylinder: more firings, each
+    // one quieter, so the wave moves less from sample to sample. It comes out smoother than the diesel
+    // too — the matatu's claim to be all low thump is a slow pulse, not a fast one, and the thump
+    // count below is what separates them.
+    const superbike = roughness(engineLoop('superbike'))
+    expect(superbike).toBeLessThan(boda)
+    expect(superbike).toBeLessThan(roughness(engineLoop('matatu')))
+    // And it is still its own voice rather than a copy of the car's.
+    expect(Math.abs(superbike - roughness(engineLoop('car')))).toBeGreaterThan(0.002)
+  })
+
+  it('idles fastest on the superbike, slowest on the diesel', () => {
+    // Count the firing pulses by walking the envelope: each firing is a peak, and the peaks per second
+    // is the idle speed the buffer was written at. Ordered by machine, not by taste.
+    const thumps = (kind: string): number => {
+      const samples = engineLoop(kind)
+      const window = Math.round(0.002 * SAMPLE_RATE)
+      let peaks = 0
+      let above = false
+      for (let i = window; i < samples.length - window; i += window) {
+        let local = 0
+        for (let k = i - window; k < i + window; k++) local = Math.max(local, Math.abs(samples[k]!))
+        if (local > 0.55 && !above) {
+          peaks++
+          above = true
+        } else if (local < 0.3) above = false
+      }
+      return peaks
+    }
+    expect(thumps('superbike')).toBeGreaterThan(thumps('boda'))
+    expect(thumps('boda')).toBeGreaterThan(thumps('matatu'))
+    expect(thumps('matatu')).toBeGreaterThan(0)
+    // 20 firings in half a second is a 2,400 rpm idle: a warm, high-strung four, and the whole reason
+    // the buffer needed its own branch rather than the car's.
+    expect(thumps('superbike')).toBe(20)
   })
 
   it('loops without a click: its ends meet', () => {
-    for (const kind of ['car', 'matatu', 'boda']) {
+    for (const kind of ['car', 'matatu', 'boda', 'superbike']) {
       const samples = engineLoop(kind)
       // The wrap must be a continuation: the last sample and the first a beat later.
       const jump = Math.abs(samples[samples.length - 1] - samples[0])

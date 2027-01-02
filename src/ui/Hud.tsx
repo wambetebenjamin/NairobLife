@@ -29,7 +29,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
-import { VEHICLES } from '../config/vehicles'
+import { isRidden, VEHICLES } from '../config/vehicles'
 import { BASE_ELEVATION_M, WORLD_ORIGIN } from '../config/zones'
 import { compassPoint, createProjection, formatLatLon, yawToBearingDeg } from '../core/geo'
 import {
@@ -513,7 +513,9 @@ export function Hud() {
               prompt={promptFor(nearLift ? 'interact' : 'enterVehicle', sample.device)}
               word={word}
             />
-            <span>{t(nearLift ? 'ride' : nearVehicle?.kind === 'boda' ? 'ride' : 'drive')}</span>
+            <span>
+              {t(nearLift || (nearVehicle && isRidden(nearVehicle.kind)) ? 'ride' : 'drive')}
+            </span>
             {nearLift ? (
               <strong>{t('kiccLift')}</strong>
             ) : (

@@ -426,6 +426,106 @@ function buildBoda(): VehicleModel {
   }
 }
 
+function buildSuperbike(): VehicleModel {
+  const spec = VEHICLES.superbike
+  const axle = spec.wheelbase / 2
+  const r = spec.wheelRadius
+  const body = new MeshBuilder()
+
+  // The rider's contacts come from `spec.rider`, and the model has to meet them: the bars are drawn
+  // where the hands go, the rearsets where the feet go, the seat under the hips. `forward` in that
+  // rig is ahead, and ahead in this file's model space is −z, hence the negations.
+  const [hipRight, hipUp, hipForward] = spec.rider.hips
+  const [, handUp, handForward] = spec.rider.hands
+  const [, footUp, footForward] = spec.rider.feet
+  const grip = spec.rider.spread
+  const peg = spec.rider.splay
+  const seat = -hipForward
+  const bar = -handForward
+  const pegZ = -footForward
+
+  // Aluminium twin-spar frame and the engine it holds.
+  body.box([0, 0.46, 0.0], [0.4, 0.34, 0.52], '#3a3d42')
+  body.beam([0, handUp - 0.14, bar - 0.06], [hipRight, 0.74, seat - 0.1], 0.1, 0.09, TRIM)
+  body.beam([0, 0.86, bar + 0.1], [0, 0.66, 0.2], 0.07, 0.09, TRIM)
+  // Swing arm, rear shock and the exhaust header curling out of the block.
+  body.beam([0, 0.36, 0.26], [0, r + 0.02, axle], 0.13, 0.09, '#4a4e54')
+  body.beam([0.06, r, axle], [0.11, 0.66, 0.36], 0.05, 0.05, '#b9952f')
+  body.beam([-0.12, 0.42, -0.16], [0.14, 0.36, -0.34], 0.05, 0.05, CHROME)
+  body.beam([0.14, 0.36, -0.34], [0.2, 0.42, 0.36], 0.05, 0.05, CHROME)
+
+  // Tank: narrow at the knees, tall at the front, and the sharpest paintwork on the bike.
+  body.box([0, hipUp + 0.04, bar + 0.14], [0.3, 0.19, 0.46], PAINT)
+  body.box([0, hipUp - 0.02, bar + 0.14], [0.36, 0.1, 0.4], PAINT)
+  // Seat and the upswept tail unit a sportbike is recognised by.
+  body.box([0, hipUp - 0.02, seat + 0.14], [0.26, 0.09, 0.42], SEAT)
+  body.box([0, hipUp + 0.06, seat + 0.42], [0.2, 0.12, 0.3], PAINT)
+
+  // Front forks — gold anodised uppers, the tell of a bike that costs more than the cars round it.
+  for (const side of [1, -1]) {
+    body.beam([side * 0.1, r, -axle], [side * 0.11, 0.74, bar - 0.12], 0.05, 0.05, CHROME)
+    body.beam(
+      [side * 0.11, 0.74, bar - 0.12],
+      [side * 0.12, handUp + 0.04, bar - 0.04],
+      0.07,
+      0.07,
+      '#b9952f',
+    )
+    // Fairing panels: one sheet each side, angled in at the nose and cut away over the engine.
+    body.box([side * 0.21, 0.72, -0.36], [0.06, 0.36, 0.52], PAINT)
+    body.box([side * 0.2, 0.55, -0.06], [0.07, 0.24, 0.42], PAINT)
+    body.box([side * 0.19, 0.86, 0.16], [0.06, 0.16, 0.3], ACCENT)
+    // Belly pan, and the peg the rider's boot goes on.
+    body.beam([side * 0.16, 0.32, -0.28], [side * 0.16, 0.34, 0.16], 0.05, 0.06, TRIM)
+    body.beam([side * 0.1, footUp, pegZ], [side * peg, footUp, pegZ], 0.04, 0.03, TRIM)
+    body.box([side * peg, footUp + 0.02, pegZ], [0.07, 0.03, 0.12], CHROME)
+    // Mirror stalks, folded in close: a superbike's mirrors are an afterthought.
+    body.beam(
+      [side * 0.16, handUp + 0.1, bar + 0.04],
+      [side * 0.24, handUp + 0.17, bar + 0.02],
+      0.02,
+      0.02,
+      TRIM,
+    )
+    body.box([side * 0.25, handUp + 0.19, bar + 0.02], [0.09, 0.06, 0.02], TRIM)
+    // Brake and gear linkages.
+    body.beam([side * 0.13, 0.24, 0.14], [side * 0.17, 0.34, 0.2], 0.03, 0.03, CHROME)
+  }
+
+  // Under-tail and rear hugger.
+  body.box([0, 0.5, 0.5], [0.14, 0.1, 0.36], TRIM)
+  body.box([0, 0.62, axle + 0.22], [0.13, 0.03, 0.3], PAINT)
+  body.box([0, 0.56, axle + 0.34], [0.16, 0.11, 0.02], PLATE_REAR)
+
+  // Nose: ram-air duct, the twin LED eyes, and a screen too low to be touring.
+  body.box([0, handUp + 0.02, bar - 0.18], [0.28, 0.22, 0.16], PAINT)
+  body.box([0, handUp + 0.02, bar - 0.27], [0.16, 0.11, 0.04], TRIM)
+  body.beam([-grip, handUp, bar], [grip, handUp, bar], 0.035, 0.035, TRIM)
+  for (const side of [1, -1]) {
+    body.beam([side * 0.1, handUp, bar], [side * grip, handUp - 0.01, bar], 0.04, 0.04, TRIM)
+    body.box([side * grip, handUp - 0.01, bar], [0.06, 0.05, 0.13], '#111318')
+  }
+  body.box([0, handUp + 0.18, bar - 0.14], [0.24, 0.16, 0.02], GLASS)
+  body.lamp = LAMP.head
+  for (const side of [1, -1]) {
+    body.box([side * 0.09, handUp - 0.04, bar - 0.26], [0.11, 0.07, 0.03], HEADLAMP)
+  }
+  body.lamp = LAMP.tail
+  body.box([0, hipUp + 0.02, axle + 0.14], [0.1, 0.05, 0.03], TAIL_LAMP)
+  body.lamp = LAMP.none
+  // Exhaust can, high on the right so it clears the pegs.
+  body.beam([0.19, 0.44, 0.34], [0.21, 0.56, 0.82], 0.08, 0.08, '#2c2f34')
+  body.box([0.21, 0.57, 0.84], [0.1, 0.09, 0.06], CHROME)
+
+  return {
+    body: body.geometry(),
+    wheels: [
+      { x: 0, forward: axle, steers: true },
+      { x: 0, forward: -axle, steers: false },
+    ],
+  }
+}
+
 // ---------------------------------------------------------------------------- wheel
 
 /**
@@ -466,6 +566,7 @@ export function buildWheelGeometry(sides = 10): BufferGeometry {
 const builders: Record<VehicleKind, () => VehicleModel> = {
   car: buildCar,
   boda: buildBoda,
+  superbike: buildSuperbike,
   matatu: buildMatatu,
   nganya: buildNganya,
 }

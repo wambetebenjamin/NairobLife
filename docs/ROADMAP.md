@@ -49,6 +49,11 @@ numbers from this repository.
       carrying their names
 - [x] Around 330 vehicles parked at stages, in car parks, at fuel stations and along the kerbs
 - [x] Drivable nganya with original procedural liveries, wing and decorative lights
+- [x] Superbike: a liter-class sportbike, the fastest and most grippy vehicle in the game, with its
+      own procedural bodywork (gold forks, fairings, clip-ons), a six-speed note and a helmeted rider.
+      It leans harder than a boda and stops shorter than a car. Six exist across the CBD — one in the
+      opening view, the rest at fuel stations — and the ambient traffic never drives one, so finding
+      the next is a reason to look at the map rather than a thing that happens to you.
 - [x] Speedometer and vehicle name in the HUD; touch controls for driving
 - [x] Headlights, tail lamps and brake lights on the vehicle you are driving
 - [x] Road paint: kerb lines, lane lines, zebra crossings and stop lines
@@ -137,10 +142,21 @@ numbers from this repository.
 ## Phase 4: a bigger, better-looking Nairobi
 
 - [ ] More zones, loaded as you approach them: Upper Hill, Westlands, Kilimani, then
-      JKIA and Mombasa Road. State House, Nyayo, Talanta and Kasarani stadiums,
+      JKIA and Mombasa Road. State House, Nyayo and Kasarani stadiums,
       Nairobi National Park, the SGR and major malls need their own actual mapped zones;
-      they cannot be visited from the current CBD map.
+      they cannot be visited from the current CBD map. (Talanta's real ground in Ruaka is
+      one of them: what the CBD map has is a stand-in bowl on cleared railway-side land.)
 - [ ] Terrain: the real slope from Upper Hill down to the Nairobi River
+- [x] Talanta Sports City: a 60,000-seat football-only bowl, built natively in `src/world/` from
+      `talantaStadium.ts` — a ruled seating bowl (three tiers, 54 rows, black/crimson/green mosaic),
+      an inclined white-and-crimson diagrid of shield-and-spear ribs, a VIP skybox ring set in the
+      aisle between tiers, a tensioned canopy with a 64-panel LED floodlight ring, 105 × 68 m striped
+      turf with regulation markings and full-size goals. It is sited on the largest cleared plot the
+      mapped CBD offers and reached from the map's quick-travel list, and `talantaStadium.test.ts`
+      measures the seat count, the sightline, the pitch rules and the plot instead of asserting them.
+- [ ] Talanta: the match — physics-driven ball, substitute players on the pitch, a Play Pitch toggle
+      so you can take the midfield yourself, and a scoreboard panel inside the HUD's area budget. The
+      fixture (two kits, a formation, a floodlight ring aimed at the turf) is already in the data module.
 - [x] Hand-made models for five icons, built from lathes, vaults and boxes rather than
       extruded from their footprints: KICC (the round tower standing in its flared skirt),
       the Parliament clock tower, Jamia Mosque with its domes and minarets, the National

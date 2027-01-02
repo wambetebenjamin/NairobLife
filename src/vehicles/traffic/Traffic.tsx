@@ -29,7 +29,7 @@ import type { LoadedZone } from '../../world/zone/loadZone'
 import { buildVehicleModel, buildWheelGeometry } from '../models/vehicleModels'
 import { fitModel } from '../view/modelFit'
 import { createVehicleMaterial, createWheelMaterial } from '../view/vehicleMaterials'
-import { buildRoadGraph, makeTraffic, trafficPose, type TrafficAgent } from './graph'
+import { TRAFFIC_KINDS, buildRoadGraph, makeTraffic, trafficPose, type TrafficAgent } from './graph'
 import { findCrossings, type Crossing } from './crossings'
 import { signalCrossings } from './signals'
 import { TrafficSimulation } from './simulation'
@@ -40,7 +40,7 @@ import {
   vehicleAhead,
 } from './colliders'
 
-const KINDS = ['car', 'matatu', 'boda', 'nganya'] as const
+const KINDS = TRAFFIC_KINDS
 const RANGE = { low: 120, medium: 180, high: 240 }
 
 /** Choose only supplied GLBs for ambient traffic; patrol agents get marked police models. */
@@ -135,10 +135,48 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
     ctx.fillText('POLICE', 64, 24)
     const signTexture = new CanvasTexture(signCanvas)
     const patrolParts = [
-      { name: 'police-lightbar-red', geometry: new BoxGeometry(0.42, 0.12, 0.2), material: new MeshLambertMaterial({ color: '#df2434', emissive: '#8b0012', emissiveIntensity: 0.7 }), x: -0.24, y: 1.53, z: 0 },
-      { name: 'police-lightbar-blue', geometry: new BoxGeometry(0.42, 0.12, 0.2), material: new MeshLambertMaterial({ color: '#2588ff', emissive: '#003a9a', emissiveIntensity: 0.7 }), x: 0.24, y: 1.53, z: 0 },
-      { name: 'police-door-marking-left', geometry: new PlaneGeometry(0.78, 0.2), material: new MeshBasicMaterial({ map: signTexture, side: 2 }), x: -0.89, y: 0.93, z: 0.02, yaw: -Math.PI / 2 },
-      { name: 'police-door-marking-right', geometry: new PlaneGeometry(0.78, 0.2), material: new MeshBasicMaterial({ map: signTexture, side: 2 }), x: 0.89, y: 0.93, z: 0.02, yaw: Math.PI / 2 },
+      {
+        name: 'police-lightbar-red',
+        geometry: new BoxGeometry(0.42, 0.12, 0.2),
+        material: new MeshLambertMaterial({
+          color: '#df2434',
+          emissive: '#8b0012',
+          emissiveIntensity: 0.7,
+        }),
+        x: -0.24,
+        y: 1.53,
+        z: 0,
+      },
+      {
+        name: 'police-lightbar-blue',
+        geometry: new BoxGeometry(0.42, 0.12, 0.2),
+        material: new MeshLambertMaterial({
+          color: '#2588ff',
+          emissive: '#003a9a',
+          emissiveIntensity: 0.7,
+        }),
+        x: 0.24,
+        y: 1.53,
+        z: 0,
+      },
+      {
+        name: 'police-door-marking-left',
+        geometry: new PlaneGeometry(0.78, 0.2),
+        material: new MeshBasicMaterial({ map: signTexture, side: 2 }),
+        x: -0.89,
+        y: 0.93,
+        z: 0.02,
+        yaw: -Math.PI / 2,
+      },
+      {
+        name: 'police-door-marking-right',
+        geometry: new PlaneGeometry(0.78, 0.2),
+        material: new MeshBasicMaterial({ map: signTexture, side: 2 }),
+        x: 0.89,
+        y: 0.93,
+        z: 0.02,
+        yaw: Math.PI / 2,
+      },
     ].map((part) => ({
       ...part,
       mesh: new InstancedMesh(part.geometry, part.material, agents.length),
@@ -261,7 +299,8 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       const material = part.material
       if (!(material instanceof MeshLambertMaterial)) continue
       if (part.name === 'police-lightbar-red') material.emissiveIntensity = policeFlash ? 1.8 : 0.08
-      if (part.name === 'police-lightbar-blue') material.emissiveIntensity = policeFlash ? 0.08 : 1.8
+      if (part.name === 'police-lightbar-blue')
+        material.emissiveIntensity = policeFlash ? 0.08 : 1.8
     }
     const counts = [0, 0, 0, 0]
     for (const body of scene.dressed) body.count = 0
@@ -305,7 +344,8 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       )
         continue
       const agentIndex = scene.agents.indexOf(agent)
-      scene.wheelSpin[agentIndex] += (agent.speed / Math.max(VEHICLES[agent.kind].wheelRadius, 0.05)) * Math.min(delta, 0.05)
+      scene.wheelSpin[agentIndex] +=
+        (agent.speed / Math.max(VEHICLES[agent.kind].wheelRadius, 0.05)) * Math.min(delta, 0.05)
       const k = KINDS.indexOf(agent.kind),
         body = scene.bodies[k],
         modelIndex = scene.agentModels[agentIndex],
@@ -323,7 +363,11 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       if (agent.horn) {
         // One-shot: a matatu has pulled up at a stage.
         agent.horn = false
-        honkAt(pose.x, pose.z, agent.kind === 'matatu' || agent.kind === 'nganya' ? 'matatu' : 'car')
+        honkAt(
+          pose.x,
+          pose.z,
+          agent.kind === 'matatu' || agent.kind === 'nganya' ? 'matatu' : 'car',
+        )
       }
       root.compose(
         position.set(pose.x, 0, pose.z),
@@ -340,8 +384,10 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
       }
       if ((agent.kind === 'matatu' || agent.kind === 'nganya') && agent.stopped && agent.wait > 0) {
         const phase = 1 - agent.wait / 8
-        const rightX = Math.cos(pose.yaw), rightZ = -Math.sin(pose.yaw)
-        const forwardX = -Math.sin(pose.yaw), forwardZ = -Math.cos(pose.yaw)
+        const rightX = Math.cos(pose.yaw),
+          rightZ = -Math.sin(pose.yaw)
+        const forwardX = -Math.sin(pose.yaw),
+          forwardZ = -Math.cos(pose.yaw)
         const putPassenger = (side: number, forward: number, t: number, boarding: boolean) => {
           const doorX = pose.x + rightX * side * (spec.width / 2 + 0.22) + forwardX * forward
           const doorZ = pose.z + rightZ * side * (spec.width / 2 + 0.22) + forwardZ * forward
@@ -350,14 +396,20 @@ export function Traffic({ zone, start }: { zone: LoadedZone; start: { x: number;
           const blend = boarding ? 1 - t : t
           const x = curbX + (doorX - curbX) * blend
           const z = curbZ + (doorZ - curbZ) * blend
-          local.compose(position.set(x, 0.53, z), rotation.setFromEuler(euler.set(0, pose.yaw, 0)), scale.set(1, 1, 1))
+          local.compose(
+            position.set(x, 0.53, z),
+            rotation.setFromEuler(euler.set(0, pose.yaw, 0)),
+            scale.set(1, 1, 1),
+          )
           scene.passengers.setMatrixAt(passengerCount++, local)
         }
         // Passengers leave first, then the waiting queue boards through the passenger door.
         if (phase < 0.34) {
-          for (let n = 0; n < 2; n++) putPassenger(1, -0.45 + n * 0.9, Math.min(1, phase / 0.34), false)
+          for (let n = 0; n < 2; n++)
+            putPassenger(1, -0.45 + n * 0.9, Math.min(1, phase / 0.34), false)
         } else if (phase < 0.98) {
-          for (let n = 0; n < 4; n++) putPassenger(1, -1.2 + n * 0.8, Math.min(1, (phase - 0.34) / 0.64), true)
+          for (let n = 0; n < 4; n++)
+            putPassenger(1, -1.2 + n * 0.8, Math.min(1, (phase - 0.34) / 0.64), true)
         }
       }
       const livery = agent.patrol

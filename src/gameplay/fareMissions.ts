@@ -48,6 +48,9 @@ export const FARE_STEP_KES = 10
 export const FARE_RATES: Record<VehicleKind | 'foot', number> = {
   foot: 0.5,
   boda: 0.8,
+  // A passenger on the pillion of a sportbike is not comfortable, and knows it: the rate sits under a
+  // matatu's, and only just above a car's, because it can thread the jam on Mombasa Road.
+  superbike: 1.05,
   car: 1,
   matatu: 1.15,
   nganya: 1.3,
