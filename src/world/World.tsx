@@ -29,6 +29,7 @@ import { NairobiDroneTour } from './NairobiDroneTour'
 import { ParkAssets } from './ParkAssets'
 import { Parliament } from './Parliament'
 import { RaisedRoads } from './RaisedRoads'
+import { TalantaGroundTour, TalantaStadium } from './TalantaStadium'
 import { StreetLights } from './StreetLights'
 import { Trees } from './Trees'
 import { DriveProps } from './DriveScatter'
@@ -54,6 +55,9 @@ export function World({ zone, start }: { zone: LoadedZone; start: { x: number; z
       {zone.id === 'nairobi-cbd' && <Eurocopter5YTXM />}
       {zone.id === 'nairobi-cbd' && <NairobiSkylineBuildings />}
       {zone.id === 'nairobi-cbd' && <NairobiDroneTour />}
+      {/* Talanta's real ground is in Ruaka, outside this zone: the bowl stands on the largest cleared plot the mapped CBD offers, and world/talantaStadium.test.ts keeps that sentence true. */}
+      {zone.id === 'nairobi-cbd' && <TalantaStadium />}
+      {zone.id === 'nairobi-cbd' && <TalantaGroundTour />}
       {zone.id === 'nairobi-cbd' && <Parliament />}
       {/* The fare rings stand on mapped CBD ground only: the loop needs the landmark coordinates in
           config/landmarks.ts, and no other zone has them yet. */}

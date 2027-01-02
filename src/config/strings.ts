@@ -268,6 +268,11 @@ export const LOADING_TIPS: readonly LoadingTip[] = [
     sheng: 'Shikilia Shift ili kwenda mbio. Bonyeza T kufungua ramani na kuruka kwenye landmarks.',
   },
   {
+    en: 'Talanta Sports City seats 60,000 and has no running track. Press Z at the east gate for the tour.',
+    sheng:
+      'Talanta Sports City ina viti 60,000 na hakuna track ya kukimbilia. Fungua Z ukishafika East Gate kwa tour.',
+  },
+  {
     en: 'October and November are jacaranda season. Look for the purple trees along the avenues.',
     sheng: 'Oktoba na Novemba ni msimu wa jacaranda. Tafuta miti ya zambarau kando ya avenues.',
   },

@@ -327,6 +327,7 @@ export const PAD_OMITTED: Partial<Record<ControlAction, string>> = {
   liftDown: 'The lift picks the other landing by itself; PgDn only overrides it.',
   nganyaMusic: 'Settings, and M for a keyboard.',
   droneTour: 'Started from the toolbar, and P for a keyboard.',
+  groundTour: 'Only worth pressing at the ground: Z for a keyboard, and no pad button yet.',
   reconPulse: 'Nothing is bound to this yet: it is a reserved key in the table.',
 }
 

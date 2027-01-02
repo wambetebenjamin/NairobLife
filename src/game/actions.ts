@@ -11,6 +11,7 @@ import { translate, type StringKey } from '../config/strings'
 import { attachKeyboard, input } from '../input/input'
 import { attachPointer } from '../input/pointer'
 import { resolveLandmark } from '../player/teleport'
+import { FOOTPRINT, STADIUM } from '../world/talantaStadium'
 import { HAZE_ORDER, QUALITY_ORDER, WEATHER_ORDER, cycle, useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
 import { buildRideNetwork, planRide, type RideRoute } from '../vehicles/ride/routes'
@@ -165,10 +166,39 @@ export function boardNganya(): void {
   beginRide(routes[0])
 }
 
+/** The two guided camera moves are exclusive: one camera, one tour at a time. */
 export function toggleDroneTour(): void {
   const state = game()
   if (state.phase !== 'playing' || runtime.flight || runtime.driving >= 0 || runtime.ride) return
-  state.setDroneTourActive(!state.droneTourActive)
+  const next = !state.droneTourActive
+  if (next) state.setGroundTourActive(false)
+  state.setDroneTourActive(next)
+}
+
+/**
+ * The Talanta Stadium tour: street, shield ribs, east gate, tunnel, centre spot, canopy.
+ *
+ * It answers only when the player is at the ground, which is the difference between a tour and a
+ * cutscene: the way to see it is to drive or travel to the east gate. The route is `TOUR.stops` in
+ * `world/talantaStadium.ts`, where a test can check that it actually passes through those places.
+ */
+export function toggleGroundTour(): void {
+  const state = game()
+  if (state.phase !== 'playing' || runtime.flight || runtime.driving >= 0 || runtime.ride) return
+  if (state.groundTourActive) {
+    state.setGroundTourActive(false)
+    return
+  }
+  const reach = FOOTPRINT.x + 190
+  const distance = Math.hypot(runtime.player.x - STADIUM.x, runtime.player.z - STADIUM.z)
+  if (distance > reach) {
+    game().toast(
+      `Talanta Sports City is ${Math.round(distance / 100) / 10} km out. Travel there first.`,
+    )
+    return
+  }
+  state.setDroneTourActive(false)
+  state.setGroundTourActive(true)
 }
 
 export function toggleNganyaMusic(): void {
@@ -339,6 +369,8 @@ function onTap(action: TapAction): void {
       return toggleNganyaMusic()
     case 'droneTour':
       return toggleDroneTour()
+    case 'groundTour':
+      return toggleGroundTour()
     case 'reconPulse':
       // TODO(gameplay): reserved for a scan/ping ability in later modes.
       return

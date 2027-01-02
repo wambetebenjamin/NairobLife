@@ -154,6 +154,8 @@ interface GameState {
   /** Procedural bass synth for the active Nganya ride. */
   nganyaMusic: boolean
   droneTourActive: boolean
+  /** The Talanta Stadium guided tour: ribs, gate, tunnel, turf, canopy. */
+  groundTourActive: boolean
   carVoice: CarVoiceMode
   streetAudioEnabled: boolean
   /** Load progress, 0..1, and what is being loaded, for the loading screen. */
@@ -182,6 +184,7 @@ interface GameState {
   setRide: (ride: { from: string; to: string } | null) => void
   setNganyaMusic: (playing: boolean) => void
   setDroneTourActive: (active: boolean) => void
+  setGroundTourActive: (active: boolean) => void
   setCarVoice: (voice: CarVoiceMode) => void
   setStreetAudioEnabled: (enabled: boolean) => void
   setProgress: (value: number, label: string) => void
@@ -231,6 +234,7 @@ export const useGame = create<GameState>()(
       ride: null,
       nganyaMusic: false,
       droneTourActive: false,
+      groundTourActive: false,
       carVoice: 'OFF',
       streetAudioEnabled: false,
       progress: { value: 0, label: '' },
@@ -262,6 +266,7 @@ export const useGame = create<GameState>()(
       setRide: (ride) => set({ ride, nearVehicle: null, nearLift: null }),
       setNganyaMusic: (nganyaMusic) => set({ nganyaMusic }),
       setDroneTourActive: (droneTourActive) => set({ droneTourActive }),
+      setGroundTourActive: (groundTourActive) => set({ groundTourActive }),
       setCarVoice: (carVoice) => set({ carVoice }),
       setStreetAudioEnabled: (streetAudioEnabled) => set({ streetAudioEnabled }),
       setProgress: (value, label) => set({ progress: { value, label } }),

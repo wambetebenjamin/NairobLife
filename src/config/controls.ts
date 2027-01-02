@@ -31,6 +31,7 @@ export type TapAction =
   | 'nganyaRide'
   | 'nganyaMusic'
   | 'droneTour'
+  | 'groundTour'
   // Reserved for a later phase so muscle memory carries over.
   | 'reconPulse'
 
@@ -81,6 +82,10 @@ export const TAP_KEYS: Record<string, TapAction> = {
   // The cinema tour used to listen for P on its own, outside this table, which is how a key
   // ends up printed on a button and honoured by nothing when the game is paused.
   KeyP: 'droneTour',
+  // The stadium tour, next to the cinema tour rather than on a key of its own legend: P flies the
+  // skyline, Z walks a ground. Both go through this table so the pause guards and the controls card
+  // see the same press — the brief asked for KeyT, which is the teleport map.
+  KeyZ: 'groundTour',
 }
 
 /**
@@ -154,6 +159,7 @@ export const CONTROLS_HELP: readonly ControlsRow[] = [
   { label: 'Teleport / map', actions: ['teleport'] },
   { label: 'Camera', actions: ['camera'] },
   { label: 'Drone tour', actions: ['droneTour'] },
+  { label: 'Stadium tour', actions: ['groundTour'] },
   { label: 'Cycle car engine voice', actions: ['engineVoice'] },
   { label: 'Nairobi street audio', actions: ['streetAudio'] },
   { label: 'Time of day', actions: ['timeBack', 'timeForward'] },

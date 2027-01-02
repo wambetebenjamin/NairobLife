@@ -7,6 +7,7 @@
  */
 import { buildBuildingMesh } from '../geometry/buildings'
 import { resolveLandmarkHosts, ridesInWorld } from '../geometry/landmarks'
+import { clearedForStadium } from '../talantaStadium'
 import { buildGroundMesh } from '../geometry/ground'
 import { buildKerbs } from '../geometry/kerbs'
 import { buildRaisedRoads } from '../geometry/raisedRoads'
@@ -77,8 +78,14 @@ async function load(url: string): Promise<void> {
   // is dropped before anything is built from it. The chunking rule itself stays in ./chunks, which
   // the glTF export shares: which footprints a *game* chunk should hold is not the same question
   // as how the city is carved up.
+  // Talanta Stadium stands on cleared ground: a footprint that overlaps its plot is out of the drawn
+  // city, so no mapped tower pokes through the canopy or seals the concourse behind a trimesh.
+  const cleared = (building: (typeof file.buildings)[number]) => clearedForStadium(building.p, file.q)
   const groups = [...groupBuildingsByChunk(file).values()]
-    .map((group) => ({ ...group, list: group.list.filter((b) => !ridesInWorld(b)) }))
+    .map((group) => ({
+      ...group,
+      list: group.list.filter((b) => !ridesInWorld(b) && !cleared(b)),
+    }))
     .filter((group) => group.list.length > 0)
   const chunks: BuildingChunk[] = []
   // Which footprint carries which hand-built model is a question about the whole zone, not
