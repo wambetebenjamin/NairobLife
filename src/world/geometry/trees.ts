@@ -460,6 +460,15 @@ type P = [number, number, number]
 
 /** Sun-bleached leaf tops: everything green goes a little yellow in the Nairobi sun. */
 const SUNLIT = hexToLinear('#d8c761')
+
+/**
+ * How dark the inside of a crown is against its outer skin.
+ *
+ * 0.42 is roughly a fifth of the light that reaches the top of a leaf mass, which is what a
+ * measurement through a few metres of foliage leaves. Any lower and the interior goes black between
+ * the lobes; any higher and the crown stops having an interior.
+ */
+const CORE_SHADOW = 0.42
 const BARK = hexToLinear('#5c4a3a')
 const PALM_BARK = hexToLinear('#8b8375')
 
@@ -501,6 +510,17 @@ class MeshBuilder {
     this.leaves.blob(centre, radii, seed, colour, jitter)
   }
 
+  /**
+   * Declare the crown this tree is building, so everything inside it can be shaded by depth.
+   *
+   * Both buffers take it, which is the point: the branch that disappears into the foliage is in the
+   * shade exactly like the leaves around it, and that shared darkening is what reads as volume.
+   */
+  canopy(centre: P, radii: P): void {
+    this.wood.canopy(centre, radii)
+    this.leaves.canopy(centre, radii)
+  }
+
   /** A palm frond: into the leaf mesh. */
   frond(origin: P, yaw: number, length: number, width: number, colour: RGB): void {
     this.leaves.frond(origin, yaw, length, width, colour)
@@ -527,6 +547,42 @@ class SubMesh {
   private sin = 0
   private size = 1
   private gust = 0
+  // The crown of the tree being built, and how far it reaches sideways and up. Zero means no crown
+  // was declared — a palm or a cypress — and every vertex is then lit as it always was.
+  private cx = 0
+  private cy = 0
+  private cz = 0
+  private cr = 0
+  private cry = 0
+
+  /** Say where the foliage mass is, in the same absolute coordinates as the blobs. */
+  canopy(centre: P, radii: P): void {
+    this.cx = centre[0]
+    this.cy = centre[1]
+    this.cz = centre[2]
+    this.cr = radii[0]
+    this.cry = radii[1]
+  }
+
+  /**
+   * How much sky a point of this tree sees, from the shaded core of the crown to a sunlit tip.
+   *
+   * Measured as a distance out of the crown's own ellipsoid rather than as a height: a canopy is a
+   * shell of leaves around a dark interior, so the underside of the top layer and the middle of the
+   * crown are both in shade, and only the outer skin catches light. Without this every blob in a
+   * cluster is lit the same and the crown reads as one flat silhouette.
+   */
+  private opens(p: P): number {
+    if (this.cr <= 0) return 1
+    const dx = (p[0] - this.cx) / this.cr
+    const dy = (p[1] - this.cy) / this.cry
+    const dz = (p[2] - this.cz) / this.cr
+    // A lobe's outer face can sit past the declared shell, and there is no more light to gain
+    // beyond it: 1.15 radii is the outside.
+    const t = Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / 1.15)
+    const smooth = t * t * (3 - 2 * t)
+    return CORE_SHADOW + (1 - CORE_SHADOW) * smooth
+  }
 
   /**
    * Start the next tree: its foot, its bearing, its size and the phase of its gust.
@@ -543,6 +599,10 @@ class SubMesh {
     this.sin = Math.sin(yaw)
     this.size = size
     this.gust = gust
+    // The crown belongs to the tree, not to the buffer: a style that declares none must not be
+    // shaded by whichever tree was built before it, and city trees stand four metres apart.
+    this.cr = 0
+    this.cry = 0
   }
 
   vertex(p: P, n: P, colour: RGB): number {
@@ -556,7 +616,8 @@ class SubMesh {
       this.oz + (px * this.sin + pz * this.cos) * this.size,
     )
     this.normals.push(n[0] * this.cos - n[2] * this.sin, n[1], n[0] * this.sin + n[2] * this.cos)
-    this.colors.push(colour[0], colour[1], colour[2])
+    const depth = this.opens(p)
+    this.colors.push(colour[0] * depth, colour[1] * depth, colour[2] * depth)
     this.sway.push(this.gust)
     return index
   }
@@ -823,6 +884,8 @@ function round(
 ): void {
   const trunk = trunkRadius(height)
   const lean = (hash01(seed, 41) - 0.5) * 0.5
+  const canopyY = height - radius * 0.42
+  b.canopy([x, canopyY, z], [radius * 0.95, radius * 0.62, radius * 0.95])
   const direction = hash01(seed, 42) * Math.PI * 2
   const forkHeight = height * (0.36 + hash01(seed, 43) * 0.12)
   const top: P = [
@@ -865,7 +928,6 @@ function round(
   }
 
   const blobs = 8 + Math.floor(hash01(seed, 60) * 3)
-  const canopyY = height - radius * 0.42
   for (let i = 0; i < blobs; i++) {
     const angle = hash01(seed, 70 + i) * Math.PI * 2
     const reach = hash01(seed, 80 + i) * radius * 0.62
@@ -899,6 +961,9 @@ function jacaranda(
   const lavender = hexToLinear('#9333ea')
   const trunk = trunkRadius(height)
   const forkY = height * 0.62
+  // Declared before any wood, because the branches that disappear into the crown are exactly what
+  // the shading needs to darken.
+  b.canopy([x, height * 0.88, z], [radius * 1.05, radius * 0.62, radius * 1.05])
   b.tube(
     [
       [x, -0.3, z],
@@ -909,7 +974,7 @@ function jacaranda(
     8,
     BARK,
   )
-  // Three clean upper limbs support three overlapping, softly faceted blossom masses.
+  // Three clean upper limbs, and a crown that stacks up through them.
   for (let limb = 0; limb < 3; limb++) {
     const angle = limb * ((Math.PI * 2) / 3) + hash01(seed, 211 + limb) * 0.12
     b.tube(
@@ -921,13 +986,42 @@ function jacaranda(
       6,
       BARK,
     )
-    b.blob(
-      [x + Math.cos(angle) * radius * 0.38, height * 0.82, z + Math.sin(angle) * radius * 0.38],
-      [radius * 0.7, radius * 0.34, radius * 0.7],
-      seed + limb * 37,
-      limb === 1 ? lavender : purple,
-      0.04,
-    )
+  }
+  // A jacaranda's blossom sits in tiers — a wide skirt caught on the limb tips, a narrower mass
+  // above it, a tuft on top — and each tier is a cluster of lobes rather than one ball. Three spheres
+  // of identical size at an identical height, which is what this used to be, is a pancake: it has one
+  // silhouette from every angle and no interior for the branches to disappear into.
+  const tiers = [
+    [0.78, 0.55, 0.5],
+    [0.9, 0.36, 0.46],
+    [1.0, 0.16, 0.36],
+  ] as const
+  for (let tier = 0; tier < tiers.length; tier++) {
+    const [lift, spread, size] = tiers[tier]
+    const lobes = 4 - tier
+    // Deep violet under the skirt, lavender on the top tuft: the panicles at the crown's crown are
+    // the ones the sun reaches, and the eye reads that gradient as the tree's shape.
+    const blossom = mix(purple, lavender, tier / (tiers.length - 1))
+    for (let lobe = 0; lobe < lobes; lobe++) {
+      const angle =
+        (lobe / lobes) * Math.PI * 2 + tier * 0.8 + hash01(seed, 231 + tier * 17 + lobe) * 0.7
+      const reach = radius * spread * (0.6 + hash01(seed, 251 + tier * 23 + lobe) * 0.62)
+      b.blob(
+        [
+          x + Math.cos(angle) * reach,
+          height * lift + (hash01(seed, 271 + tier * 13 + lobe) - 0.5) * radius * 0.2,
+          z + Math.sin(angle) * reach,
+        ],
+        [
+          radius * size * (0.8 + hash01(seed, 291 + tier * 11 + lobe) * 0.4),
+          radius * size * (0.42 + hash01(seed, 311 + tier * 7 + lobe) * 0.24),
+          radius * size * (0.8 + hash01(seed, 331 + tier * 5 + lobe) * 0.4),
+        ],
+        seed + tier * 71 + lobe * 37,
+        tint(blossom, 0.9 + hash01(seed, 351 + tier * 3 + lobe) * 0.2),
+        0.16,
+      )
+    }
   }
   // A flat petal disc follows the mapped tree location without a spiky canopy footprint.
   b.blob([x, 0.035, z], [radius * 0.72, 0.025, radius * 0.72], seed + 701, lavender, 0.02)
@@ -947,6 +1041,10 @@ function acacia(
   const direction = hash01(seed, 41) * Math.PI * 2
   const forkHeight = height * (0.26 + hash01(seed, 42) * 0.12)
   const fork: P = [x, forkHeight, z]
+  const crownY = height - radius * 0.06
+  // The same reason as the jacaranda: the fork of a thorn tree is *inside* its umbrella, and the
+  // shade there is what makes the umbrella read as a canopy rather than a lid.
+  b.canopy([x, crownY, z], [radius * 1.1, radius * 0.34, radius * 1.1])
   b.tube(
     [
       [x, -0.4, z],
@@ -983,21 +1081,37 @@ function acacia(
     )
   }
 
-  // The umbrella: a wide, flat disc of blobs at the very top.
-  const blobs = 3
-  for (let i = 0; i < blobs; i++) {
-    const angle = hash01(seed, 70 + i) * Math.PI * 2
-    const reach = radius * (0.25 + hash01(seed, 80 + i) * 0.75)
+  // The umbrella: a shallow dome with a sagging rim, which is what a fever tree's canopy actually
+  // is. Three equal discs at equal heights made a flat green lid — the shape that reads as a blob
+  // rather than a tree, and the reason the crown had no underside.
+  // The centre sits proud, and the lobes that reach the rim hang below it.
+  b.blob(
+    [x, crownY + radius * 0.12, z],
+    [radius * 0.52, radius * 0.2, radius * 0.52],
+    seed + 7,
+    tint(leaf, 1.05),
+    0.26,
+  )
+  const lobes = 5 + Math.floor(hash01(seed, 66) * 2)
+  for (let i = 0; i < lobes; i++) {
+    // Tied to `direction`, so the foliage sits on the branch fan built above rather than floating
+    // where a random angle put it.
+    const angle = direction + (i / lobes) * Math.PI * 2 + hash01(seed, 70 + i) * 0.6
+    const reach = radius * (0.58 + hash01(seed, 80 + i) * 0.4)
     b.blob(
       [
         x + Math.cos(angle) * reach,
-        height - radius * 0.1 + hash01(seed, 90 + i) * radius * 0.16,
+        crownY - radius * 0.08 + hash01(seed, 90 + i) * radius * 0.12,
         z + Math.sin(angle) * reach,
       ],
-      [radius * 0.5, radius * 0.16, radius * 0.5],
+      [
+        radius * (0.34 + hash01(seed, 95 + i) * 0.2),
+        radius * (0.1 + hash01(seed, 97 + i) * 0.09),
+        radius * (0.34 + hash01(seed, 99 + i) * 0.2),
+      ],
       seed + i * 53,
-      tint(leaf, 0.82 + hash01(seed, 100 + i) * 0.3),
-      0.4,
+      tint(leaf, 0.88 + hash01(seed, 100 + i) * 0.26),
+      0.34,
     )
   }
 }
