@@ -1,10 +1,16 @@
-/** For the vehicle being driven: its own engine note, crash sounds, windscreen cracks, smoke and fire. */
+/**
+ * For the vehicle being driven: its own engine note, crash sounds, windscreen cracks, smoke and fire.
+ *
+ * The note is a gearbox simulation in its own right, and it reads `vehicles/gearing.ts` rather than
+ * repeating the arithmetic: what the player hears and what the cluster prints are the same number.
+ */
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import type { Group, Mesh, MeshBasicMaterial } from 'three'
 import { audio, audioOutput } from '../audio/ambience'
 import { useGame } from '../state/gameStore'
 import { runtime } from '../state/runtime'
+import { gearPhase, revsOfPhase } from './gearing'
 import { crash } from './drivingState'
 
 /** Base pitch (Hz), extra pitch at full revs, tone, and how uneven the firing is. */
@@ -105,9 +111,11 @@ export function DrivingFx() {
         s.engine = { main, lump, depth, gain }
       }
       const [base, rise, tone, uneven] = profile(crash.model)
-      // Four gears: the note climbs, drops at each change, then climbs again.
-      const gears = Math.min(3.999, (Math.abs(v.speed) / 30) * 4)
-      const revs = gears < 1 ? gears : 0.35 + (gears % 1) * 0.65
+      // The gear the note is in, and how far through it: per kind, because the four-cylinder matatu and
+      // the little boda do not rev the same way, and a boda whose note runs out at a car's speed sounds
+      // wrong long before it looks wrong.
+      const gears = gearPhase(v.kind, v.speed)
+      const revs = revsOfPhase(gears)
       const pitch = base + rise * revs
       const level = on && !audio.muted ? 0.09 + revs * 0.08 : 0
       const now = context.currentTime
