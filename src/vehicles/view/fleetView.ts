@@ -260,8 +260,8 @@ export class FleetView {
           this.group.add(mesh)
           return mesh
         })
-        // Scaled to the kind, turned to face the way vehicles drive, and lifted so its drawn
-        // roof meets the top of the collision box: view/modelFit.ts.
+        // One uniform scale to the kind, turned to face the way vehicles drive: view/modelFit.ts.
+        // Never stretched on Y — that is what made the fleet look like sun-rotten toys.
         const fit = fitModel(loaded.size, spec, entry.scale ?? 1)
         const item = { model: entry, meshes, fit, count: 0 }
         rack.push(item)
