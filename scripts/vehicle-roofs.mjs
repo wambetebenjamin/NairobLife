@@ -2,14 +2,18 @@
 /**
  * Audit the fleet's drawn roofs against the collision boxes they wear.
  *
- * A vehicle's collision box ends at `spec.height`, and that surface is what the player and
- * anything else standing on a vehicle stands on. The cars are dressed with models off the
+ * A vehicle's collision box ends at `spec.height`. The cars are dressed with models off the
  * internet, whose authored heights mean nothing, so `src/vehicles/view/modelFit.ts` scales each
- * one to the spec and lifts a low model up onto the roof. This measures every shipped model in
- * exactly the frame the game draws it in — node transforms, the entry's facing yaw, the ground
- * at y = 0 — runs it through that same fit, and prints how far the drawn roof lands from the
- * collider's. A model whose roof is under the box by more than a few centimetes is a car you
- * stand above; one far over it is art an invisible box falls inside.
+ * one uniformly to the spec: same shape, right size, roof wherever the artist left it. This
+ * measures every shipped model in exactly the frame the game draws it in — node transforms, the
+ * entry's facing yaw, the ground at y = 0 — runs it through that same fit, and prints how far the
+ * drawn roof lands from the collider's.
+ *
+ * Those two numbers are not supposed to match, and knowing by how much they do not is the point:
+ * nothing in the game stands on a vehicle today, so a roof overhang is cosmetic, while a Y stretch
+ * is a car that looks wrong. When a climb-on-a-car mechanic arrives, `drawnRoof` is the height it
+ * should use and the collider should follow the art. The script exits 1 if the fit ever stops being
+ * uniform again, which is the regression this file exists to catch.
  *
  *   npx tsx scripts/vehicle-roofs.mjs            # every model, one line each
  *   npx tsx scripts/vehicle-roofs.mjs car        # one kind only
@@ -23,7 +27,7 @@ import { readFileSync } from 'node:fs'
 import { Matrix4, Vector3 } from 'three'
 import { FLEET_MODELS } from '../src/assets3d/fleetModels.ts'
 import { VEHICLES, VEHICLE_KINDS } from '../src/config/vehicles.ts'
-import { ROOF_LIFT, WIDTH_SLACK, fitModel } from '../src/vehicles/view/modelFit.ts'
+import { WIDTH_SLACK, drawnRoof, fitModel } from '../src/vehicles/view/modelFit.ts'
 
 const ROOT = new URL('..', import.meta.url).pathname
 /** Where `toParts` finds its models — `src/assets3d/parts.ts` owns this path, and importing it
@@ -201,9 +205,11 @@ if (wanted && !VEHICLE_KINDS.includes(wanted)) {
 let short = 0
 let over = 0
 let counted = 0
+/** Must stay empty: one number, every axis, or the fleet stops looking like cars. */
+const warped = []
 const COLUMNS = [22, 8, 22, 8, 8, 10, 10, 8]
 const row = (cells) => cells.map((c, i) => String(c).padEnd(COLUMNS[i])).join('')
-console.log(row(['model', 'kind', 'drawn W x H x L', 'fit', 'lift', 'roof', 'collider', 'gap']))
+console.log(row(['model', 'kind', 'drawn W x H x L', 'fit', 'y/x', 'roof', 'collider', 'gap']))
 FLEET_MODELS.forEach((entry, i) => {
   if (wanted && entry.kind !== wanted) return
   const spec = VEHICLES[entry.kind]
@@ -217,7 +223,8 @@ FLEET_MODELS.forEach((entry, i) => {
   // The same fit the view puts on the instance matrix, read back off it.
   const fit = fitModel(size, spec, entry.scale ?? 1)
   const scale = new Vector3().setFromMatrixScale(fit)
-  const drawn = size.y * scale.y
+  if (Math.abs(scale.y - scale.x) > 1e-9 || Math.abs(scale.z - scale.x) > 1e-9) warped.push(entry.name)
+  const drawn = drawnRoof(size, spec, entry.scale ?? 1)
   const gap = drawn - spec.height
   counted++
   if (gap < -0.05) short++
@@ -238,9 +245,14 @@ FLEET_MODELS.forEach((entry, i) => {
 for (const kind of VEHICLE_KINDS) {
   if (wanted && kind !== wanted) continue
   console.log(
-    `\n${kind}: box roof ${VEHICLES[kind].height} m, ${WIDTH_SLACK}x the width allowed, up to ${ROOF_LIFT} stretch.`,
+    `\n${kind}: box roof ${VEHICLES[kind].height} m, ${WIDTH_SLACK}x the width allowed, one scale on every axis.`,
   )
 }
 console.log(
-  `${counted} models measured: ${short} still draw under their roof, ${over} draw more than 25 cm above it.`,
+  `${counted} models measured: ${short} draw under their collider roof, ${over} draw more than 25 cm above it.` +
+    ' A roof gap is cosmetic while nothing stands on a car; a non-uniform fit is a warped car.',
 )
+if (warped.length) {
+  console.error(`\nFAIL: non-uniform fit on ${warped.join(', ')} — see src/vehicles/view/modelFit.ts`)
+  process.exit(1)
+}

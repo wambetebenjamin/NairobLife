@@ -19,7 +19,10 @@
  *  - a wind sway, driven by one shared uniform and a phase baked into each tree, so an
  *    avenue ripples tree by tree through a gust instead of every canopy moving on the beat
  *    of its neighbours;
- *  - darker colour deep inside the canopy, which is what gives a tree its volume.
+ *  - darker colour at the grazing edges of a leaf mass, which softens the silhouette of a
+ *    low-poly blob. The *depth* of a canopy — branches dark, blossom tips light — is baked
+ *    into the vertex colours by geometry/trees.ts, because a fragment shader has no idea
+ *    where the crown's centre is and cannot tell the inside of a tree from its skin.
  *
  * The wind is a vertex-shader sway scaled by height, so trunks stay put and the tops move.
  */
@@ -40,7 +43,6 @@ uniform float uTime;
 uniform float uWind;
 uniform float uWindAngle;
 attribute float aSway;
-varying vec3 vFoliageWorld;
 varying vec3 vFoliageEye;
 `
 
@@ -55,7 +57,6 @@ varying vec3 vFoliageEye;
 const VERTEX_SWAY = /* glsl */ `
 {
   vec4 world = modelMatrix * vec4(transformed, 1.0);
-  vFoliageWorld = world.xyz;
   // Each tree's own phase, baked into its vertices when the mesh was built (see
   // geometry/trees.ts). A chunk is one merged mesh standing at the origin, so the model
   // matrix is identical for every tree in it and cannot tell them apart: reading the phase
@@ -80,13 +81,12 @@ const VERTEX_SWAY = /* glsl */ `
 `
 
 const FRAGMENT_PARS = /* glsl */ `
-varying vec3 vFoliageWorld;
 varying vec3 vFoliageEye;
 `
 
 /**
- * Darker towards the inside of the canopy, so a mass of leaves has volume instead of
- * reading as a flat green ball with a hard edge.
+ * Darker where a leaf mass turns away from the camera, so the edge of a blob is a soft
+ * boundary rather than a hard polygonal outline.
  *
  * This runs at `color_fragment`, before any lighting, and it uses only names this file
  * declares itself: `vFoliageEye` comes from the vertex stage. It deliberately does *not*

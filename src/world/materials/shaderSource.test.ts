@@ -102,7 +102,6 @@ describe('the GLSL we inject', () => {
       'uTime',
       'uWind',
       'uWindAngle',
-      'vFoliageWorld',
       'vFoliageEye',
       // the per-tree gust phase, baked into the mesh by geometry/trees.ts
       'aSway',
@@ -213,6 +212,20 @@ describe('the GLSL we inject', () => {
       const ours = injected(ShaderLib.lambert.fragmentShader, shader.fragmentShader)
       expect(ours).not.toContain('cameraPosition')
       expect(ours).not.toContain('geometryNormal')
+    }
+  })
+
+  it('leaves the depth of a crown to the geometry and keeps only the edge', () => {
+    // The material darkens where a leaf mass turns away from the camera, which softens a blob's
+    // silhouette. It cannot say anything about the *inside* of a tree: a fragment shader has no
+    // idea where the crown's centre is, and a view-dependent shadow slides across the canopy as
+    // you drive past. That gradient is baked into the vertex colours instead (see
+    // `MeshBuilder.canopy` in geometry/trees.ts), so a world-space varying has no business here.
+    for (const material of [createFoliageMaterial(), createFoliageMaterial({ sway: false })]) {
+      const shader = compile(material)
+      expect(shader.fragmentShader).toContain('vFoliageEye')
+      expect(shader.vertexShader).not.toContain('vFoliageWorld')
+      expect(shader.fragmentShader).not.toContain('vFoliageWorld')
     }
   })
 

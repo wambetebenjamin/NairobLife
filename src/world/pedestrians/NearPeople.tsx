@@ -11,9 +11,8 @@ import {
 } from '../../assets3d/character'
 import { useGame } from '../../state/gameStore'
 import { armCarry, idlePose, rolePose, strideLength, walkPose, type Body } from './body'
+import { claim, GONE, HANDOVER, nextFade, POOL_SLACK, RIG_OUT } from './nearConfig'
 import { pedestrianPose, type WalkingPath } from './paths'
-
-const NEAR_RANGE = 45
 
 export function NearPeople({
   paths,
@@ -39,42 +38,65 @@ export function NearPeople({
   const sources = useCharacterSources()
   const group = useMemo(() => new Group(), [])
   const made = useMemo(() => new Map<number, Character>(), [])
+  /** How solid each figure is, 0 to 1. Every character in `made` has an entry. */
+  const shown = useMemo(() => new Map<number, number>(), [])
   const tread = useMemo(() => new Map<number, number>(), [])
   const moveBlend = useMemo(() => new Map<number, number>(), [])
 
   useEffect(() => {
     const chosen = near.current
     return () => {
+      for (const person of made.values()) person.dispose()
       made.clear()
+      shown.clear()
       chosen.clear()
       group.clear()
     }
-  }, [paths, sources, group, made, near])
+  }, [paths, sources, group, made, shown, near])
 
   useFrame(({ camera }, delta) => {
     if (useGame.getState().phase === 'menu') return
     const t = elapsed.current
+    // Everyone who could be drawn this frame, or is still fading out, nearest first. The pool is
+    // deliberately wider than `count` — see ./nearConfig.ts.
     const closest: [number, number][] = []
     for (let i = 0; i < paths.length; i++) {
       const p = pedestrianPose(paths[i], t)
-      const d = (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2
-      if (d < NEAR_RANGE ** 2) closest.push([d, i])
+      const d = Math.hypot(p.x - camera.position.x, p.z - camera.position.z)
+      if (d < RIG_OUT) closest.push([d, i])
     }
     closest.sort((a, b) => a[0] - b[0])
     const chosen = near.current
     chosen.clear()
-    for (const [, i] of closest.slice(0, count)) chosen.add(i)
-    for (const [i, person] of made) if (!chosen.has(i)) person.root.visible = false
 
-    for (const i of chosen) {
+    for (let rank = 0; rank < Math.min(closest.length, Math.ceil(count * POOL_SLACK)); rank++) {
+      const [d, i] = closest[rank]
       const path = paths[i]
       const kind = i % sources.length
       let person = made.get(i)
-      if (!person) {
+      const wanted = rank < count && claim(d, person !== undefined)
+      if (!person && wanted) {
         person = createCharacter(sources[kind], HEIGHTS[kind])
         made.set(i, person)
+        shown.set(i, 0)
         group.add(person.root)
       }
+      if (!person) continue
+      const alpha = nextFade(shown.get(i) ?? 0, wanted ? 1 : 0, delta)
+      shown.set(i, alpha)
+      person.fade(alpha)
+      if (!wanted && alpha <= GONE) {
+        // Recycled rather than parked. Every index that is ever walked past used to keep its
+        // skeleton, its cloned materials and its place in the group for the rest of the session.
+        person.dispose()
+        made.delete(i)
+        shown.delete(i)
+        group.remove(person.root)
+        continue
+      }
+      // The mannequin only steps aside once the figure is solid, so the person is on the path the
+      // whole time and the only thing that changes is how you can see them.
+      if (alpha >= HANDOVER) chosen.add(i)
       const basePose = pedestrianPose(path, t)
       const pose = {
         ...basePose,
@@ -114,7 +136,8 @@ export function NearPeople({
       const gait = rolePose(mixed, path.role, t + path.seed * 3.1)
       const expressive = path.role === 'hailer' || path.role === 'vendor'
       person.setExpression(expressive ? 'smile' : eased > 0.58 ? 'focused' : 'neutral')
-      person.root.visible = true
+      // No `visible` here on purpose: `fade` owns it, and a line setting it true would put a
+      // fully transparent figure back on the draw list.
       person.root.position.set(pose.x, 0, pose.z)
       person.root.rotation.y = pose.yaw
       person.pose(

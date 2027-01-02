@@ -526,3 +526,148 @@ describe('the avenues the county plants itself', () => {
     expect(Array.from(again)).toEqual(Array.from(trees))
   })
 })
+
+/**
+ * A blob is built from the twelve corners of one icosahedron, so twelve vertices at a time is one
+ * lobe of foliage, and their centroid is where the lobe sits.
+ */
+function lobes(mesh: { positions: Float32Array; colors: Float32Array }) {
+  const out: { x: number; y: number; z: number; reach: number; light: number }[] = []
+  const { positions, colors } = mesh
+  for (let start = 0; start + 12 <= positions.length / 3; start += 12) {
+    // The first tree only: `one` packs a second one at x, z = 100 to give the chunk slicing a
+    // control, and its lobes would be counted as this tree's rim.
+    if (positions[start * 3] > 50) continue
+    let x = 0
+    let y = 0
+    let z = 0
+    let light = 0
+    for (let v = start; v < start + 12; v++) {
+      x += positions[v * 3]
+      y += positions[v * 3 + 1]
+      z += positions[v * 3 + 2]
+      const l =
+        colors[v * 3] * 0.2126 + colors[v * 3 + 1] * 0.7152 + colors[v * 3 + 2] * 0.0722
+      light += l
+    }
+    x /= 12
+    y /= 12
+    z /= 12
+    // How wide the lobe is, measured from the centre the twelve vertices were pushed around.
+    let reach = 0
+    for (let v = start; v < start + 12; v++) {
+      reach = Math.max(
+        reach,
+        Math.hypot(positions[v * 3] - x, positions[v * 3 + 1] - y, positions[v * 3 + 2] - z),
+      )
+    }
+    out.push({ x, y, z, reach, light: light / 12 })
+  }
+  return out
+}
+
+/** The brightest and darkest leaf on a tree, and how far apart they are. */
+function depth(mesh: { colors: Float32Array }) {
+  const { colors } = mesh
+  const lums: number[] = []
+  for (let i = 0; i < colors.length; i += 3) {
+    lums.push(colors[i] * 0.2126 + colors[i + 1] * 0.7152 + colors[i + 2] * 0.0722)
+  }
+  lums.sort((a, b) => a - b)
+  const mean = (list: number[]) => list.reduce((sum, v) => sum + v, 0) / list.length
+  const cut = Math.max(1, Math.floor(lums.length * 0.2))
+  return {
+    deepest: mean(lums.slice(0, cut)),
+    sunlit: mean(lums.slice(-cut)),
+    bottom: lums[0],
+    top: lums.at(-1) as number,
+  }
+}
+
+describe('a crown with an inside', () => {
+  it('stacks a jacaranda in tiers instead of one ring of identical balls', () => {
+    const crown = lobes(buildTreeMesh(one(TREE_STYLE.jacaranda)).leaves).filter((l) => l.y > 1)
+    // The old shape was three spheres at exactly the same height with the same radii — one
+    // silhouette from every angle, and no interior for a branch to disappear into.
+    expect(crown.length).toBeGreaterThanOrEqual(8)
+    const heights = crown.map((l) => l.y)
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(1.2)
+    // And they are not the same lump repeated: a crown of identical spheres has one silhouette.
+    const reaches = crown.map((l) => l.reach)
+    expect(Math.max(...reaches) / Math.min(...reaches)).toBeGreaterThan(1.3)
+    expect(new Set(heights.map((h) => h.toFixed(2))).size).toBeGreaterThanOrEqual(6)
+  })
+
+  it('dims the middle of a crown and leaves its skin alone', () => {
+    for (const style of [TREE_STYLE.jacaranda, TREE_STYLE.acacia, TREE_STYLE.round]) {
+      const leaves = buildTreeMesh(one(style)).leaves
+      const { deepest, sunlit } = depth(leaves)
+      // Two fifths of the light left at the core is what a canopy does to itself. Anything closer
+      // to even and the crown is a flat cut-out again.
+      expect(deepest / sunlit).toBeLessThan(0.65)
+    }
+  })
+
+  it('keeps the outer blossom as bright as it was before the shading existed', () => {
+    // The AO is meant to take light away from the inside, not to dim the tree overall: the shell
+    // vertex still gets the full colour the species asks for.
+    const jacaranda = depth(buildTreeMesh(one(TREE_STYLE.jacaranda)).leaves)
+    const acacia = depth(buildTreeMesh(one(TREE_STYLE.acacia)).leaves)
+    expect(jacaranda.top).toBeGreaterThan(0.2)
+    expect(acacia.top).toBeGreaterThan(acacia.bottom * 2)
+  })
+
+  it('shades the branches that grow inside the foliage, and not the trunk in the sun', () => {
+    for (const style of [TREE_STYLE.jacaranda, TREE_STYLE.acacia]) {
+      const wood = buildTreeMesh(one(style)).wood
+      const { positions, colors } = wood
+      let lowest = Infinity
+      let deepest = Infinity
+      let sunlit = -Infinity
+      for (let i = 0; i < positions.length / 3; i++) {
+        const y = positions[i * 3 + 1]
+        const l = colors[i * 3] * 0.2126 + colors[i * 3 + 1] * 0.7152 + colors[i * 3 + 2] * 0.0722
+        if (y < lowest) {
+          lowest = y
+          sunlit = l
+        }
+        // The high wood is the part standing in the crown.
+        if (y > 0.6 * 12) deepest = Math.min(deepest, l)
+      }
+      expect(deepest).toBeLessThan(sunlit * 0.9)
+    }
+  })
+
+  it('gives the acacia a dome with a sagging rim, not a lid', () => {
+    const umbrella = lobes(buildTreeMesh(one(TREE_STYLE.acacia)).leaves)
+    const centre = umbrella.find((l) => Math.hypot(l.x, l.z) < 1)
+    const rim = umbrella.filter((l) => Math.hypot(l.x, l.z) >= 1)
+    expect(centre).toBeDefined()
+    expect(rim.length).toBeGreaterThanOrEqual(5)
+    // The middle of an umbrella is the highest part of it, and the rim hangs.
+    expect(centre?.y).toBeGreaterThan(Math.max(...rim.map((l) => l.y)))
+    // The rim reaches further out than the dome is high, which is the umbrella.
+    expect(Math.max(...rim.map((l) => Math.hypot(l.x, l.z)))).toBeGreaterThan(
+      (centre?.y ?? 0) - Math.min(...rim.map((l) => l.y)),
+    )
+  })
+
+  it('forgets the crown the moment the tree does', () => {
+    // A cypress is a spire of stacked cones and a palm is fronds: neither declares a foliage volume
+    // to shade inside. The buffers are reused for the whole chunk, so a crown left over from the
+    // tree before it would come out as a cypress that is dark in the middle for no reason.
+    // x, z, height, canopy radius, rgb, yaw, style, seed, size
+    // Three metres from the thorn tree, because that is how close city trees stand: far enough away,
+    // a leaked crown would saturate to full light and the test would prove nothing.
+    const spire = [3, 0, 12, 5, 0.2, 0.5, 0.15, 0, TREE_STYLE.columnar, 9999, 1]
+    const thorn = [0, 0, 12, 5, 0.2, 0.5, 0.15, 0, TREE_STYLE.acacia, 1234, 1]
+    const alone = buildTreeMesh(new Float32Array(spire)).leaves
+    // Trees are appended in order, so the last vertices of the merged chunk are the cypress's.
+    const after = buildTreeMesh(new Float32Array([...thorn, ...spire])).leaves
+    expect(Array.from(after.colors.slice(-alone.colors.length))).toEqual(Array.from(alone.colors))
+    // And a cypress really is untouched by the shading: its spread comes from the top light alone.
+    const { deepest, sunlit } = depth(alone)
+    expect(deepest / sunlit).toBeGreaterThan(0.65)
+    expect(lobes(alone).length).toBeGreaterThan(5)
+  })
+})
