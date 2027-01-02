@@ -276,7 +276,9 @@ kbd {
   border-radius: 8px;
   color: var(--text);
   background: rgba(14, 15, 18, 0.9);
-  font: 600 14px system-ui, sans-serif;
+  font:
+    600 14px system-ui,
+    sans-serif;
 }
 
 .menu__start {
@@ -958,6 +960,9 @@ kbd {
 .cluster__credit {
   color: rgba(244, 241, 234, 0.85);
   font-size: 10.5px;
+  line-height: 1.25;
+  max-width: 100%;
+  text-align: right;
 }
 
 /* At the wheel the speed is the thing to read: bigger, and named. */
@@ -1178,6 +1183,292 @@ kbd {
 
 .ui--touch .cluster--driving .cluster__speed strong {
   font-size: 42px;
+}
+
+/* ----------------------------------------------------------------- HUD chrome
+ *
+ * The pieces the game HUD is built from. Sizes come from `src/ui/layout.ts`, which places each panel
+ * with inline styles — CSS cannot be tested, and "nothing covers the road" has to be a claim a test
+ * can check — so what lives here is appearance only.
+ */
+
+/* One control, drawn the way the player would find it. A key cap and a controller button are
+   deliberately different shapes: a square is something you type, a round is something you press. */
+.cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.07);
+  font: 700 12px/1 var(--display);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.cap--pad {
+  border-radius: 50%;
+  min-width: 28px;
+  padding: 0;
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.cap--button {
+  border-radius: 999px;
+  background: rgba(255, 200, 40, 0.16);
+  border-color: rgba(255, 200, 40, 0.4);
+  font-weight: 600;
+}
+
+/* A gesture, not a control: nothing binds it, so it is printed as words. */
+.cap--prose,
+.cap--none {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  font-weight: 500;
+  font-style: normal;
+}
+
+.cap-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.tool__key {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.28);
+  font: 600 10px/1.4 var(--mono, ui-monospace, monospace);
+  color: var(--muted);
+}
+
+/* The cheap path, switched on by `ui--flat` in `UI.tsx`. Blur is the one HUD effect that costs frames
+   on a phone: it makes the browser re-composite what is behind every panel, every frame, while the
+   canvas underneath is already animating. Without the blur the panels need to stay readable over
+   sunlit paving, so they go opaque instead — which is also what the fallback looked like before
+   backdrop-filter existed, and why it is a plate rather than a colour-matched guess. */
+.ui--flat .tool,
+.ui--flat .clock,
+.ui--flat .city-tour,
+.ui--flat .cluster,
+.ui--flat .radar,
+.ui--flat .hud__prompt,
+.ui--flat .hud__click,
+.ui--flat .toast,
+.ui--flat .stick,
+.ui--flat .pad {
+  backdrop-filter: none;
+}
+
+.ui--flat .tool,
+.ui--flat .clock,
+.ui--flat .city-tour,
+.ui--flat .cluster,
+.ui--flat .radar,
+.ui--flat .hud__prompt,
+.ui--flat .toast {
+  background: rgba(10, 11, 14, 0.82);
+}
+
+/* Gear, next to the number it belongs to. */
+.cluster__gear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  margin-left: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255, 200, 40, 0.14);
+  color: var(--accent);
+  font: 700 15px/1 var(--display);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The cluster is laid out on one baseline, with the rev strip as a second row. `em` is the gear, which
+   only exists behind a wheel, so the row count has to follow the content. */
+.cluster__speed {
+  --revs: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  column-gap: 0;
+}
+
+/* The rev strip. `--revs` is written by an animation-frame loop when the settings allow a sweep, and
+   by the 4 Hz sample otherwise; either way the number is `vehicles/gearing.ts`, the same figure the
+   engine note is pitched from. A gradient painted on a pseudo-element costs nothing to composite,
+   which is why this is a strip and not a needle: a needle is an SVG path re-stroked every frame. */
+.cluster__speed::after {
+  content: '';
+  flex: 0 0 100%;
+  height: 3px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0 calc(var(--revs) * 100%),
+    rgba(255, 255, 255, 0.12) calc(var(--revs) * 100%) 100%
+  );
+}
+
+.cluster--driving .cluster__speed::after {
+  background: linear-gradient(
+    90deg,
+    #4ade80 0 calc(var(--revs) * 78%),
+    #facc15 calc(var(--revs) * 78%) calc(var(--revs) * 92%),
+    #f87171 calc(var(--revs) * 92%) calc(var(--revs) * 100%),
+    rgba(255, 255, 255, 0.12) calc(var(--revs) * 100%) 100%
+  );
+}
+
+/* Damage. Only drawn once the vehicle has been hit, and only in words the simulation can back up:
+   this is the pull the throttle actually loses (DRIVING.damagePull). */
+.cluster__damage {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cluster__damage i {
+  display: block;
+  flex: none;
+  width: 46px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  position: relative;
+  overflow: hidden;
+}
+
+.cluster__damage i::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: inherit;
+  background: #f87171;
+}
+
+.cluster[data-damage='true'] .cluster__damage span {
+  color: #fca5a5;
+  font-weight: 600;
+}
+
+/* The mission card at its smallest: one line, no wrap, nothing under the thumb. */
+.city-tour--strip {
+  overflow: hidden;
+}
+
+.city-tour__line {
+  margin: 4px 0 0;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ------------------------------------------------------------------ controls card */
+
+/* The card can be opened from the HUD toolbar, whose whole layer ignores pointers by design. */
+.hud .overlay {
+  pointer-events: auto;
+  z-index: 60;
+}
+
+.panel--controls {
+  width: min(620px, 100%);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.controls-card__tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.controls-card__tabs button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font: 600 13px/1.2 var(--display);
+}
+
+.controls-card__tabs button small {
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.controls-card__tabs button.is-on {
+  border-color: var(--accent);
+  background: rgba(255, 200, 40, 0.12);
+  color: var(--fg);
+}
+
+.controls-card__note {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.controls-card__rows {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.controls-card__rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.controls-card__rows dt {
+  font-size: 13px;
+}
+
+.controls-card__rows dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.controls-card__rows .is-missing {
+  opacity: 0.5;
+}
+
+.controls-card__gap {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 /* ------------------------------------------------------------------ small screens */
