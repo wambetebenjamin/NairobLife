@@ -63,6 +63,10 @@ describe('planFleet on the baked CBD', () => {
     expect(count('nganya')).toBeGreaterThan(10)
     expect(count('matatu') + count('nganya')).toBeGreaterThan(36)
     expect(count('boda')).toBeGreaterThan(25)
+    // The superbike stays rare: a handful across the whole CBD, and never the twenty cars' worth of
+    // noise that would make finding one mean nothing.
+    expect(count('superbike')).toBeGreaterThan(0)
+    expect(count('superbike')).toBeLessThanOrEqual(FLEET_LIMITS.superbike)
   })
 
   it('plans the same city every time', () => {
@@ -112,8 +116,14 @@ describe('planFleet on the baked CBD', () => {
   })
 
   it('leaves one of each kind in view where a new game starts', () => {
-    const starters = plan.slice(0, 4)
-    expect(starters.map((p) => p.kind).sort()).toEqual(['boda', 'car', 'matatu', 'nganya'])
+    const starters = plan.slice(0, 5)
+    expect(starters.map((p) => p.kind).sort()).toEqual([
+      'boda',
+      'car',
+      'matatu',
+      'nganya',
+      'superbike',
+    ])
     for (const p of starters) {
       const dx = p.x - start.x
       const dz = p.z - start.z
@@ -142,7 +152,7 @@ describe('planFleet on the baked CBD', () => {
       else expect(p.name).toBeUndefined()
     }
     // The one waiting at the start is Moto: fire, to go with its flames.
-    const starter = plan.slice(0, 4).find((p) => p.kind === 'nganya')
+    const starter = plan.slice(0, 5).find((p) => p.kind === 'nganya')
     expect(starter?.name).toBe('Moto')
     expect(LIVERIES.nganya[starter?.paint ?? -1].pattern).toBe(LIVERY.flames)
     // Many names and many paint jobs, not one copied thirty times.

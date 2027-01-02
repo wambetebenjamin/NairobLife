@@ -8,9 +8,15 @@
  * No DOM or three.js imports: the tests and (later) a server can read this file.
  */
 
-export type VehicleKind = 'car' | 'boda' | 'matatu' | 'nganya'
+export type VehicleKind = 'car' | 'boda' | 'superbike' | 'matatu' | 'nganya'
 
-export const VEHICLE_KINDS: readonly VehicleKind[] = ['car', 'boda', 'matatu', 'nganya']
+export const VEHICLE_KINDS: readonly VehicleKind[] = [
+  'car',
+  'boda',
+  'superbike',
+  'matatu',
+  'nganya',
+]
 
 export interface VehicleSpec {
   kind: VehicleKind
@@ -147,7 +153,13 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     openSeat: false,
     // A saloon: the driver is on the right (Kenya drives on the left), hips just behind the centre
     // line, hands on the near side of the rim rather than at the hub, feet in the footwell.
-    rider: { hips: [0.34, 0.58, -0.16], hands: [0.34, 0.92, 0.21], feet: [0.34, 0.18, 0.42], spread: 0.14, splay: 0.1 },
+    rider: {
+      hips: [0.34, 0.58, -0.16],
+      hands: [0.34, 0.92, 0.21],
+      feet: [0.34, 0.18, 0.42],
+      spread: 0.14,
+      splay: 0.1,
+    },
     door: 1.55,
   },
 
@@ -184,7 +196,78 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     openSeat: true,
     // A boda: the same saddle the old two-number `seat` described, with bars the hands can reach
     // ahead of the shoulders and pegs below and slightly behind the hips.
-    rider: { hips: [0, 0.8, -0.22], hands: [0, 1.04, 0.28], feet: [0, 0.36, -0.06], spread: 0.15, splay: 0.2 },
+    rider: {
+      hips: [0, 0.8, -0.22],
+      hands: [0, 1.04, 0.28],
+      feet: [0, 0.36, -0.06],
+      spread: 0.15,
+      splay: 0.2,
+    },
+    door: 0.95,
+  },
+
+  /**
+   * A litre-class sportbike: the fastest thing in the game, and the least forgiving.
+   *
+   * It is *not* a faster boda. A nduthi is a 150 cc commuter — soft, slow, built to carry a
+   * passenger and a sack of onions. The superbike is a different machine with different rules: it
+   * pulls harder, steers quicker, leans further and stops shorter, and it asks for all of that back
+   * the moment the rider asks for something the tyres cannot hold. The numbers below are the shape
+   * of that argument:
+   *
+   *  - `topSpeed` 42 m/s (~150 km/h) is a long way under a real liter bike's ~290 km/h, and that is
+   *    deliberate: the CBD's streets are mapped at their real width, and the fastest speed a player
+   *    can hold through a junction is what a vehicle actually is. Anything quicker is a cut-scene.
+   *  - `grip` 21 m/s² is the best in the game — sport tyres are the reason a bike beats a car into
+   *    a corner, and the number has to be higher than `car` for that to be true in the sim.
+   *  - `roll` is *less* per m/s² than the boda's, but `steerG` is higher, so at full lock the bike
+   *    still ends up leaning further (~50° against the boda's ~45°). Knee-down, and only just.
+   *  - `mass` sits just above the boda's, so it can be shoved by a matatu but brushes past a parked
+   *    car. Two wheels, so `track` is 0 and the collision shape is the same two circles.
+   */
+  superbike: {
+    kind: 'superbike',
+    length: 2.14,
+    width: 0.76,
+    // The bar height of the bike, which is the surface a player lands on: seat 0.84, and the screen
+    // and mirrors draw a little above it the same way the uploaded bodas do.
+    height: 1.26,
+    wheelbase: 1.46,
+    track: 0,
+    wheelRadius: 0.33,
+    wheelWidth: 0.13,
+    mass: 1.6,
+    topSpeed: 42,
+    reverseSpeed: 1.2,
+    accel: 9.5,
+    brake: 22,
+    rolling: 1.2,
+    drag: 0.055,
+    grip: 21,
+    handbrakeGrip: 5.2,
+    steerLock: deg(38),
+    steerG: 12.6,
+    steerRate: 4.6,
+    yawResponse: 13,
+    roll: -0.072,
+    dive: 0.007,
+    circles: [-0.55, 0.55],
+    circleRadius: 0.42,
+    camera: { distance: 5.9, height: 1.72 },
+    eye: [0, 1.62, 0.06],
+    openSeat: true,
+    // Folded forward over the tank rather than sat up on a boda: a high, rearward saddle, the bars
+    // barely above it, and pegs up and forward so the knees come inside the tank. The `splay` is what
+    // puts the inside knee out at a corner. The saddle-to-grip line is kept no longer than the boda's,
+    // because a real clip-on is further out and the 1.45 m figure in `player/riderIK.test.ts` would
+    // have to hang off the bars to prove it — the posture is carried by the low bar *height* instead.
+    rider: {
+      hips: [0, 0.84, -0.28],
+      hands: [0, 1.02, 0.17],
+      feet: [0, 0.55, 0],
+      spread: 0.17,
+      splay: 0.22,
+    },
     door: 0.95,
   },
 
@@ -219,7 +302,13 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     eye: [0, 1.95, 2.8],
     openSeat: false,
     // A 14-seater: up on the cab floor beside the entry, knees forward rather than under the hips.
-    rider: { hips: [0.45, 1.28, 1.35], hands: [0.45, 1.62, 1.85], feet: [0.45, 0.78, 1.78], spread: 0.18, splay: 0.14 },
+    rider: {
+      hips: [0.45, 1.28, 1.35],
+      hands: [0.45, 1.62, 1.85],
+      feet: [0.45, 0.78, 1.78],
+      spread: 0.18,
+      splay: 0.14,
+    },
     door: 1.65,
   },
 
@@ -258,9 +347,24 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     eye: [0, 2.2, 3.5],
     openSeat: false,
     // A nganya: the driver's seat is a step above the front axle, and the wheel is a bus wheel.
-    rider: { hips: [0.5, 1.46, 1.55], hands: [0.5, 1.84, 2.06], feet: [0.5, 0.99, 1.99], spread: 0.18, splay: 0.14 },
+    rider: {
+      hips: [0.5, 1.46, 1.55],
+      hands: [0.5, 1.84, 2.06],
+      feet: [0.5, 0.99, 1.99],
+      spread: 0.18,
+      splay: 0.14,
+    },
     door: 1.9,
   },
+}
+
+/**
+ * Whether the player gets *on* this vehicle rather than into it: an open saddle, no doors, a helmet,
+ * and the wording in the HUD and on the phone follows from it. `openSeat` is the physical fact and
+ * this is the same fact read by the copy, so a third two-wheeler cannot be described as a cabin.
+ */
+export function isRidden(kind: VehicleKind): boolean {
+  return VEHICLES[kind].openSeat
 }
 
 /** Shared driving rules that do not vary by vehicle. */
@@ -319,6 +423,21 @@ export const MATATU_PAINT: readonly string[] = [
 ]
 
 export const MATATU_BAND = '#f2c211'
+
+/**
+ * Sportbike paint. Fairings are bright and deliberately loud — the owners wash them more often
+ * than they wash a car — and the black ones are the majority on any Nairobi street.
+ */
+export const SUPERBIKE_PAINT: readonly string[] = [
+  '#d31326',
+  '#123a86',
+  '#f2f2ee',
+  '#16181c',
+  '#1a1a1e',
+  '#e8e53c',
+  '#f2600d',
+  '#0f8f52',
+]
 
 export const BODA_PAINT: readonly string[] = [
   '#c62828',
@@ -388,6 +507,7 @@ export const SAFARI_VAN: Livery = { base: '#f1f1ec', accent: '#16181c', pattern:
 export const LIVERIES: Record<VehicleKind, readonly Livery[]> = {
   car: CAR_PAINT.map(plain),
   boda: BODA_PAINT.map(plain),
+  superbike: SUPERBIKE_PAINT.map(plain),
   matatu: [...MATATU_PAINT.map(plain), SAFARI_VAN],
   nganya: NGANYA_LIVERIES,
 }
@@ -421,6 +541,9 @@ export const NGANYA_NAMES: readonly string[] = [
 export const FLEET_LIMITS: Record<VehicleKind, number> = {
   car: 240,
   boda: 70,
+  // Rare on purpose. A liter bike parked outside KICC is a sighting, not traffic; finding one is
+  // the reward for looking, and the city would stop feeling like Nairobi if there were twenty.
+  superbike: 6,
   matatu: 46,
   nganya: 30,
 }

@@ -13,8 +13,18 @@ import { runtime } from '../state/runtime'
 import { gearPhase, revsOfPhase } from './gearing'
 import { crash } from './drivingState'
 
-/** Base pitch (Hz), extra pitch at full revs, tone, and how uneven the firing is. */
-function profile(model: string): [number, number, OscillatorType, number] {
+/**
+ * Base pitch (Hz), extra pitch at full revs, tone, and how uneven the firing is.
+ *
+ * The model name is what the sound used to be chosen from, because the uploaded files are the only
+ * ones with names — but a vehicle drawn from `models/vehicleModels.ts` has no model name at all, and
+ * used to fall through to the generic car voice sitting on a motorbike. So the kind is checked first:
+ * the two-wheelers are described by what they are, and the rest by the file they wear.
+ */
+function profile(model: string, kind: string): [number, number, OscillatorType, number] {
+  // A litre-class four idles at 3,400 rpm and screams to 14,000: high, even, and quick to climb.
+  if (kind === 'superbike') return [104, 300, 'sawtooth', 0.12]
+  if (kind === 'boda') return [80, 220, 'square', 0.2]
   if (/wrx|outback|forester/.test(model)) return [48, 130, 'sawtooth', 0.55] // Subaru boxer burble
   if (/lc|prado|hilux/.test(model)) return [34, 75, 'square', 0.25] // Land Cruiser class: deep
   if (/bugatti|orange|purple|gold/.test(model)) return [70, 260, 'sawtooth', 0.15]
@@ -29,7 +39,10 @@ function thump(context: AudioContext, out: AudioNode, strength: number) {
   for (let i = 0; i < data.length; i++) {
     const t = i / context.sampleRate
     const glass = strength > 0.5 && t > 0.05 && Math.random() < 0.02 ? Math.random() * 2 - 1 : 0
-    data[i] = (Math.random() * 2 - 1) * Math.exp(-t * 14) + glass * Math.exp(-t * 5) + Math.sin(t * 380) * Math.exp(-t * 18)
+    data[i] =
+      (Math.random() * 2 - 1) * Math.exp(-t * 14) +
+      glass * Math.exp(-t * 5) +
+      Math.sin(t * 380) * Math.exp(-t * 18)
   }
   const source = context.createBufferSource()
   const gain = context.createGain()
@@ -46,12 +59,19 @@ function crackOverlay() {
   svg.setAttribute('viewBox', '0 0 100 100')
   svg.setAttribute('preserveAspectRatio', 'none')
   svg.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0'
-  for (const [cx, cy] of [[22, 18], [81, 30], [64, 76]] as const) {
+  for (const [cx, cy] of [
+    [22, 18],
+    [81, 30],
+    [64, 76],
+  ] as const) {
     for (let i = 0; i < 11; i++) {
       const a = (i / 11) * Math.PI * 2
       const line = document.createElementNS(ns, 'polyline')
       const reach = 8 + ((i * 7) % 11)
-      line.setAttribute('points', `${cx},${cy} ${cx + Math.cos(a + 0.15) * reach * 0.5},${cy + Math.sin(a + 0.15) * reach * 0.5} ${cx + Math.cos(a) * reach},${cy + Math.sin(a) * reach}`)
+      line.setAttribute(
+        'points',
+        `${cx},${cy} ${cx + Math.cos(a + 0.15) * reach * 0.5},${cy + Math.sin(a + 0.15) * reach * 0.5} ${cx + Math.cos(a) * reach},${cy + Math.sin(a) * reach}`,
+      )
       line.setAttribute('fill', 'none')
       line.setAttribute('stroke', 'rgba(235,245,255,0.8)')
       line.setAttribute('stroke-width', '0.18')
@@ -99,8 +119,11 @@ export function DrivingFx() {
     if (sound) {
       const { context, out } = sound
       if (!s.engine) {
-        const main = context.createOscillator(), lump = context.createOscillator()
-        const depth = context.createGain(), gain = context.createGain(), filter = context.createBiquadFilter()
+        const main = context.createOscillator(),
+          lump = context.createOscillator()
+        const depth = context.createGain(),
+          gain = context.createGain(),
+          filter = context.createBiquadFilter()
         filter.type = 'lowpass'
         filter.frequency.value = 700
         gain.gain.value = 0
@@ -110,7 +133,7 @@ export function DrivingFx() {
         lump.start()
         s.engine = { main, lump, depth, gain }
       }
-      const [base, rise, tone, uneven] = profile(crash.model)
+      const [base, rise, tone, uneven] = profile(crash.model, v.kind)
       // The gear the note is in, and how far through it: per kind, because the four-cylinder matatu and
       // the little boda do not rev the same way, and a boda whose note runs out at a car's speed sounds
       // wrong long before it looks wrong.
@@ -150,7 +173,11 @@ export function DrivingFx() {
       {Array.from({ length: 12 }, (_, i) => (
         <mesh key={i}>
           <icosahedronGeometry args={[1, 0]} />
-          <meshBasicMaterial color={i < 6 ? (i % 2 ? '#ffb020' : '#ff4a10') : '#4a4a4a'} transparent depthWrite={false} />
+          <meshBasicMaterial
+            color={i < 6 ? (i % 2 ? '#ffb020' : '#ff4a10') : '#4a4a4a'}
+            transparent
+            depthWrite={false}
+          />
         </mesh>
       ))}
     </group>

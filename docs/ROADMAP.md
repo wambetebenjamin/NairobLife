@@ -49,6 +49,11 @@ numbers from this repository.
       carrying their names
 - [x] Around 330 vehicles parked at stages, in car parks, at fuel stations and along the kerbs
 - [x] Drivable nganya with original procedural liveries, wing and decorative lights
+- [x] Superbike: a liter-class sportbike, the fastest and most grippy vehicle in the game, with its
+      own procedural bodywork (gold forks, fairings, clip-ons), a six-speed note and a helmeted rider.
+      It leans harder than a boda and stops shorter than a car. Six exist across the CBD — one in the
+      opening view, the rest at fuel stations — and the ambient traffic never drives one, so finding
+      the next is a reason to look at the map rather than a thing that happens to you.
 - [x] Speedometer and vehicle name in the HUD; touch controls for driving
 - [x] Headlights, tail lamps and brake lights on the vehicle you are driving
 - [x] Road paint: kerb lines, lane lines, zebra crossings and stop lines

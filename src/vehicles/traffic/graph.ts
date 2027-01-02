@@ -117,11 +117,22 @@ export function buildRoadGraph(
   return { edges, outgoing }
 }
 
+/**
+ * The kinds the city drives by itself, in the order the simulation indexes them.
+ *
+ * A superbike is deliberately absent. Four of them weaving through a matatu queue would be a
+ * different city than the one the map describes, and the vehicle is meant to be something a player
+ * *finds* at a pump — so it is parked, never traffic. Named here rather than in `Traffic.tsx`
+ * because this file already has to know the union, and the config test wants to check the answer.
+ */
+export const TRAFFIC_KINDS = ['car', 'matatu', 'boda', 'nganya'] as const
+export type TrafficKind = (typeof TRAFFIC_KINDS)[number]
+
 export interface TrafficAgent {
   edge: number
   progress: number
   speed: number
-  kind: 'car' | 'matatu' | 'nganya' | 'boda'
+  kind: TrafficKind
   seed: number
   wait: number
   stopped: boolean
@@ -160,7 +171,7 @@ export function makeTraffic(
 
   // Ambient traffic is cars, matatus and bodas only: a nganya is a player vehicle, not
   // something the simulation drives.
-  const kindOf = (seed: number): 'car' | 'boda' | 'matatu' | 'nganya' =>
+  const kindOf = (seed: number): TrafficKind =>
     seed === 2 || seed === 5 || seed === 8
       ? 'boda'
       : seed % 13 === 0

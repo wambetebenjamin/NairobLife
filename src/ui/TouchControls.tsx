@@ -12,6 +12,7 @@
  */
 import { useRef, useState } from 'react'
 import { CAMERA } from '../config/game'
+import { isRidden } from '../config/vehicles'
 import { enterOrExitVehicle, rideLift } from '../game/actions'
 import { input } from '../input/input'
 import { useGame } from '../state/gameStore'
@@ -153,13 +154,13 @@ export function TouchControls() {
       <div className="touch__buttons" onPointerDown={(event) => event.stopPropagation()}>
         {driving ? (
           <button className="pad pad--wide pad--offer" onClick={enterOrExit}>
-            {t(driving.kind === 'boda' ? 'getOff' : 'getOut')}
+            {t(isRidden(driving.kind) ? 'getOff' : 'getOut')}
           </button>
         ) : (
           <>
             {nearVehicle && (
               <button className="pad pad--wide pad--offer" onClick={enterOrExit}>
-                {t(nearVehicle.kind === 'boda' ? 'ride' : 'drive')}
+                {t(isRidden(nearVehicle.kind) ? 'ride' : 'drive')}
                 <small>{nearVehicle.label ?? t(nearVehicle.kind)}</small>
               </button>
             )}

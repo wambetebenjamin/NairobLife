@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { VEHICLES } from '../../config/vehicles'
+import { FLEET_LIMITS, VEHICLES, VEHICLE_KINDS } from '../../config/vehicles'
 import { orientedRectsOverlap } from '../../core/geom2d'
 import { loadBakedZone } from '../../testing/zoneFixture'
 import { ZoneIndex } from '../../world/zone/zoneIndex'
 import {
+  TRAFFIC_KINDS,
   buildRoadGraph,
   makeTraffic,
   sameEdgeClearance,
@@ -201,5 +202,21 @@ describe('ambient traffic graph', () => {
     // Half a metre of the two metres of air is gone, but it may still creep that last
     // little way: 0.5 m of air remains.
     expect(sameEdgeClearance(follower, [follower, ahead])).toBeCloseTo(0.5, 5)
+  })
+})
+
+describe('who the city drives itself', () => {
+  it('leaves the superbike out of the traffic', () => {
+    // A liter bike is a thing a player finds at a pump, not a thing that swarms past on Uhuru
+    // Highway: four of them weaving through a matatu queue would be a different city than the map
+    // describes. So the list of self-driven kinds is named, and checked against the fleet here.
+    expect(TRAFFIC_KINDS).not.toContain('superbike')
+    expect([...TRAFFIC_KINDS].sort()).toEqual(['boda', 'car', 'matatu', 'nganya'])
+    for (const kind of TRAFFIC_KINDS) expect(VEHICLES[kind]).toBeTruthy()
+    // Every kind the traffic claims to drive has a body in the world and a place in the config.
+    for (const kind of VEHICLE_KINDS) {
+      const driven: readonly string[] = TRAFFIC_KINDS
+      if (!driven.includes(kind)) expect(FLEET_LIMITS[kind]).toBeLessThanOrEqual(8)
+    }
   })
 })

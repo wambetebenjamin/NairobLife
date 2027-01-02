@@ -25,6 +25,7 @@ import {
   MATATU_PAINT,
   NGANYA_LIVERIES,
   NGANYA_NAMES,
+  SUPERBIKE_PAINT,
   VEHICLES,
   type VehicleKind,
 } from '../config/vehicles'
@@ -120,6 +121,9 @@ const SAFARI_PAINT = MATATU_PAINT.length
 /** Share of the car budget that goes to kerbside parking; the rest fills car parks. */
 const KERBSIDE_SHARE = 0.42
 
+/** Share of fuel stations where one of the bikes waiting at the pumps is a superbike. */
+const SUPERBIKE_AT_PUMPS = 0.55
+
 const KERB_PARKING: Partial<Record<RoadKind, number>> = {
   // Share of streets of each kind that have cars parked along them.
   residential: 0.62,
@@ -131,6 +135,7 @@ const KERB_PARKING: Partial<Record<RoadKind, number>> = {
 const CHOICES: Record<VehicleKind, number> = {
   car: CAR_PAINT.length,
   boda: BODA_PAINT.length,
+  superbike: SUPERBIKE_PAINT.length,
   matatu: MATATU_PAINT.length,
   nganya: NGANYA_LIVERIES.length,
 }
@@ -168,7 +173,13 @@ class Planner {
   readonly placements: Placement[] = []
   private readonly taken = new SpatialGrid<OrientedRect>(12)
   private readonly trunks = new SpatialGrid<[number, number, number]>(20)
-  private readonly counts: Record<VehicleKind, number> = { car: 0, boda: 0, matatu: 0, nganya: 0 }
+  private readonly counts: Record<VehicleKind, number> = {
+    car: 0,
+    boda: 0,
+    superbike: 0,
+    matatu: 0,
+    nganya: 0,
+  }
   private readonly limits: Rect
   private readonly streets = new Map<ZoneRoad, Street>()
   private readonly index: ZoneIndex
@@ -467,6 +478,9 @@ export function planFleet(
     const starters: { kind: VehicleKind; spot: Spot; paint: number; label?: string }[] = [
       { kind: 'car', spot: ahead(9, -5.5), paint: CAR_PAINT.indexOf(STARTER_CAR) },
       { kind: 'boda', spot: ahead(6.5, 3.6), paint: 0 },
+      // The superbike stands a little apart, on the far side of the frame: the one vehicle here that
+      // is not going anywhere for a reason, and the fastest thing a new player will find.
+      { kind: 'superbike', spot: ahead(12.5, 6.4), paint: 0 },
       {
         kind: 'matatu',
         spot: ahead(15, 9.5),
@@ -484,6 +498,37 @@ export function planFleet(
       kerbPark(kind, street, along - step * i * (nganya.length + QUEUE_GAP), side, i, label, paint)
     })
   }
+
+  // ------------------------------------------------------------- the biker's pump
+  //
+  // A liter bike is not fleet traffic: you find it where riders actually stop, which is a fuel
+  // station forecourt at 7am, not a rank. One per station where the dice allow, and the whole city
+  // holds six (`FLEET_LIMITS.superbike`), so finding the next one is a reason to open the map.
+  let pumps = 0
+  file.pois.forEach((poi, i) => {
+    if (poi.k !== 'fuel' || pumps >= FLEET_LIMITS.superbike) return
+    if (hash01(i, 57) > SUPERBIKE_AT_PUMPS) return
+    const x = poi.x / q
+    const z = poi.z / q
+    pumps++
+    for (let k = 0; k < 10; k++) {
+      const angle = (k / 10 + hash01(i, 58)) * Math.PI * 2
+      const radius = 7 + hash01(i * 29 + k, 59) * 8
+      const px = x + Math.cos(angle) * radius
+      const pz = z + Math.sin(angle) * radius
+      // Tighter than a car's clearance: a bike fits in the gap at the end of the row, and does.
+      if (plan.onRoad(px, pz, 1.2)) continue
+      const heading = hash01(i * 29 + k, 60) * Math.PI * 2
+      if (
+        plan.park(
+          'superbike',
+          { x: px, z: pz, dx: Math.cos(heading), dz: Math.sin(heading) },
+          i * 17 + k,
+        )
+      )
+        break
+    }
+  })
 
   // ------------------------------------------------------------------ matatus (and bodas) at the stages
   file.pois.forEach((poi, i) => {
